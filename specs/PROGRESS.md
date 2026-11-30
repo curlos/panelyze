@@ -46,5 +46,7 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 39 | [Highlighter-style text highlighting](39-highlighter-text-highlighting.md) | ⬜ | |
 
 | [ ] | 40 | [Housekeeping and the first release](40-housekeeping-and-release.md) (23, 12, 18, 25, 02, 21, 19) | 🔨 | |
+| [ ] | 41 | [Durability test and whole-series benchmarks](41-durability-test.md) | ⬜ | |
+| [ ] | 42 | [One-program app with `flet build`](42-one-program-app-with-flet-build.md) | ⬜ | |
 
 Number 34 isn't used yet.

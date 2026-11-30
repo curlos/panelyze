@@ -28,6 +28,7 @@ Yes. The video already knows each text box's position and when each line is said
 | Magi's text box is around the text, not the bubble | ✅ But it's a little loose, and there's one box per text box, not per line or word |
 | Panelyze adds padding around it | ✅ `DrawBoxCoords.py` adds `images_to_video_text_box_padding` (15 px by default) on every side, which is most of why the box reaches the bubble's edge |
 | Highlighting is slow today | ✅ It reads every panel with Magi; spec 7 would use the page reading instead |
+| The boxes are drawn with matplotlib | ✅ `DrawBoxCoords.draw_box_coords_box` builds a matplotlib figure around each image and saves it. matplotlib scans every font on the computer the first time it's loaded (about 12 s on a Mac, once; it keeps the list), though no text is drawn. Spec 40 moved that scan from the app's first start to the first highlighted video by loading matplotlib only there (2026-11-27). Border styles: solid, dashed, dotted, dash-dot (`images_to_video_text_box_border_style`) |
 
 ## 4. Recommended approach
 
@@ -35,6 +36,13 @@ Yes. The video already knows each text box's position and when each line is said
 - **Highlighter**: fill the text box (with a little margin) in see-through yellow (the existing color and opacity settings), drawn under the text so the words stay black.
 - **Spotlight**: darken everything but the current text box a little.
 - Later: a "marker sweep" that fills the box left to right while the line is said.
+
+### Draw with Pillow instead of matplotlib
+Since the drawing is rewritten for the styles anyway, draw with Pillow (`ImageDraw` on an RGBA overlay, then `Image.alpha_composite`), which the app already uses everywhere for images:
+- No font scan at all (the one-time ~12 s pause in the first highlighted video goes away), and faster per image (no figure around each image).
+- Solid borders, see-through fills, border width, padding and colors are built in. **Dashed and dotted borders** aren't: draw the dashes along each side by hand (about 15 lines).
+- Compare old and new side by side on a few panels before switching (line sharpness, dash spacing).
+- `magi_model/utils.py` still uses matplotlib for Magi's debug pictures, so matplotlib stays installed.
 
 ### Only the text itself (tight boxes)
 
@@ -47,12 +55,13 @@ From simplest to best:
 
 | File | Change |
 |---|---|
-| `DrawBoxCoords.py` | Draw the highlighter fill and the spotlight; shrink each box to its text (and split it into lines) |
+| `DrawBoxCoords.py` | Draw with Pillow instead of matplotlib (including dashed and dotted borders); draw the highlighter fill and the spotlight; shrink each box to its text (and split it into lines) |
 | `gui_classes/HighlightTextBoxesInImages.py`, `default_settings.py` | The Style dropdown |
 | Tests | Each style draws where the text box is, and only there |
 
 ## 6. Steps
 
+- [ ] Switch `DrawBoxCoords.py` from matplotlib to Pillow; compare the old and new boxes side by side (every border style) for the user.
 - [ ] Draw each style on one panel as a picture, for the user to pick.
 - [ ] Add the dropdown and use it in the video.
 
@@ -62,6 +71,7 @@ From simplest to best:
 |---|---|
 | A panel with 4 bubbles | Only the bubble being said is highlighted, in the picked style |
 | Text | Still readable under the highlighter |
+| Pillow drawing | Boxes look the same as the matplotlib ones (all border styles); no font scan the first time (no `fontlist-*.json` made) |
 | Tight boxes | On "MORNING." and the tall caption, the highlight covers the letters with a small margin, not the bubble |
 
 ## 8. Size, value, risks, open questions

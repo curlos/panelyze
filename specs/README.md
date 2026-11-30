@@ -44,6 +44,8 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 38 | [Character sheets (experimental)](38-character-sheets.md) | Probably | Medium–Large | Low–Medium alone, High with 26 and 37 | Draft, not researched: the user's pictures of each character; Magi v2 names them, for coloring (26), voices (37) and name tags |
 | 39 | [Highlighter-style highlighting](39-highlighter-text-highlighting.md) | Yes | Small | Medium | Draft, not researched: a Style option (Box / Highlighter / Spotlight) for "Highlight Text Boxes In Images" |
 | 40 | [Housekeeping and the first release](40-housekeeping-and-release.md) | Yes | Medium | High | Specs 23, 12, 18, 25, 02, 21 and 19 in one worktree, one plan and one review; 14 and 15 later |
+| 41 | [Durability test and whole-series benchmarks](41-durability-test.md) | Yes | Small code, a lot of machine time | High | Dragon Ball (Official Colored, MangaDex) and Slam Dunk (comix.to) through Download → Panel-By-Panel → Upscale: 10 chapters on the Mac, then 50 and the whole series on the Windows PC; memory, time and disk every minute; keep the computer awake during jobs |
+| 42 | [One-program app with `flet build`](42-one-program-app-with-flet-build.md) | Probably | Medium | Medium | Build the Mac app with `flet build macos` (Python inside one real app) instead of `flet pack`, replacing spec 40's one-Dock-icon workaround. Building already works on GitHub (Apple Silicon only); making the self-test run in it comes first |
 
 ## Suggested order
 Top to bottom. The spec numbers are IDs, not the order, so they never change.
@@ -53,8 +55,8 @@ Top to bottom. The spec numbers are IDs, not the order, so they never change.
 3. **Quick wins:** 12 → 22 → 23 → 05 → 08 → 16 (any order)
 4. **Code health:** 15 → 18 → 14 → 25 (in this order)
 5. **Ship the app:** 02 → 21 → 19 (in this order)
-6. **Bigger features:** 13 → 07 → 03 → 01 (03 needs 08 and 16 first)
-7. **Later / experimental:** 11, 24, 06, 09, 04, 10, 20, 26 (any order)
+6. **Bigger features:** 13 → 07 → 03 → 01 (03 needs 08 and 16 first). 41 (durability test) alongside 03: its 10-chapter runs can come first, its whole-series runs after 03
+7. **Later / experimental:** 11, 24, 06, 09, 04, 10, 20, 26 (any order). 42 (`flet build`) when the packaging is reworked anyway (with 32, or signing)
 8. **Videos people would watch (drafts, research first):** 35 → 39 → 36 → 37 → 38 (38 goes well with 26 and 37)
 
 Which specs are done: [PROGRESS.md](PROGRESS.md).

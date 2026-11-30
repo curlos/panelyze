@@ -41,6 +41,7 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 | Small comic files about 6 GB | ✅ | 0.25 MB a panel, so about **5 GB** |
 | Check rate limits | ✅ not a problem | API: about **5 requests/s per IP**; `/at-home/server`: **40 a minute**. A run needs 1 feed call plus 1 at-home call per chapter (278), spread over ~33 min, so roughly 8 a minute. The downloader also waits and retries by itself on a 429 (`network.py`: waits `x-ratelimit-retry-after`, or 120 s). |
 | Check missing pages | ✅ handled by the downloader | It skips chapters with 0 pages, retries failed requests 5 times, and checks every page's hash (SHA-256). Running it again re-downloads only missing or broken pages. |
+| Upscale skips images it already upscaled | ❌ **No** (checked 2026-11-26) | The Upscale tab deletes the chapter's upscaled images from the last run and does them all again (`process_image_folder` in `UpscaleImagesView.py`; on purpose, so a file left from an old run is never taken for a new one). Clicking Upscale twice on the same image redid it (9 s, "0 B" because the new file replaced the old one). Download and Panel-By-Panel do skip (see the next row and `panels-info.json`). |
 | Resuming: skip chapters already done | ⚠️ only half true | **The downloader** resumes: tested with a 2nd run, which took **1.0 s** ("is verified. no need to re-download"). **The Pipeline** deletes every step's folder at the start of each run (`PipelineView.run_pipeline`, `shutil.rmtree(step_output_directory)`), so nothing can be resumed. |
 
 **New problems found:**
@@ -61,19 +62,30 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 | D. One big run with no batches | ❌ Doesn't fit in 26 GB. Use batches by volume (spec 16) plus WebP (spec 08). |
 | E. Keep the done-list in app settings instead of a file | ❌ It would go stale if the user deletes folders. A file next to the output stays correct. |
 
+### Upscale: skip chapters already upscaled (added 2026-11-26)
+Panel-By-Panel already does this well, so Upscale copies it:
+- After a chapter is upscaled, save an **`upscale-info.json`** in its upscaled folder: the input images (names and sizes) and every setting that changes the result: `upscale_model`, `upscale_ratio`, `noise_level`, `image_format`, `limit_upscale_to_4k`, the custom height (`use_custom_panel_image_height`, `custom_panel_image_height`) and the max width (`use_max_image_width`, `max_image_width`). It's like `get_panels_info` and `read_panels_info` in `MagiPanelByPanelView.py`.
+- Next time, if the file matches (and the upscaled images are still there), the chapter is **kept** instead of done again ("Already upscaled (kept)", and "2 of 5 chapters were already upscaled (kept)" at the end, like Panel-By-Panel).
+- A checkbox **"Upscale again even if already upscaled"** (setting `upscale_again`, off by default), like Panel-By-Panel's "Split into panels again even if already split".
+- The file is only written once the whole chapter is done, so a chapter stopped half-way (cancelled, crashed) is done again.
+
+This works in the Upscale tab on its own, and in the Pipeline once its folders aren't wiped (option A). With it, option A's done-list is only needed for the tabs that don't have their own check yet (Images To Video).
+
 ## 5. Files to change
 | File | Change | Reuse |
 |---|---|---|
 | `gui_classes/JobView.py` | In `start_job`'s chapter loop: if `self.skip_finished_chapters` is on and the chapter's path (relative to the input folder) is in the done file, skip it (and report it as skipped). After `process_image_folder`, add it to the file. | `get_image_folders`, `report_progress` |
 | `gui_classes/PipelineView.py` | Add the checkbox (setting `pipeline_resume`). When it's on, skip the `rmtree` in `run_pipeline`, and set `step_view.skip_finished_chapters = True` around `start_job`, like `ignore_group_by_page` is set now. Add a line to `get_settings_review`. | the `ignore_group_by_page` pattern in `run_step` |
-| `default_settings.py` | `"pipeline_resume": False` | — |
+| `default_settings.py` | `"pipeline_resume": False`, `"upscale_again": False` | — |
+| `gui_classes/UpscaleImagesView.py` | `get_upscale_info` / `read_upscale_info`; skip the chapter when they match (before the old images are deleted), save the file after the chapter is done; the "Upscale again even if already upscaled" checkbox; a "kept" summary at the end | `get_panels_info`, `read_panels_info`, `kept_chapters` in `MagiPanelByPanelView.py` |
 | *(from spec 16)* | Start/End Volume, and `--cover none` | — |
 | *(from spec 08)* | WebP by default, comic files only | — |
 
 ## 6. Steps
 - [ ] Do spec 08 (WebP by default) first, or the series won't fit on the disk.
 - [ ] Do spec 16's Start/End Volume and "no manga cover".
-- [ ] Add the done-list to `JobView.start_job` (off by default).
+- [ ] Upscale: skip chapters already upscaled with the same settings (`upscale-info.json`), with the "Upscale again even if already upscaled" checkbox.
+- [ ] Add the done-list to `JobView.start_job` (off by default), for the tabs without their own check.
 - [ ] Add the resume checkbox to the Pipeline and keep its folders when it's on.
 - [ ] Tests (below).
 - [ ] Test run: Slam Dunk vol. 1 (chapters 1–8), stop it halfway, run it again.
@@ -85,6 +97,8 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 | Unit: skips finished chapters | Fake 3 chapter folders and a done file listing 1 → `process_image_folder` is called 2 times |
 | Unit: a stopped chapter isn't marked done | `process_image_folder` raises an error on chapter 2 → the done file has only chapter 1 |
 | Unit: the Pipeline keeps its folders when resume is on | Like `test_old_images_from_a_previous_run_are_not_used`, but with the setting on |
+| Unit: Upscale keeps an upscaled chapter | Upscale a fake chapter twice → the second time nothing is upscaled and it says "kept"; change the ratio (or the model, noise, format, 4K limit, height, width) → it's upscaled again; tick "Upscale again" → upscaled again |
+| Unit: a stopped upscale isn't kept | Cancel (or fail) half-way → no `upscale-info.json`, so the next run does the chapter again |
 | Unit: resume off = same as now | The existing `tests/test_pipeline.py` tests pass |
 | Real | Slam Dunk vol. 1 through the Pipeline, cancel during Upscale, re-run → the download takes about 1 s per chapter, and done chapters are skipped. **Don't open Finder** (the tests block `open_directory`). |
 | Long run | One batch of 5 volumes. Watch the time (it may slow down from heat, ROADMAP #11) and the free disk space. |
@@ -99,7 +113,7 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 
 **Open questions for you:**
 1. Should the resume checkbox be **on by default**? It's safer off, since it keeps the current "start fresh" behaviour.
-2. Should resume also apply to the **single tabs** (Panel-By-Panel, Upscale), or only the Pipeline? Pipeline only is simpler.
+2. Should resume also apply to the **single tabs**, or only the Pipeline? Pipeline only is simpler. (Panel-By-Panel already skips chapters on its own, and the Upscale skip above would too.)
 3. For the series, do you want comic files after **Upscale only**? The Pipeline currently makes them after both steps, which doubles the time and space.
 4. Is running in batches of volumes (e.g. 5 volumes at a time) OK, or do you want a single click for all 31 volumes?
 

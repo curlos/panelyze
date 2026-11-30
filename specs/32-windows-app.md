@@ -175,7 +175,7 @@ Reuse: `run_self_test()` (`self_test.py`), `is_running_as_packaged_app()` and `g
 | Open | Upload Part A as a separate release, or together with the Mac app (spec 19)? |
 | Open | Is signing worth paying for later? |
 | Open | Offer "Use my GPU" on first launch, or only in Settings? |
-| Open | Intel Arc GPUs: PyTorch has an Intel (XPU) build; support it too, or leave Intel on the CPU? |
+| Answered (2026-11-26) | Intel GPUs (built-in graphics and Arc) and Qualcomm Adreno (Snapdragon "Copilot+" ARM laptops): **no Intel (XPU) PyTorch build**. It's a separate install per brand that can't be tested here (no Intel or Qualcomm PC), and Qualcomm has no PyTorch GPU support at all. Until Part C, they run Magi and "Best" on the CPU, which already works and says so in Settings → GPU; "Fast" and "Better" (waifu2x) already use any GPU through Vulkan. **Part C (ONNX Runtime + DirectML, or Windows ML) is the way to cover them**: one small download for every DirectX 12 GPU (NVIDIA, AMD, Intel and Qualcomm). |
 
 ## 9. Sources
 - Local measurements on this PC (2026-11-22): installed package sizes in the dev venv (`_rocm_sdk_core` 2,389 MB, `_rocm_sdk_libraries` 834 MB, `torch` 583 MB); Panel-By-Panel on the CPU (`HIP_VISIBLE_DEVICES=-1`) vs the GPU
