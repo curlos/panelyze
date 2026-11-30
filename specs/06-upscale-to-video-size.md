@@ -4,6 +4,8 @@ Roadmap #6. Checked on 2026-11-19. ✅ = checked today against the code or a rea
 
 **Closely tied to [13 – Upscale every panel to fit the screen](13-fit-small-panels-to-screen.md):** both pick each panel's upscale ratio from a target box. 06's box is the video frame (e.g. 1920×1080), 13's is the reading screen. Build them on **one shared helper** (`get_upscale_ratio_to_fit`, defined in spec 13).
 
+**Decision (2026-11-30): built together with spec 13, in the same worktree.** Spec 13 drops the "Upscale Ratio" setting for a "Size" dropdown (1080p / 1440p / 4K / 8K). Here, when the Pipeline makes a video, the video frame is the target instead, with no extra setting; the fixed cap on AI upscaling (about 4×) replaces "up to the Upscale Ratio setting" below.
+
 ## 1. Summary
 When the Pipeline also makes a video, each panel only needs to be upscaled until it fills the video frame, because the video resizes it to the frame anyway. The idea: give each panel the smallest ratio (1×, 2×, 4×…, up to the "Upscale Ratio" setting) that fills the frame.
 

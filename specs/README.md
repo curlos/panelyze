@@ -18,7 +18,7 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 10 | [AMD gaming PC](10-amd-gaming-pc.md) | Probably | Small code, 1–2 h setup | Low–Medium | Windows + AMD TheRock nightly (now lists gfx1031 as tested) |
 | 11 | [Smaller ideas](11-smaller-ideas.md) | Yes | Small | Low | 2 fps video without highlighting; launcher script; per-chapter timing line; close the GPU outlier |
 | 12 | [Project name](12-project-name.md) | — | — | — | Keep "Panelyze", add a tagline; no clashes in manga |
-| 13 | [Fit small panels to the screen](13-fit-small-panels-to-screen.md) | Yes | Small–Medium | Medium | Per-panel ratio to fill a target box (iPad by default), then resize exactly |
+| 13 | [Upscale to a size](13-fit-small-panels-to-screen.md) | Yes | Small–Medium | Medium | A "Size" dropdown (1080p / 1440p / 4K / 8K) replaces "Upscale Ratio" and the 4K checkbox; each image gets its own ratio, then fits the size exactly. Built with 06 |
 | 14 | [Folder structure](14-folder-structure.md) | Yes | Medium (mechanical) | Medium | `panelyze/` package with core / tools / gui; `gui.py` stays in the root |
 | 15 | [Format, lint, CI](15-format-lint-ci.md) | Yes | Small | High | Ruff + Pyright + pre-commit + GitHub Actions |
 | 16 | [More MangaDex options](16-mangadex-options.md) | Yes | Small | Medium–High | "Chapters" box (`1-5, 7-10`), Volumes box, cover option |
@@ -29,7 +29,7 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 21 | [Fresh machine test](21-fresh-machine-test.md) | Yes | Small | High | New macOS user account (packaged app) + GitHub Actions macOS runner (from source) |
 | 22 | [Panel reader](22-panel-reader.md) | Yes | Tiny | Medium | Use the Panels app with the .cbz the app already makes; docs only |
 | 23 | [Cleanup](23-cleanup.md) | Yes | Tiny | High (disk) | About 2.8 GB safe now; ask about `testing-output` (17 GB) and old git stashes (about 600 MB) |
-| 24 | [Non-manga upscale test](24-non-manga-upscale-test.md) | Yes | Small, then Medium | Low, then Medium | Scratch comparison; "Best" drops transparency today. Then "Upscale any image": a photo model, a 4K/8K "Biggest size" dropdown, the transparency fix |
+| 24 | [Non-manga upscale test](24-non-manga-upscale-test.md) | Yes | Small, then Medium | Low, then Medium | Scratch comparison; "Best" drops transparency today. Then "Upscale any image": a photo model and the transparency fix (the size dropdown moved to 13) |
 | 25 | [Full code review](25-full-code-review.md) | Yes | Medium | High | 6 Claude subagents by area (+ free CodeRabbit on PRs), after #23 → #15 → #18 → #14 |
 | 26 | [Colorize B&W manga (experimental)](26-colorize-manga.md) | Partly | Medium | Low–Medium | Magi v2 names characters from reference pictures (works on the M1); coloring via Gemini image API (~$0.80/chapter), keeping the original lines. Start with a <$2 test, no app code |
 | 27 | [Pick the reading direction automatically](27-reading-direction-from-mangadex.md) | Yes | Small–Medium | High | MangaDex has no direction field, so: user pick → "Long Strip" tag (webtoon) → "4-Koma" tag (right strip first if Japanese, else left) → language (ja = right to left, else left to right) → image checks |
@@ -51,17 +51,19 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 45 | [Desktop app basics](45-desktop-app-basics.md) | Yes (A), Probably (B) | Small (A), unknown (B) | High (A) | (A) a `LICENSE` file, "a new version is available", ask before closing during a job, remember the window; (B, research first) a notification when a long job ends, drag and drop |
 | 46 | [Better translators](46-better-translators.md) | Yes | Small code, Medium runs | Medium–High | Whole-chapter tests of Index-Translate 9B (fewest Japanese → English mistakes, 5–10× slower than PLaMo 8B) and the manga 2B (as good as PLaMo 2B, faster); then "Automatic (best quality)" and the 8 GB pick |
 | 47 | [Koharu's text detector](47-koharu-text-detector.md) | Probably | Medium–Large | Medium–High | Koharu's RF-DETR detector for Translate's text boxes and sound effects (Magi keeps panels), run without `rfdetr` (it needs transformers 5); erase only the letters, LaMa at page size |
+| 48 | [Show the picked images, and only what was just downloaded](48-input-previews-and-just-downloaded.md) | Yes | Medium | Medium–High | (A) a row of small thumbnails in every tab's input box; (B) after a download, Panel-By-Panel, Upscale, Translate and Images to Video get only the chapters just downloaded, not the whole series |
+| 49 | [Every panel and every line shown exactly once](49-every-panel-and-line-once.md) | Yes | Medium | High | Magi finds a panel drawn across another (Shachou ch. 1 p. 4: the boss) but its own 50%-overlap filter drops it, losing 2 lines; "Show full characters" then cuts and repeats text. Bring back dropped panels that hold lost text or art (not duplicates), trimmed; growing never cuts text; a lost/twice count in the Log. Takes over 35 part A |
 
 ## Suggested order
 Top to bottom. The spec numbers are IDs, not the order, so they never change.
 
 1. **New sources and comic types:** 17 (American, Western and French comics, like Webtoon mode was for webtoons)
-2. **Panel-By-Panel polish:** 27 → 28 → 29 → 31 → 30
-3. **Quick wins:** 12 → 22 → 23 → 05 → 08 → 16 (any order); 43 after 10 and 40 are merged, before the first release
+2. **Panel-By-Panel polish:** 49 (lost dialogue, first) → 27 → 28 → 29 → 31 → 30
+3. **Quick wins:** 12 → 22 → 23 → 05 → 08 → 16 (any order); 43 after 10 and 40 are merged, before the first release; 48 (B1 first: tiny)
 4. **Code health:** 15 → 18 → 14 → 25 (in this order)
 5. **Ship the app:** 02 → 21 → 19 (in this order); 45 (A) with or right after the first release
-6. **Bigger features:** 13 → 07 → 03 → 01 (03 needs 08 and 16 first). 41 (durability test) alongside 03: its 10-chapter runs can come first, its whole-series runs after 03. After 01: 36 (Translate's reader first) → 46 → 47
-7. **Later / experimental:** 11, 24, 06, 09, 04, 10, 20, 26 (any order). 42 (`flet build`) when the packaging is reworked anyway (with 32, or signing)
+6. **Bigger features:** 13 + 06 (one worktree) → 07 → 03 → 01 (03 needs 08 and 16 first). 41 (durability test) alongside 03: its 10-chapter runs can come first, its whole-series runs after 03. After 01: 36 (Translate's reader first) → 46 → 47
+7. **Later / experimental:** 11, 24, 09, 04, 10, 20, 26 (any order). 42 (`flet build`) when the packaging is reworked anyway (with 32, or signing)
 8. **Videos people would watch (drafts, research first):** 35 → 39 → 36 → 37 → 38 (38 goes well with 26 and 37) → 44 (last: the most experimental)
 
 Which specs are done: [PROGRESS.md](PROGRESS.md).

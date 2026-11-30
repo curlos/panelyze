@@ -1,6 +1,15 @@
-# Spec 13: Upscale every panel to fit the screen
+# Spec 13: Upscale to a size (every panel fits the screen)
 
 New idea #13 (not in ROADMAP.md yet). **Closely tied to [06 – Upscale only as much as the video needs](06-upscale-to-video-size.md):** both pick each panel's upscale ratio from a target box; 06's box is the video frame, this one's is the reading screen. Build them on the same helper. Also related: [22 – How to read the panels](22-panel-reader.md), [05 – Faster Best](05-faster-best-color.md) (makes 4× affordable), [08 – Smaller files](08-smaller-files.md) (the resize re-saves files).
+
+## Decision (2026-11-30): one "Size" dropdown, no ratios shown
+The user's call, after comparing this spec with 06 and 24:
+- **The Upscale tab shows no ratios.** One **Size** dropdown: 1080p / 1440p / **4K (default)** / 8K (section 8b). It replaces both "Upscale Ratio" and "Don't upscale past 4K". Panelyze picks each image's ratio itself and resizes it to fit the size.
+- **Quality stays its own choice:** Fast / Better / Best (which AI). Call the new one "Size" (or "Upscale to"), never "Quality", so the two don't get mixed up.
+- **The cap on AI upscaling (about 4×) is a fixed rule, not a setting.** Past it, the plain resize does the rest.
+- **8K is also for photos and prints** (it came from spec 24, whose "Biggest size: 4K / 8K" dropdown is now this one).
+- **Built together with [spec 06](06-upscale-to-video-size.md)** in one worktree: when the Pipeline makes a video, the video frame is the target, with no extra setting.
+- Sections 4–6 below were written before this and still talk about the "Upscale Ratio" dropdown and the "Custom Image Height" checkbox: where they disagree, this decision and section 8b win. Re-check them when planning the build (CLAUDE.md rule 8).
 
 Checked on 2026-11-19. ✅ = checked today against the code or real files, ⚠️ = an older note that's now out of date, 🟡 = not confirmed.
 
@@ -104,6 +113,7 @@ Note from [08](08-smaller-files.md): the resize step re-saves with Pillow's defa
 - [ ] 7. Look: open the small .cbz in Panels on the iPad/iPhone (or Panels for Mac) and compare small panels before and after.
 - [ ] 8. When spec 06 is built, pass the video frame as the box (no new helper).
 - [ ] 9. Benchmark the JaNai 4x models against two 2x passes (section 8c), and use them for 4x if they win.
+- [ ] 10. The "Size" dropdown (decision at the top, section 8b) replaces "Upscale Ratio" and "Don't upscale past 4K"; saved settings move over; tests.
 
 ## 7. How to test it
 - `venv/bin/python -m pytest -q -m "not e2e"` and `-m e2e`.

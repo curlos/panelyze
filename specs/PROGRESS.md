@@ -18,7 +18,7 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [x] | 10 | [AMD gaming PC](10-amd-gaming-pc.md) | ✅ | 2026-11-24 |
 | [ ] | 11 | [Smaller ideas](11-smaller-ideas.md) | ⬜ | |
 | [ ] | 12 | [Project name](12-project-name.md) | ⬜ | |
-| [ ] | 13 | [Fit small panels to the screen](13-fit-small-panels-to-screen.md) | ⬜ | |
+| [ ] | 13 | [Upscale to a size](13-fit-small-panels-to-screen.md) (with 06) | ⬜ | |
 | [ ] | 14 | [Folder structure](14-folder-structure.md) | ⬜ | |
 | [ ] | 15 | [Format, lint, CI](15-format-lint-ci.md) | ⬜ | |
 | [ ] | 16 | [More MangaDex options](16-mangadex-options.md) | ⬜ | |
@@ -53,5 +53,7 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 45 | [Desktop app basics](45-desktop-app-basics.md) | ⬜ | |
 | [ ] | 46 | [Better translators](46-better-translators.md) | ⬜ | |
 | [ ] | 47 | [Koharu's text detector](47-koharu-text-detector.md) | ⬜ | |
+| [ ] | 48 | [Show the picked images, and only what was just downloaded](48-input-previews-and-just-downloaded.md) | ⬜ | |
+| [ ] | 49 | [Every panel and every line shown exactly once](49-every-panel-and-line-once.md) | ⬜ | |
 
 Number 34 isn't used yet.

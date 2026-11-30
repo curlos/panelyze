@@ -1,6 +1,6 @@
 # Spec 24: Test the upscalers on non-manga images (game prestige icons)
 
-New idea #24 (not in ROADMAP.md yet). A **test plan**, not a feature. Related: [05 – Faster Best for color](05-faster-best-color.md) (adds a new color model to compare), [09 – Blurry scans](09-blurry-scan-upscaling.md), [13 – Fit small panels to the screen](13-fit-small-panels-to-screen.md).
+New idea #24 (not in ROADMAP.md yet). A **test plan**, not a feature. Related: [05 – Faster Best for color](05-faster-best-color.md) (adds a new color model to compare), [09 – Blurry scans](09-blurry-scan-upscaling.md), [13 – Upscale to a size](13-fit-small-panels-to-screen.md).
 
 Checked on 2026-11-19. ✅ = checked today against the code or a real run, ⚠️ = a problem found, 🟡 = not confirmed.
 
@@ -12,13 +12,14 @@ The important finding before testing: **"Fast" and "Better" (waifu2x) keep trans
 **The icons must come from the user.** They are Activision's artwork: the user drops them in a folder; they're never added to the repo.
 
 ### Then: "Upscale any image" (added 2026-11-24, from the spec 10 session)
-Panelyze is mainly for comics, but the user wants it to upscale normal images too (photos, icons, anything). The Upscale tab already takes any folder of images; what's missing is that every model is trained on drawings. After the test above, this spec grows into a feature with three parts, each its own step:
+Panelyze is mainly for comics, but the user wants it to upscale normal images too (photos, icons, anything). The Upscale tab already takes any folder of images; what's missing is that every model is trained on drawings. After the test above, this spec grows into a feature with two parts, each its own step (a third, the size dropdown, moved to spec 13; see below the table):
 
 | Part | What | Why |
 |---|---|---|
 | **A photo model** | An "Image type: Comics / Photos" choice in the Upscale tab. Candidates: waifu2x's own `models-upconv_7_photo` (comes with the same download, no new code path) or **Real-ESRGAN x4plus** (runs through spandrel like "Best", so on the GPU; clearly better on photos). Compare both on a few photos in the test | waifu2x's anime models smooth photos into a painted look; MangaJaNai turns them into black-and-white dots; IllustrationJaNai still looks drawn |
-| **A "Biggest size" dropdown instead of the "Limit to 4K" checkbox** | **4K** (default) and **8K**; drop "no limit", or keep it but stop before Pillow's 179-megapixel "too big to open" guard | 4K covers reading and video; 8K is for prints and photos. 8K (7680 px) always fits WebP (16383 px max), so the WebP-to-PNG fallback from spec 10 never kicks in. Without a limit, a 32× upscale of a 640 px panel (188 MP) saves, but can't be opened again by the app (resize, video, .cbz) |
 | **Keep transparency in "Best"** | The alpha fix in section 4 | Icons, logos and stickers lose their transparent background today |
+
+**Moved to [spec 13](13-fit-small-panels-to-screen.md) (2026-11-30):** the "Biggest size: 4K / 8K" dropdown that was planned here. Spec 13's "Size" dropdown (1080p / 1440p / 4K / 8K) does the same job and more, and replaces the same "Limit to 4K" checkbox. 8K is the choice for photos and prints. (8K, 7,680 px, always fits WebP's 16,383 px limit; spec 13 keeps no "no limit" option.)
 
 For reference (what people work with): manga pages 2–5 MP, 4K 8 MP, phone photos 12 MP, 8K 33 MP, pro cameras ~60 MP, a 24×36 in poster at 300 dpi 78 MP, medium format ~100 MP.
 
@@ -91,7 +92,7 @@ Only if Best wins: `janai.py` (`upscale_image_with_janai`, `is_color_image`) + a
 - [ ] 6. If Best (or V3 SPAN) wins: propose the alpha fix as a separate small change.
 - [ ] 7. "Upscale any image" (section 1): add 3–5 photos (the user's own, never in the repo) to the test, with waifu2x's photo model and Real-ESRGAN x4plus as extra columns; the user picks the photo model.
 - [ ] 8. "Image type: Comics / Photos" in the Upscale tab with the picked model; tests.
-- [ ] 9. "Biggest size: 4K / 8K" dropdown replacing "Limit to 4K" (a saved "Limit to 4K" on → 4K; off → 8K); tests.
+- ~~9. "Biggest size: 4K / 8K" dropdown~~ Moved to spec 13 (its "Size" dropdown).
 - [ ] 10. The alpha fix in "Best"; tests.
 
 ## 7. How to test it
