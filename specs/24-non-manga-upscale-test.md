@@ -11,6 +11,17 @@ The important finding before testing: **"Fast" and "Better" (waifu2x) keep trans
 
 **The icons must come from the user.** They are Activision's artwork: the user drops them in a folder; they're never added to the repo.
 
+### Then: "Upscale any image" (added 2026-11-24, from the spec 10 session)
+Panelyze is mainly for comics, but the user wants it to upscale normal images too (photos, icons, anything). The Upscale tab already takes any folder of images; what's missing is that every model is trained on drawings. After the test above, this spec grows into a feature with three parts, each its own step:
+
+| Part | What | Why |
+|---|---|---|
+| **A photo model** | An "Image type: Comics / Photos" choice in the Upscale tab. Candidates: waifu2x's own `models-upconv_7_photo` (comes with the same download, no new code path) or **Real-ESRGAN x4plus** (runs through spandrel like "Best", so on the GPU; clearly better on photos). Compare both on a few photos in the test | waifu2x's anime models smooth photos into a painted look; MangaJaNai turns them into black-and-white dots; IllustrationJaNai still looks drawn |
+| **A "Biggest size" dropdown instead of the "Limit to 4K" checkbox** | **4K** (default) and **8K**; drop "no limit", or keep it but stop before Pillow's 179-megapixel "too big to open" guard | 4K covers reading and video; 8K is for prints and photos. 8K (7680 px) always fits WebP (16383 px max), so the WebP-to-PNG fallback from spec 10 never kicks in. Without a limit, a 32× upscale of a 640 px panel (188 MP) saves, but can't be opened again by the app (resize, video, .cbz) |
+| **Keep transparency in "Best"** | The alpha fix in section 4 | Icons, logos and stickers lose their transparent background today |
+
+For reference (what people work with): manga pages 2–5 MP, 4K 8 MP, phone photos 12 MP, 8K 33 MP, pro cameras ~60 MP, a 24×36 in poster at 300 dpi 78 MP, medium format ~100 MP.
+
 ## 2. Is it doable?
 **Yes.** The Upscale tab already takes any folder of `.png / .jpg / .jpeg / .webp` images (`utils.IMAGE_EXTENSIONS`; the tab's label is "Folder", "any images can be upscaled, not just manga pages"). About 1 hour including the comparison page, once the icons are there.
 
@@ -78,6 +89,10 @@ Only if Best wins: `janai.py` (`upscale_image_with_janai`, `is_color_image`) + a
 - [ ] 4. Build `Compare upscalers.html` with checkerboard and dark backgrounds, plus zoomed crops of an edge, a gradient and the digits.
 - [ ] 5. User picks the winner per type of icon. Write the result in a short "Non-manga images" section of benchmarks/upscaling.md.
 - [ ] 6. If Best (or V3 SPAN) wins: propose the alpha fix as a separate small change.
+- [ ] 7. "Upscale any image" (section 1): add 3–5 photos (the user's own, never in the repo) to the test, with waifu2x's photo model and Real-ESRGAN x4plus as extra columns; the user picks the photo model.
+- [ ] 8. "Image type: Comics / Photos" in the Upscale tab with the picked model; tests.
+- [ ] 9. "Biggest size: 4K / 8K" dropdown replacing "Limit to 4K" (a saved "Limit to 4K" on → 4K; off → 8K); tests.
+- [ ] 10. The alpha fix in "Best"; tests.
 
 ## 7. How to test it
 - It is the test. Success = the comparison page, times per icon, and a clear "use X for icons" line in benchmarks/upscaling.md.
@@ -87,10 +102,10 @@ Only if Best wins: `janai.py` (`upscale_image_with_janai`, `is_color_image`) + a
 ## 8. Size, value, risks, open questions
 | | |
 |---|---|
-| Size | **Small**: ~1 hour after the icons arrive. The alpha fix, if wanted: Small. |
+| Size | **Small**: ~1 hour after the icons arrive. The alpha fix, if wanted: Small. Steps 7–10 ("Upscale any image"): Medium. |
 | Value | **Low–Medium**: tells whether Panelyze is useful beyond manga; found a real alpha bug in Best on the way. |
 | Risks | Copyrighted images: keep them out of the repo and out of any shared page. Very small icons (64–128 px) at 4×–8× may make every AI model invent texture; plain Lanczos might honestly be the winner. |
-| Open questions | 1. What size are the icons, and what size do you want them (for a video, a wallpaper, a website)? 2. Should Best keep transparency in the app (the fix), or is waifu2x enough for icons? 3. Add a general-purpose model (e.g. Real-ESRGAN x4plus) to the comparison, or only the app's own upscalers? (Recommend only the app's own, plus V3 SPAN if spec 05 is done.) |
+| Open questions | 1. What size are the icons, and what size do you want them (for a video, a wallpaper, a website)? 2. Should Best keep transparency in the app (the fix), or is waifu2x enough for icons? 3. ~~Add a general-purpose model (e.g. Real-ESRGAN x4plus) to the comparison, or only the app's own upscalers?~~ Yes, for photos (the user wants normal images upscaled too, 2026-11-24): see steps 7–10. |
 
 ## 9. Sources
 - `janai.py` (`upscale_image_with_janai`, `is_color_image`), `waifu2x.py`, `utils.py` (`IMAGE_EXTENSIONS`, `get_small_comic_file_image`), `default_settings.py`, `gui_classes/UpscaleImagesView.py`.

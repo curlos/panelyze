@@ -29,7 +29,7 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 21 | [Fresh machine test](21-fresh-machine-test.md) | Yes | Small | High | New macOS user account (packaged app) + GitHub Actions macOS runner (from source) |
 | 22 | [Panel reader](22-panel-reader.md) | Yes | Tiny | Medium | Use the Panels app with the .cbz the app already makes; docs only |
 | 23 | [Cleanup](23-cleanup.md) | Yes | Tiny | High (disk) | About 2.8 GB safe now; ask about `testing-output` (17 GB) and old git stashes (about 600 MB) |
-| 24 | [Non-manga upscale test](24-non-manga-upscale-test.md) | Yes | Small | Low | Scratch comparison; "Best" drops transparency today |
+| 24 | [Non-manga upscale test](24-non-manga-upscale-test.md) | Yes | Small, then Medium | Low, then Medium | Scratch comparison; "Best" drops transparency today. Then "Upscale any image": a photo model, a 4K/8K "Biggest size" dropdown, the transparency fix |
 | 25 | [Full code review](25-full-code-review.md) | Yes | Medium | High | 6 Claude subagents by area (+ free CodeRabbit on PRs), after #23 → #15 → #18 → #14 |
 | 26 | [Colorize B&W manga (experimental)](26-colorize-manga.md) | Partly | Medium | Low–Medium | Magi v2 names characters from reference pictures (works on the M1); coloring via Gemini image API (~$0.80/chapter), keeping the original lines. Start with a <$2 test, no app code |
 | 27 | [Pick the reading direction automatically](27-reading-direction-from-mangadex.md) | Yes | Small–Medium | High | MangaDex has no direction field, so: user pick → "Long Strip" tag (webtoon) → "4-Koma" tag (right strip first if Japanese, else left) → language (ja = right to left, else left to right) → image checks |
@@ -46,17 +46,22 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 40 | [Housekeeping and the first release](40-housekeeping-and-release.md) | Yes | Medium | High | Specs 23, 12, 18, 25, 02, 21 and 19 in one worktree, one plan and one review; 14 and 15 later |
 | 41 | [Durability test and whole-series benchmarks](41-durability-test.md) | Yes | Small code, a lot of machine time | High | Dragon Ball (Official Colored, MangaDex) and Slam Dunk (comix.to) through Download → Panel-By-Panel → Upscale: 10 chapters on the Mac, then 50 and the whole series on the Windows PC; memory, time and disk every minute; keep the computer awake during jobs |
 | 42 | [One-program app with `flet build`](42-one-program-app-with-flet-build.md) | Probably | Medium | Medium | Build the Mac app with `flet build macos` (Python inside one real app) instead of `flet pack`, replacing spec 40's one-Dock-icon workaround. Building already works on GitHub (Apple Silicon only); making the self-test run in it comes first |
+| 43 | [Rename "Panel-By-Panel" to "Pages to Panels"](43-rename-panel-by-panel.md) | Yes | Small | Low–Medium | Rename what's shown (also "Images to Video", "Text-to-Speech" with a lowercase "to"); map the old saved start tab; output folder `Panels` and Pipeline step folders named after what's in them; setting keys and code names stay |
+| 44 | [Animate the panels (very experimental)](44-animate-panels.md) | Partly | Large (A: Small–Medium) | Unknown until tried | Draft, not researched: "make our own anime". First (A) camera moves and depth parallax with no video AI; then compare open image-to-video models on this PC's GPU and maybe a paid service; text erased and maybe colorized first |
+| 45 | [Desktop app basics](45-desktop-app-basics.md) | Yes (A), Probably (B) | Small (A), unknown (B) | High (A) | (A) a `LICENSE` file, "a new version is available", ask before closing during a job, remember the window; (B, research first) a notification when a long job ends, drag and drop |
+| 46 | [Better translators](46-better-translators.md) | Yes | Small code, Medium runs | Medium–High | Whole-chapter tests of Index-Translate 9B (fewest Japanese → English mistakes, 5–10× slower than PLaMo 8B) and the manga 2B (as good as PLaMo 2B, faster); then "Automatic (best quality)" and the 8 GB pick |
+| 47 | [Koharu's text detector](47-koharu-text-detector.md) | Probably | Medium–Large | Medium–High | Koharu's RF-DETR detector for Translate's text boxes and sound effects (Magi keeps panels), run without `rfdetr` (it needs transformers 5); erase only the letters, LaMa at page size |
 
 ## Suggested order
 Top to bottom. The spec numbers are IDs, not the order, so they never change.
 
 1. **New sources and comic types:** 17 (American, Western and French comics, like Webtoon mode was for webtoons)
 2. **Panel-By-Panel polish:** 27 → 28 → 29 → 31 → 30
-3. **Quick wins:** 12 → 22 → 23 → 05 → 08 → 16 (any order)
+3. **Quick wins:** 12 → 22 → 23 → 05 → 08 → 16 (any order); 43 after 10 and 40 are merged, before the first release
 4. **Code health:** 15 → 18 → 14 → 25 (in this order)
-5. **Ship the app:** 02 → 21 → 19 (in this order)
-6. **Bigger features:** 13 → 07 → 03 → 01 (03 needs 08 and 16 first). 41 (durability test) alongside 03: its 10-chapter runs can come first, its whole-series runs after 03
+5. **Ship the app:** 02 → 21 → 19 (in this order); 45 (A) with or right after the first release
+6. **Bigger features:** 13 → 07 → 03 → 01 (03 needs 08 and 16 first). 41 (durability test) alongside 03: its 10-chapter runs can come first, its whole-series runs after 03. After 01: 36 (Translate's reader first) → 46 → 47
 7. **Later / experimental:** 11, 24, 06, 09, 04, 10, 20, 26 (any order). 42 (`flet build`) when the packaging is reworked anyway (with 32, or signing)
-8. **Videos people would watch (drafts, research first):** 35 → 39 → 36 → 37 → 38 (38 goes well with 26 and 37)
+8. **Videos people would watch (drafts, research first):** 35 → 39 → 36 → 37 → 38 (38 goes well with 26 and 37) → 44 (last: the most experimental)
 
 Which specs are done: [PROGRESS.md](PROGRESS.md).

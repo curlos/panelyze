@@ -15,7 +15,7 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 7 | [Highlight text boxes on the fast path](07-page-reading-highlight-boxes.md) | ⬜ | |
 | [ ] | 8 | [Smaller files](08-smaller-files.md) | ⬜ | |
 | [ ] | 9 | [Blurry scans](09-blurry-scan-upscaling.md) | ⬜ | |
-| [ ] | 10 | [AMD gaming PC](10-amd-gaming-pc.md) | 🔨 | |
+| [x] | 10 | [AMD gaming PC](10-amd-gaming-pc.md) | ✅ | 2026-11-24 |
 | [ ] | 11 | [Smaller ideas](11-smaller-ideas.md) | ⬜ | |
 | [ ] | 12 | [Project name](12-project-name.md) | ⬜ | |
 | [ ] | 13 | [Fit small panels to the screen](13-fit-small-panels-to-screen.md) | ⬜ | |
@@ -48,5 +48,10 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 40 | [Housekeeping and the first release](40-housekeeping-and-release.md) (23, 12, 18, 25, 02, 21, 19) | 🔨 | |
 | [ ] | 41 | [Durability test and whole-series benchmarks](41-durability-test.md) | ⬜ | |
 | [ ] | 42 | [One-program app with `flet build`](42-one-program-app-with-flet-build.md) | ⬜ | |
+| [ ] | 43 | [Rename "Panel-By-Panel" to "Pages to Panels"](43-rename-panel-by-panel.md) | ⬜ | |
+| [ ] | 44 | [Animate the panels (very experimental)](44-animate-panels.md) | ⬜ | |
+| [ ] | 45 | [Desktop app basics](45-desktop-app-basics.md) | ⬜ | |
+| [ ] | 46 | [Better translators](46-better-translators.md) | ⬜ | |
+| [ ] | 47 | [Koharu's text detector](47-koharu-text-detector.md) | ⬜ | |
 
 Number 34 isn't used yet.
