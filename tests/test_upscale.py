@@ -180,6 +180,42 @@ def test_the_noise_level_is_given_to_waifu2x(
     assert noise_levels == [noise_level]
 
 
+def test_at_1x_with_no_clean_up_the_images_are_saved_as_they_are_without_waifu2x(
+    make_gui, tmp_path, monkeypatch, capsys
+):
+    # The real waifu2x crashes at 1x with noise level -1 (there's nothing to do).
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    gui = make_gui()
+    gui.page.client_storage.set("upscale_ratio", 1)
+    gui.page.client_storage.set("noise_level", "-1")
+    gui.page.client_storage.set("image_format", "webp")
+
+    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90)])
+
+    assert runs == []
+    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert Image.open(output / "panel_1.webp").size == (100, 80)
+    # 1x was picked, so it doesn't claim the images are already 4K.
+    assert "already 4K" not in capsys.readouterr().out
+
+    # In the same format, it's an exact copy (no quality lost). A transparent PNG can still be saved as a JPG.
+    gui.page.client_storage.set("image_format", "png")
+    output = run_upscale(gui, tmp_path, [(100, 80)])
+    assert (output / "panel_1.png").read_bytes() == (
+        tmp_path / "panels" / "Ch 1" / "panel_1.png"
+    ).read_bytes()
+    Image.new("RGBA", (50, 40)).save(tmp_path / "panels" / "Ch 1" / "panel_1.png")
+    gui.page.client_storage.set("image_format", "jpg")
+    gui.UpscaleImagesView.process_image_folder(
+        str(tmp_path / "panels" / "Ch 1"),
+        [{"name": "panel_1.png"}],
+        str(tmp_path / "panels"),
+        str(tmp_path / "upscaled"),
+    )
+    assert Image.open(output / "panel_1.jpg").size == (50, 40)
+
+
 def test_waifu2x_is_run_with_the_ratio_noise_level_format_and_model(
     monkeypatch, tmp_path
 ):
@@ -660,7 +696,7 @@ def test_the_saved_upscale_ratio_and_noise_level_are_shown_when_the_app_opens_ag
 
     for label, value in (("Upscale Ratio", "4"), ("Noise Level", "-1")):
         assert dropdowns[label].value == value
-        assert value in [option.key for option in dropdowns[label].options]
+        assert value in [option.key for option in dropdowns[label].options or []]
 
 
 def test_an_upscale_too_big_to_fit_in_memory_is_refused_before_anything_is_upscaled(

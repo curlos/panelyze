@@ -58,6 +58,8 @@ class FakePage:
         self.spacing = 10
         # The dialog opened last (see "open").
         self.dialog = None
+        # Like a real Flet page: the font files it knows by name.
+        self.fonts = None
 
     def add(self, *controls):
         # Like a real Flet page: controls put on the screen get linked to the page.

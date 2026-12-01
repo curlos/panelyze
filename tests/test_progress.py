@@ -13,12 +13,6 @@ from gui_classes.ProgressPanel import ProgressPanel, report_progress
 from tests.fake_gui import get_all_controls, get_shown_text
 
 
-@pytest.fixture(autouse=True)
-def sizes_counted_like_finder(monkeypatch):
-    # The sizes in these tests are written the Mac's way, on every computer (File Explorer's way is tested on its own).
-    monkeypatch.setattr(progress_panel_module, "USE_FILE_EXPLORER_SIZES", False)
-
-
 # Real lines from mangadex-downloader.
 PAGE_LINE = "[INFO] Downloading [Setsu Scans & Les Poroïniens] Volume. 6 Chapter. 42 - Boss and His Best Friend page 7\n"
 FINISHED_LINE = (
@@ -78,6 +72,54 @@ def test_progress_panel_shows_chapters_pages_and_the_bar():
 
     panel.finish("Upscaling finished!")
     assert panel.progress_bar.value == 1
+
+
+def test_the_status_line_shows_the_models_name_in_color():
+    panel = ProgressPanel()
+    panel.start("Translating...")
+    report_progress(
+        pages_done=0,
+        pages_total=1,
+        detail="Translating with PLaMo 3 Translate 8B",
+        model="PLaMo 3 Translate 8B",
+    )
+
+    # The count is on its own line (see "show_count_and_device").
+    assert panel.count_text.value == "0 of 1 page"
+    assert get_shown_text(panel.status_text) == "Translating with PLaMo 3 Translate 8B"
+    spans = panel.status_text.spans or []
+    assert spans[-1].text == "PLaMo 3 Translate 8B"
+    assert spans[-1].style and spans[-1].style.color == Nord.DEVICE
+
+    # Once it's done, the line no longer has the name, so no colored part is left behind.
+    panel.finish("Translated!")
+    assert not panel.status_text.spans
+    assert "PLaMo" not in get_shown_text(panel.status_text)
+
+
+def test_a_link_next_to_the_models_name_stays_clickable():
+    panel = ProgressPanel()
+    panel.start("Translating...")
+    report_progress(
+        detail="Downloading PLaMo 3 Translate 8B from https://ollama.com/library",
+        model="PLaMo 3 Translate 8B",
+    )
+
+    spans = panel.status_text.spans or []
+    assert get_shown_text(panel.status_text) == (
+        "Downloading PLaMo 3 Translate 8B from https://ollama.com/library"
+    )
+    (name,) = [span for span in spans if span.text == "PLaMo 3 Translate 8B"]
+    assert name.style and name.style.color == Nord.DEVICE
+    (link,) = [span for span in spans if span.text == "https://ollama.com/library"]
+    assert link.on_click
+
+    # The next job doesn't name a model.
+    panel.start("Downloading...")
+    report_progress(detail="Downloading page 1")
+    assert (
+        panel.status_text.value == "Downloading page 1" and not panel.status_text.spans
+    )
 
 
 def test_the_status_view_says_where_the_ai_model_runs_only_for_that_job():

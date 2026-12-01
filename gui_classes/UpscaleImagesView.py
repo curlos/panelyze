@@ -32,7 +32,7 @@ class UpscaleImagesView(JobView):
     loading_text = "Upscaling images..."
     finished_text = "Upscaling finished!"
     failed_text = "Upscaling failed."
-    next_view_name = "ImagesToVideoView"
+    next_view_names = ("ImagesToVideoView",)
     open_output_directory_when_finished = True
     # Any images can be upscaled, not just manga pages.
     group_label = "Folder"
@@ -152,7 +152,8 @@ class UpscaleImagesView(JobView):
                             )
                             images_left_under_4k.add(file_name)
                             image_upscale_ratio = best_upscale_ratio
-                if image_upscale_ratio == 1:
+                # Only when the 4K limit is why (not when 1x was picked).
+                if image_upscale_ratio == 1 and upscale_ratio > 1:
                     print(f"{file_name} is already 4K or bigger, so it's not upscaled.")
                 elif (
                     image_upscale_ratio != upscale_ratio
@@ -376,6 +377,32 @@ class UpscaleImagesView(JobView):
                     print(f"Couldn't upscale {file_name}: {error}")
                 count_finished_image()
             self.janai_is_running = False
+
+        # With no clean-up (noise level -1), an image that isn't made bigger has nothing to do, and waifu2x crashes on it: it's copied as it is (converted, like "Best" saves, only if the format changes).
+        if int(noise_level) == -1:
+            for file_name in [
+                name
+                for name, ratio in waifu2x_image_upscale_ratios.items()
+                if ratio == 1
+            ]:
+                del waifu2x_image_upscale_ratios[file_name]
+                output_image = os.path.join(
+                    output_folder, replace_extension(file_name, image_format)
+                )
+                try:
+                    if os.path.splitext(file_name)[1].lower() == f".{image_format}":
+                        shutil.copy(os.path.join(image_folder, file_name), output_image)
+                    else:
+                        with Image.open(os.path.join(image_folder, file_name)) as image:
+                            converted = image.convert("RGB")
+                            if image_format in ("jpg", "jpeg", "webp"):
+                                converted.save(output_image, quality=95)
+                            else:
+                                converted.save(output_image)
+                except Exception as error:
+                    # The image is reported as failed afterwards, and the others still get saved.
+                    print(f"Couldn't save {file_name}: {error}")
+                count_finished_image()
 
         for upscale_ratio in sorted(set(waifu2x_image_upscale_ratios.values())):
             # waifu2x upscales a whole folder, so the images with this ratio go in a temporary folder of their own. Hard links take no time or space (waifu2x skips symlinks).

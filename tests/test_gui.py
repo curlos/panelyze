@@ -1004,6 +1004,7 @@ def test_while_a_job_runs_every_other_tab_is_faded_and_says_what_it_waits_for(
     directories.output_directory = str(tmp_path / "out")
     other_tabs = [
         "Download",
+        "Translate",
         "Panel-By-Panel",
         "Images To Video",
         "Pipeline",
@@ -1031,7 +1032,7 @@ def test_while_a_job_runs_every_other_tab_is_faded_and_says_what_it_waits_for(
     # A tab that shows its name has no tooltip, unless it says why it can't be opened.
     assert seen == [
         (0.5, 'Wait for "Upscale" to finish (only one job runs at a time)')
-    ] * 5 + [(1, None)]
+    ] * 6 + [(1, None)]
     # Its own main button is faded too, and back to normal afterwards.
     assert button_opacity == [0.5] and directories.submit_button.opacity == 1
     assert get_tab_state("Download") == (1, None)

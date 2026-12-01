@@ -126,6 +126,8 @@ def test_get_all_mangadex_languages_needs_no_process_or_internet(monkeypatch):
     assert {"name": "English", "code": "en"} in result["mangadex_languages"]
     assert result["mangadex_languages_by_name"]["Japanese"]["code"] == "ja"
     assert all(language["code"] for language in result["mangadex_languages"])
+    names = [language["name"] for language in result["mangadex_languages"]]
+    assert names == sorted(names)
 
 
 def test_list_images_is_in_natural_order_and_skips_other_files(tmp_path):
@@ -908,7 +910,12 @@ def test_a_broken_shortcut_to_an_image_is_skipped(tmp_path):
     chapter.mkdir()
     (chapter / "001.png").write_bytes(b"x")
     # A shortcut (symlink) to an image that was moved or deleted.
-    os.symlink(tmp_path / "gone.png", chapter / "002.png")
+    try:
+        os.symlink(tmp_path / "gone.png", chapter / "002.png")
+    except OSError:
+        pytest.skip(
+            "Windows only lets you make shortcuts (symlinks) with Developer Mode on, or as an administrator"
+        )
 
     assert construct_directory_structure(str(chapter)) == {
         "Ch 1": {"__images__": [{"name": "001.png", "size": 1}]}
@@ -989,6 +996,10 @@ def test_a_16_bit_tiff_page_in_a_comic_file_keeps_its_grays(tmp_path):
         shutil.rmtree(os.path.dirname(folder))
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows ignores chmod on folders, so the folder can't be made read-only this way",
+)
 def test_a_comic_file_that_cant_be_written_says_why(tmp_path):
     from utils import save_folder_as_cbz
 
@@ -1223,3 +1234,26 @@ def test_a_dropped_connection_is_tried_again(monkeypatch):
     with utils.open_remote_zip("https://example.com/models.zip") as remote_zip:
         assert remote_zip.read("2x_small.pth") == b"a" * 1000
     assert failures == [1]
+
+
+def test_a_download_that_ends_early_is_an_error(monkeypatch, tmp_path):
+    import urllib.request
+
+    import utils
+
+    class Response:
+        headers = {"Content-Length": "10"}
+        chunks = [b"half"]
+
+        def read(self, size):
+            return self.chunks.pop(0) if self.chunks else b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *args, **kwargs: Response())
+    with pytest.raises(RuntimeError, match="stopped early"):
+        utils.download_file("https://example.com/f", str(tmp_path / "f"), "f")

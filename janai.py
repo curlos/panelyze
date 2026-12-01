@@ -215,7 +215,7 @@ def get_coreml_upscale_function(model_path, use_neural_engine, name, report=prin
     """
     An "upscale this tile" function that runs with Core ML, on the Neural Engine or else the GPU. The model is converted to Core ML the first time (about 12 seconds for IllustrationJaNai on an M1) and saved next to it. Each is a step of its own in the Status view.
     """
-    import coremltools as ct
+    import coremltools as ct  # pyright: ignore[reportMissingImports] (Mac only: not installed on Windows)
 
     from gui_classes.ProgressPanel import show_extra_stage
 
@@ -245,7 +245,7 @@ def convert_to_coreml(model_path, coreml_path, report=print):
     """
     Save a Core ML copy of the model at "coreml_path" (Core ML can't read PyTorch's files): the model is run once on a blank tile to record what it does, turned into Core ML's operations, made smaller and faster for the Mac (16-bit numbers), and saved.
     """
-    import coremltools as ct
+    import coremltools as ct  # pyright: ignore[reportMissingImports] (Mac only: not installed on Windows)
     import torch
 
     report(f"Converting {os.path.basename(model_path)} for Core ML (one time only)...")

@@ -810,9 +810,9 @@ class ProcessManager:
             print("Process terminated by user.")
 
 
-def download_file(url, path, name="the file"):
+def download_file(url, path, name="the file", is_cancelled=None):
     """
-    Save "url" to "path". Uses certifi's list of certificates, like "requests" does: on Windows, Python's own check can fail for a site Windows hasn't fully trusted yet ("CERTIFICATE_VERIFY_FAILED"). The Status view shows how much of "name" is downloaded ("Downloading waifu2x: 12 MB of 40 MB").
+    Save "url" to "path". "is_cancelled", when given, is checked after each MB: it stops with "DownloadCancelled" (what's saved so far is left for the caller to delete). Uses certifi's list of certificates, like "requests" does: on Windows, Python's own check can fail for a site Windows hasn't fully trusted yet ("CERTIFICATE_VERIFY_FAILED"). The Status view shows how much of "name" is downloaded ("Downloading waifu2x: 12 MB of 40 MB").
     """
     import ssl
     import urllib.request
@@ -836,6 +836,8 @@ def download_file(url, path, name="the file"):
             total_size = int(response.headers.get("Content-Length") or 0)
             downloaded_size = 0
             while chunk := response.read(1024 * 1024):
+                if is_cancelled and is_cancelled():
+                    raise DownloadCancelled(f"The download of {name} was cancelled.")
                 file.write(chunk)
                 downloaded_size += len(chunk)
                 of_total = f" of {format_size(total_size)}" if total_size else ""
@@ -845,6 +847,11 @@ def download_file(url, path, name="the file"):
                     ),
                     fraction_done=downloaded_size / total_size if total_size else None,
                 )
+        # The connection can end early without an error: what's saved is then only part of the file.
+        if total_size and downloaded_size != total_size:
+            raise RuntimeError(
+                f"The download of {name} stopped early ({format_size(downloaded_size)} of {format_size(total_size)}). Check the internet connection, then try again."
+            )
     finally:
         # Also when it fails, so the Status view doesn't keep saying it's downloading.
         report_progress(detail=None, fraction_done=None)
@@ -1059,12 +1066,16 @@ def get_all_mangadex_languages():
     """
     from mangadex_downloader.language import Language
 
-    mangadex_languages = [
-        {"name": language.name, "code": language.value}
-        for language in Language
-        # "Other" has no language code, so it can't be passed to "--language".
-        if language.value
-    ]
+    # By name, as people look for them (the library lists them in no clear order).
+    mangadex_languages = sorted(
+        (
+            {"name": language.name, "code": language.value}
+            for language in Language
+            # "Other" has no language code, so it can't be passed to "--language".
+            if language.value
+        ),
+        key=lambda language: language["name"],
+    )
 
     mangadex_languages_by_name = {lang["name"]: lang for lang in mangadex_languages}
 

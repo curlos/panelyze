@@ -199,7 +199,7 @@ def check_best_upscaler_libraries(work_directory):
         return "spandrel loads (Core ML isn't used on this computer)"
 
     # The same steps as for a real "Best" model (see "convert_to_coreml" and "get_coreml_upscale_function" in janai.py), on a tiny one: the real ones take 252 MB.
-    import coremltools as ct
+    import coremltools as ct  # pyright: ignore[reportMissingImports] (Mac only: not installed on Windows)
 
     layer = torch.nn.Conv2d(3, 3, 3, padding=1).eval()
     traced_layer = torch.jit.trace(layer, torch.rand(1, 3, 16, 16))
@@ -264,6 +264,25 @@ def check_mac_window_app(work_directory):
     return "the window app is named Panelyze, with the Panelyze icon"
 
 
+def check_translate(work_directory):
+    # Only loads the code and the bundled fonts (no model is downloaded and no translator is contacted).
+    import anthropic
+    import openai
+    from translate import FONTS, FONTS_FOLDER, fit_and_draw_text
+
+    assert anthropic.Anthropic and openai.OpenAI
+    page = Image.new("RGB", (200, 100), "white")
+    for font_file in FONTS.values():
+        fit_and_draw_text(
+            page,
+            [(10, 10, 190, 90)],
+            "Hello!",
+            os.path.join(FONTS_FOLDER, font_file),
+            (255, 255, 255),
+        )
+    return f"{len(FONTS)} fonts, anthropic and openai load"
+
+
 CHECKS = [
     check_magi_panels,
     check_waifu2x,
@@ -275,6 +294,7 @@ CHECKS = [
     check_best_upscaler_libraries,
     check_matplotlib_cache,
     check_mac_window_app,
+    check_translate,
 ]
 
 

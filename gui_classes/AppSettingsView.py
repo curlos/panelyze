@@ -13,8 +13,8 @@ from utils import open_directory
 # "No" is saved as "" (no comic file), but a dropdown choice with an empty key shows nothing in the box, so it's "no" there.
 CBZ_DESCRIPTIONS = {
     "no": "",
-    "small": "For phones and tablets, about 10x smaller.",
-    "full": "The images as they are.",
+    "small": "For phones and tablets, about 10x smaller",
+    "full": "The images as they are",
 }
 REPO_URL = "https://github.com/curlos/panelyze"
 # Straight to a new issue (with the "Something went wrong" template).
@@ -145,9 +145,10 @@ class AppSettingsView(ft.Container):
             "Storage",
             [
                 get_help_text(
-                    "What Panelyze keeps on this computer, and how much space it takes. A deleted model is downloaded again the next time it's needed."
+                    "What Panelyze keeps on this computer, and how much space it takes. A deleted Panelyze model is downloaded again the next time it's needed."
                 ),
-                self.storage_section,
+                # In a row and expanded, so it's as wide as its box (its models' boxes stretch to its width).
+                ft.Row(controls=[self.storage_section]),
             ],
             title_button=self.storage_section.refresh_button,
         )
@@ -170,7 +171,7 @@ class AppSettingsView(ft.Container):
                 get_help_text(
                     ".cbz files are made for downloaded chapters (the Download tab, not a Pipeline's Download step), panels (Panel-By-Panel) and upscaled images (Upscale). Open them in a comic reader app like Panels (iPhone and iPad) or Mihon (Android)."
                 ),
-                self.cbz_dropdown,
+                self.cbz_dropdown.with_description(),
             ],
         )
         # Filled in the first time this page is opened (see "show_device").
@@ -306,10 +307,11 @@ class AppSettingsView(ft.Container):
                 ft.Text("Settings", size=24, weight=ft.FontWeight.BOLD),
                 start_tab_section,
                 folder_section,
-                storage_section,
                 comic_file_section,
                 device_section,
                 log_file_section,
+                # Near the end: it's much longer than the others, which are seen first.
+                storage_section,
                 about_section,
                 # Last, since it can't be undone.
                 reset_section,

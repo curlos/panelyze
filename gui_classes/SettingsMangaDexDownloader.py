@@ -1,5 +1,6 @@
 import flet as ft
 from gui_classes import Nord
+from gui_classes.DropdownTextOptions import DropdownTextOptions
 from gui_classes.WrappingCheckbox import WrappingCheckbox
 from gui_classes.SettingsBase import SettingsBase
 
@@ -84,24 +85,15 @@ class SettingsMangaDexDownloader(SettingsBase):
         )
 
         # Languages only works for a whole manga - not individual chapters. If I pass in the URL for the One Piece Manga with all of the chapters, it will download it in the specified language. But if I pass in a specific URL of Chapter. 567 in English, it will download in English and not the passed in language.
-        self.language_dropdown = ft.Dropdown(
-            border_radius=0,
+        self.language_dropdown = DropdownTextOptions(
             label="Language",
             options=[
                 ft.dropdown.Option(language["name"]) for language in mangadex_languages
             ],
             value=default_language["name"],
-            text_style=ft.TextStyle(
-                color=Nord.TEXT,  # Text color of the selected item
-                size=14,  # Font size
-            ),
-            fill_color=Nord.SURFACE,  # Background color of the dropdown
-            border_color=Nord.BLUE,
-            max_menu_height=300,
             on_change=lambda e: self.handle_language_dropdown_change(
                 e.data, mangadex_languages_by_name
             ),
-            padding=ft.padding.only(top=5),
         )
 
         # The chapter range is used by MangaDex and comix.to.
@@ -141,7 +133,7 @@ class SettingsMangaDexDownloader(SettingsBase):
         self.which_upload = ft.Column(
             controls=[
                 get_settings_group_label("Which upload"),
-                get_help_text("When a chapter was uploaded by several groups."),
+                get_help_text("When a chapter was uploaded by several groups"),
                 ft.RadioGroup(
                     value=self.page.client_storage.get("upload_choice") or "newest",
                     on_change=self.handle_upload_choice_change,
@@ -172,13 +164,8 @@ class SettingsMangaDexDownloader(SettingsBase):
             "end_page",
             "use_start_and_end_pages",
         )
-        # Options that are rarely changed are folded away.
-        self.more_options = ft.ExpansionTile(
-            title=ft.Text("More options", color=Nord.TEXT, size=14),
-            tile_padding=ft.padding.all(0),
-            controls_padding=ft.padding.only(left=0),
-            collapsed_icon_color=Nord.TEXT,
-            icon_color=Nord.TEXT,
+        # MangaDex's own options, under "Download again" in the Options section (all shown, so it's easy to see what there is).
+        self.mangadex_options = ft.Column(
             controls=[
                 WrappingCheckbox(
                     label="Only some pages",
@@ -196,6 +183,7 @@ class SettingsMangaDexDownloader(SettingsBase):
                 self.get_checkbox("Use Chapter Cover", "use_chapter_cover"),
                 self.get_checkbox("Use Volume Cover", "use_volume_cover"),
             ],
+            spacing=0,
         )
 
         # Every image on the page is saved, unless the user only wants the bigger ones (to leave out icons, avatars and ads).
@@ -228,6 +216,15 @@ class SettingsMangaDexDownloader(SettingsBase):
         self.replace_checkbox = self.get_checkbox(
             "Download again even if already downloaded", "replace_existing_manga"
         )
+        # Every site's Options section: "Download again", then MangaDex's own options (only for MangaDex, see "show_settings_for").
+        self.options = ft.Column(
+            controls=[
+                get_settings_group_label("Options"),
+                self.replace_checkbox,
+                self.mangadex_options,
+            ],
+            spacing=4,
+        )
 
         # Which controls each site shows ("None" is before a link is pasted).
         self.controls_for_source = {
@@ -236,16 +233,11 @@ class SettingsMangaDexDownloader(SettingsBase):
                 self.language_dropdown,
                 self.chapter_range,
                 self.which_upload,
-                self.replace_checkbox,
-                self.more_options,
+                self.options,
             ],
-            "comix.to": [self.chapter_range, self.comix_help, self.replace_checkbox],
-            "the web page": [
-                self.web_page_help,
-                self.web_page_options,
-                self.replace_checkbox,
-            ],
-            "the Internet Archive": [self.internet_archive_help, self.replace_checkbox],
+            "comix.to": [self.chapter_range, self.comix_help, self.options],
+            "the web page": [self.web_page_help, self.web_page_options, self.options],
+            "the Internet Archive": [self.internet_archive_help, self.options],
         }
         # The order of everything in the sidebar. (A control that isn't in this list can't be shown.)
         controls_in_order = [
@@ -257,8 +249,7 @@ class SettingsMangaDexDownloader(SettingsBase):
             self.web_page_options,
             self.internet_archive_help,
             self.which_upload,
-            self.replace_checkbox,
-            self.more_options,
+            self.options,
         ]
         all_controls = sorted(
             {
@@ -284,6 +275,7 @@ class SettingsMangaDexDownloader(SettingsBase):
 
         for control in self.inner_content[1:]:
             control.visible = control in shown_controls
+        self.mangadex_options.visible = source == "MangaDex"
 
     def get_checkbox(self, label, setting_key):
         return WrappingCheckbox(

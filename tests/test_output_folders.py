@@ -1,4 +1,6 @@
 import os
+import platform
+from types import SimpleNamespace
 
 import flet as ft
 import pytest
@@ -249,9 +251,19 @@ def test_grouped_by_page_panels_are_not_passed_on(make_gui, tmp_path):
     gui.page.client_storage.set("group_panels_by_page", True)
     (tmp_path / "out" / "One Piece").mkdir(parents=True)
 
+    # The downloaded pages filled in earlier would now be stale there (full pages, not panels), so they're cleared; a folder the user picked stays.
+    get_directories(gui, "UpscaleImagesView").set_input_directory(
+        str(tmp_path / "One Piece"), filled_in_by_app=True
+    )
+    get_directories(gui, "ImagesToVideoView").pick_input_files_result(
+        fake_event(path=str(tmp_path / "mine"))
+    )
     finish_job(gui, "MagiPanelByPanelView", tmp_path / "One Piece", tmp_path / "out")
 
     assert get_directories(gui, "UpscaleImagesView").input_directory == ""
+    assert get_directories(gui, "ImagesToVideoView").input_directory == str(
+        tmp_path / "mine"
+    )
 
 
 def test_a_folder_the_user_picked_is_not_replaced_but_one_filled_in_by_the_app_is(
@@ -273,18 +285,63 @@ def test_a_folder_the_user_picked_is_not_replaced_but_one_filled_in_by_the_app_i
     assert upscale_directories.input_directory.endswith("Naruto")
 
 
-def test_a_download_fills_in_the_panel_by_panel_tab_input(make_gui, tmp_path):
+def test_a_download_fills_in_every_later_tab_input_but_not_a_folder_the_user_picked(
+    make_gui, tmp_path
+):
     gui = make_gui()
     (tmp_path / "Old Manga").mkdir()
     newest = tmp_path / "New Manga"
     newest.mkdir()
     os.utime(tmp_path / "Old Manga", (1, 1))
+    get_directories(gui, "UpscaleImagesView").pick_input_files_result(
+        fake_event(path=str(tmp_path / "mine"))
+    )
+    refreshed = []
+    get_directories(gui, "UpscaleImagesView").refresh_input_summary = (
+        lambda *args, **kwargs: refreshed.append("Upscale")
+    )
 
-    gui.MangaDexDownloaderView.fill_in_panel_by_panel_input(str(tmp_path))
+    gui.MangaDexDownloaderView.fill_in_later_tabs_input(str(tmp_path))
+    # The folder the user picked is kept, but its summary is refreshed (it may have new chapters now).
+    assert refreshed == ["Upscale"]
 
-    directories = get_directories(gui, "MagiPanelByPanelView")
-    assert directories.input_directory == str(newest)
-    assert directories.input_was_filled_in_by_app
+    for view_name in ("TranslateView", "MagiPanelByPanelView", "ImagesToVideoView"):
+        directories = get_directories(gui, view_name)
+        assert directories.input_directory == str(newest), view_name
+        assert directories.input_was_filled_in_by_app
+    assert get_directories(gui, "UpscaleImagesView").input_directory == str(
+        tmp_path / "mine"
+    )
+
+
+def test_translate_fills_in_every_later_tab_input(make_gui, tmp_path):
+    gui = make_gui()
+    results = tmp_path / "out" / "One Piece"
+    results.mkdir(parents=True)
+
+    finish_job(gui, "TranslateView", tmp_path / "One Piece", tmp_path / "out")
+
+    for view_name in ("MagiPanelByPanelView", "UpscaleImagesView", "ImagesToVideoView"):
+        assert get_directories(gui, view_name).input_directory == str(results), (
+            view_name
+        )
+
+
+def test_panel_by_panel_fills_in_upscale_and_video_but_never_an_earlier_tab(
+    make_gui, tmp_path
+):
+    gui = make_gui()
+    (tmp_path / "out" / "One Piece").mkdir(parents=True)
+
+    finish_job(gui, "MagiPanelByPanelView", tmp_path / "One Piece", tmp_path / "out")
+
+    assert (
+        get_directories(gui, "ImagesToVideoView").input_directory
+        == get_directories(gui, "UpscaleImagesView").input_directory
+        != ""
+    )
+    # Nobody translates panels after splitting them.
+    assert get_directories(gui, "TranslateView").input_directory == ""
 
 
 def test_running_from_source_saves_everything_in_the_repos_own_folder(
@@ -496,3 +553,52 @@ def test_no_question_is_asked_while_a_job_runs(make_gui, tmp_path):
     # The usual "can't change the folder while a job is running" message instead.
     assert gui.page.dialog is None
     assert gui.page.client_storage.get("panelyze_folder") == str(old_folder)
+
+
+@pytest.mark.parametrize(
+    "view_name",
+    ["TranslateView", "MagiPanelByPanelView", "UpscaleImagesView", "ImagesToVideoView"],
+)
+def test_the_input_can_be_opened_in_finder_or_file_explorer(
+    make_gui, tmp_path, monkeypatch, view_name
+):
+    from gui_classes import PickInputAndOutputDirectories
+
+    gui = make_gui()
+    directories = get_directories(gui, view_name)
+    # Never really opened in a test.
+    opened, errors = [], []
+    monkeypatch.setattr(PickInputAndOutputDirectories, "open_directory", opened.append)
+    monkeypatch.setattr(
+        gui.terminal_output, "update_terminal_with_error_message", errors.append
+    )
+    open_button = next(
+        control
+        for control in directories.selected_input_directory_row.content.controls
+        if getattr(control, "on_click", None) == directories.handle_open_input_directory
+    )
+    assert open_button.tooltip.message == {
+        "Darwin": "Open in Finder",
+        "Windows": "Open in File Explorer",
+    }.get(platform.system(), "Open the folder")
+
+    folder = tmp_path / "One Piece"
+    folder.mkdir()
+    directories.set_input_directory(str(folder))
+    open_button.on_click(None)
+    assert opened == [str(folder)] and errors == []
+
+    # Moved or deleted since: said in the Status, nothing opened.
+    folder.rmdir()
+    open_button.on_click(None)
+    assert opened == [str(folder)] and "may have been moved or deleted" in errors[0]
+
+    # Picked images: the folder they're in.
+    chapter = tmp_path / "Ch 1"
+    chapter.mkdir()
+    (chapter / "page_1.png").write_bytes(b"image")
+    directories.pick_input_images_result(
+        fake_event(files=[SimpleNamespace(path=str(chapter / "page_1.png"))])
+    )
+    open_button.on_click(None)
+    assert opened[-1] == str(chapter)

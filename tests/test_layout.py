@@ -10,6 +10,7 @@ from tests.fake_gui import fake_event, get_all_controls
 
 TABS = [
     "Download",
+    "Translate",
     "Panel-By-Panel",
     "Upscale Images",
     "Images To Video",
@@ -62,6 +63,27 @@ def test_every_checkbox_in_the_app_wraps_its_label(make_gui):
 
     assert wrapping_checkboxes
     assert plain_checkboxes == []
+
+
+def test_every_dropdown_with_descriptions_is_shown_with_them(make_gui):
+    from gui_classes.DropdownTextOptions import DropdownTextOptions
+
+    gui = make_gui()
+    all_controls = []
+    for tab in TABS:
+        gui.app_bar.change_view(tab)
+        all_controls += get_all_controls(gui.view_element)
+    shown = {id(control) for control in all_controls}
+    dropdowns = [
+        control
+        for control in all_controls
+        if isinstance(control, DropdownTextOptions) and control.helper_text
+    ]
+
+    # Its description is a text of its own under it (see "with_description"): a dropdown placed without it never shows it.
+    assert dropdowns
+    for dropdown in dropdowns:
+        assert id(dropdown.get_description()) in shown, dropdown.label
 
 
 def test_the_window_opens_big_and_cannot_be_made_smaller_than_the_minimum(make_gui):
@@ -168,7 +190,7 @@ def test_on_a_narrow_window_the_buttons_share_its_width_instead_of_going_past_it
 def test_ctrl_or_cmd_and_a_number_opens_that_tab(make_gui):
     gui = make_gui()
 
-    gui.handle_keyboard_shortcut(SimpleNamespace(key="5", ctrl=True, meta=False))
+    gui.handle_keyboard_shortcut(SimpleNamespace(key="6", ctrl=True, meta=False))
     assert gui.current_view == "Pipeline"
 
     gui.handle_keyboard_shortcut(SimpleNamespace(key=",", ctrl=False, meta=True))
@@ -222,6 +244,7 @@ def test_the_arrow_keys_move_between_the_tabs_while_a_tab_is_focused(
     assert press("Arrow Right") == "Download"
 
     gui.focused_tab = "Download"
+    assert press("Arrow Right") == "Translate"
     assert press("Arrow Right") == "Panel-By-Panel"
     assert press("Arrow Right") == "Upscale Images"
     assert press("Home") == "Download"
@@ -314,6 +337,29 @@ def test_the_tabs_settings_have_no_border_on_their_left(make_gui):
 
     # The Download tab used to be the only one with a border.
     assert gui.MangaDexDownloaderView.settings.border is None
+
+
+def test_only_a_long_dropdown_list_gets_a_fixed_menu_height():
+    import flet as ft
+    from gui_classes.DropdownTextOptions import DropdownTextOptions
+
+    def dropdown_with(count):
+        options = [ft.dropdown.Option(key=str(i)) for i in range(count)]
+        return DropdownTextOptions(
+            label="Voice", options=options, value="0", on_change=None
+        )
+
+    # What Flet sends to the window when the dropdown is added.
+    short_dropdown = dropdown_with(2)
+    assert "menuheight" not in short_dropdown._build_command().attrs
+
+    long_dropdown = dropdown_with(20)
+    assert long_dropdown._build_command().attrs["menuheight"] == "300"
+
+    # A list that changes later follows along (Flet stores the cleared height as "", which its own getter can't read).
+    long_dropdown.options = [ft.dropdown.Option(key="a"), ft.dropdown.Option(key="b")]
+    long_dropdown.before_update()
+    assert not long_dropdown._get_attr("menuHeight")
 
 
 def test_a_dropdown_with_descriptions_shows_the_one_of_the_selected_choice():

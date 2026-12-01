@@ -15,6 +15,18 @@ from utils import (
 )
 
 
+def fill_in_tab_input(parent_gui, view_name, input_directory, refresh_kept=False):
+    """
+    Fill in a later tab's input folder with what an earlier tab just made, unless the user picked a folder there themselves: that one is never replaced ("refresh_kept": its summary is updated, since it may have new chapters now).
+    """
+    picker = getattr(parent_gui, view_name).pick_input_output_directories_container
+    if picker.input_directory and not picker.input_was_filled_in_by_app:
+        if refresh_kept:
+            picker.refresh_input_summary()
+        return
+    picker.set_input_directory(input_directory, filled_in_by_app=True)
+
+
 class JobView(ft.Container):
     """
     A tab that runs a job on every folder of images in the picked input directory (Panel-By-Panel, Upscale Images and Images To Video). This class does everything they have in common: checking the directories, finding the image folders, the loading text and error handling. Each tab only says what to do with one folder of images ("process_image_folder").
@@ -29,8 +41,8 @@ class JobView(ft.Container):
     group_label = "Chapter"
     # The text of the button that starts the job: what it does, e.g. "Upscale".
     submit_text = "Submit"
-    # The tab that works on this tab's results next. When this tab finishes, that tab's input folder is filled in with the results (see "get_next_tab_input_directory").
-    next_view_name = None
+    # The later tabs, in order, that can work on this tab's results. When this tab finishes, their input folders are filled in with the results (see "get_next_tab_input_directory"); earlier tabs aren't (nobody translates panels after splitting them).
+    next_view_names = ()
     # Shown as soon as Cancel is clicked: when the job will really stop.
     cancel_message = "Cancelling after the chapter being worked on..."
 
@@ -101,27 +113,17 @@ class JobView(ft.Container):
         next_input_directory = self.get_next_tab_input_directory(
             input_directory, output_directory
         )
-        if not (
-            self.next_view_name
-            and next_input_directory
-            and os.path.isdir(next_input_directory)
-        ):
+        if not (next_input_directory and os.path.isdir(next_input_directory)):
+            # Nothing to pass on (e.g. panels grouped by page): a folder filled in earlier by the app (the downloaded pages) would be stale now, so it's cleared; one the user picked stays.
+            for view_name in self.next_view_names:
+                picker = getattr(
+                    self.parent_gui, view_name
+                ).pick_input_output_directories_container
+                if picker.input_was_filled_in_by_app:
+                    picker.handle_clear_input_directory(None)
             return
-
-        next_directories = getattr(
-            self.parent_gui, self.next_view_name
-        ).pick_input_output_directories_container
-
-        # A folder the user picked in that tab themselves is never replaced.
-        if (
-            next_directories.input_directory
-            and not next_directories.input_was_filled_in_by_app
-        ):
-            return
-
-        next_directories.set_input_directory(
-            next_input_directory, filled_in_by_app=True
-        )
+        for view_name in self.next_view_names:
+            fill_in_tab_input(self.parent_gui, view_name, next_input_directory)
 
     def start_job(self, input_directory, output_directory):
         """

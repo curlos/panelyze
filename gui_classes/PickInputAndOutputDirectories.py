@@ -1,4 +1,5 @@
 import os
+import platform
 import threading
 from collections.abc import Callable
 import shutil
@@ -14,10 +15,14 @@ from utils import (
     get_input_summary,
     get_last_directory,
     is_comic_file,
+    open_directory,
     reset_cancel_button,
     set_cancel_click,
 )
 from gui_classes.ResponsiveColumns import ResponsiveColumns
+
+# The open-input button's tooltip, named like the computer's own file manager.
+OPEN_INPUT_TOOLTIPS = {"Darwin": "Open in Finder", "Windows": "Open in File Explorer"}
 
 
 # Shown under the input buttons, so it's clear what a comic file is.
@@ -178,6 +183,17 @@ class PickInputAndOutputDirectories(ft.Container):
                         ],
                         spacing=2,
                         expand=True,
+                    ),
+                    ft.IconButton(
+                        ft.Icons.FOLDER_OPEN,
+                        icon_color=Nord.TEXT,
+                        style=Nord.icon_button_style(),
+                        tooltip=Nord.tooltip(
+                            OPEN_INPUT_TOOLTIPS.get(
+                                platform.system(), "Open the folder"
+                            )
+                        ),
+                        on_click=self.handle_open_input_directory,
                     ),
                     ft.IconButton(
                         ft.Icons.CLOSE,
@@ -529,14 +545,32 @@ class PickInputAndOutputDirectories(ft.Container):
         # What's already done can be different in another output folder.
         self.refresh_input_summary()
 
+    def handle_open_input_directory(self, e):
+        """
+        Opens the input in Finder or File Explorer: the picked folder, or the folder the picked images or comic files are in.
+        """
+        if not os.path.isdir(self.input_directory):
+            self.parent_gui.terminal_output.update_terminal_with_error_message(
+                f"ERROR: Couldn't find {self.input_directory}. It may have been moved or deleted."
+            )
+            return
+        open_directory(self.input_directory)
+
     def handle_clear_input_directory(self, e):
         self.clear_input()
 
         self.selected_input_directory_row.visible = False
         self.pick_input_directory_column.visible = True
 
-        self.selected_input_directory_row.update()
-        self.pick_input_directory_column.update()
+        # This tab might not be on screen (an earlier tab can clear a folder it filled in here).
+        for control in (
+            self.selected_input_directory_row,
+            self.pick_input_directory_column,
+        ):
+            try:
+                control.update()
+            except Exception:
+                pass
 
     def handle_clear_output_directory(self, e):
         # With a default output folder, clearing goes back to it.

@@ -431,8 +431,7 @@ def test_the_download_settings_follow_the_site_of_the_link(make_gui):
             settings.language_dropdown,
             settings.chapter_range,
             settings.which_upload,
-            settings.replace_checkbox,
-            settings.more_options,
+            settings.options,
         ],
     )
     # One "Download again" checkbox for every site, so it always shows the setting as it is.
@@ -440,18 +439,31 @@ def test_the_download_settings_follow_the_site_of_the_link(make_gui):
 
     labels = [getattr(control, "value", None) for control in get_all_controls(settings)]
     assert labels.count("Download again even if already downloaded") == 1
+    # Every site has an Options section with it, first; MangaDex's own options are under it, not folded away.
+    assert (
+        settings.options.controls[0].value == "OPTIONS"
+        and settings.options.controls[1] is settings.replace_checkbox
+    )
+    assert settings.mangadex_options.visible and "Use Volume Cover" in [
+        getattr(control, "value", None)
+        for control in get_all_controls(settings.options)
+    ]
     assert shown("https://comix.to/title/w25zn-slam-dunk") == (
         "COMIX.TO",
-        [settings.chapter_range, settings.comix_help, settings.replace_checkbox],
+        [settings.chapter_range, settings.comix_help, settings.options],
     )
+    assert not settings.mangadex_options.visible
     assert shown("https://archive.org/details/x") == (
         "INTERNET ARCHIVE",
-        [settings.internet_archive_help, settings.replace_checkbox],
+        [settings.internet_archive_help, settings.options],
     )
     assert shown("https://example.com/preview") == (
         "WEB PAGE",
-        [settings.web_page_help, settings.web_page_options, settings.replace_checkbox],
+        [settings.web_page_help, settings.web_page_options, settings.options],
     )
+    assert not settings.mangadex_options.visible
+    shown("https://mangadex.org/title/319df2e2")
+    assert settings.mangadex_options.visible
 
 
 def test_the_group_link_box_only_shows_for_that_choice(make_gui):

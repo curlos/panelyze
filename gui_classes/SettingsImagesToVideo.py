@@ -49,8 +49,8 @@ class SettingsImagesToVideo(
             value=self.get_setting_value("video_aspect_ratio"),
             on_change=lambda e: self.change_setting("video_aspect_ratio", e.data),
             descriptions={
-                "16:9": "For YouTube.",
-                "9:16": "For TikTok, Shorts and Reels.",
+                "16:9": "For YouTube",
+                "9:16": "For TikTok, Shorts and Reels",
                 "1:1": "",
             },
         )
@@ -165,8 +165,8 @@ class SettingsImagesToVideo(
                 margin=ft.margin.only(bottom=10),
                 border=ft.border.only(bottom=ft.border.BorderSide(2, Nord.BLUE)),
             ),
-            get_reading_direction_dropdown(self.page),
-            self.video_aspect_ratio_dropdown,
+            get_reading_direction_dropdown(self.page).with_description(),
+            self.video_aspect_ratio_dropdown.with_description(),
             self.video_height_dropdown,
             self.video_extensions_dropdown,
             WrappingCheckbox(

@@ -5,6 +5,7 @@ Everywhere Panelyze keeps files on this computer (what the tabs saved, and the m
 import os
 import shutil
 import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -51,12 +52,22 @@ PANELS_MODEL_FILE = os.path.join(
     default_settings.CODE_FOLDER, "magi_model", "panels_fp16.safetensors"
 )
 
-# What a model row's status is.
-DOWNLOADED, NOT_DOWNLOADED, BUILT_IN = (
+# What a model row's status is ("not running": Ollama, when it isn't running or installed; "running": Ollama itself, installed and running).
+DOWNLOADED, NOT_DOWNLOADED, BUILT_IN, NOT_RUNNING, RUNNING = (
     "downloaded",
     "not downloaded",
     "built in",
+    "not running",
+    "running",
 )
+# Where Ollama keeps its models (its own OLLAMA_MODELS setting, or its default folder), for the free space line.
+OLLAMA_MODELS_FOLDER = os.environ.get("OLLAMA_MODELS") or os.path.join(
+    os.path.expanduser("~"), ".ollama", "models"
+)
+# The Storage group of Translate's Ollama models.
+OLLAMA_GROUP = "Ollama translators"
+# Set by the Cancel button of an Ollama model's download (see "download_ollama_model_with_progress").
+ollama_download_cancelled = threading.Event()
 
 
 @dataclass
@@ -73,9 +84,18 @@ class StorageRow:
     status: str = ""
     # In bytes (0 for none).
     download_size: int = 0
-    # For a model: what it's for ("Upscaling", ...), shown as a small label over the models of each kind.
+    # For a model: what it's for ("Upscaling", ...), shown as the heading of the box its kind is in.
     group: str = ""
-    download: Callable[[], None] | None = None
+    # For an Ollama model: the small heading it's under in its box ("For 8 GB RAM or more"), as in Translate's "Manage Ollama models".
+    heading: str = ""
+    # What it returns isn't used, except False: the download was cancelled.
+    download: Callable[[], object] | None = None
+    # For an Ollama model: what stops its download ("download" then returns False), what uninstalls it (through Ollama, instead of deleting "paths"), and its size as Ollama counts it (instead of adding up "paths").
+    cancel: Callable[[], object] | None = None
+    delete: Callable[[], object] | None = None
+    size: int | None = None
+    # An Ollama model made for more memory than this computer has: its Download is off, as in "Manage Ollama models".
+    too_big: bool = False
 
 
 def get_hugging_face_cache():
@@ -84,7 +104,7 @@ def get_hugging_face_cache():
     """
     from huggingface_hub import constants
 
-    # The pinned huggingface-hub 0.17.3 (what the app ships with) only has "HUGGINGFACE_HUB_CACHE". Newer versions have "HF_HUB_CACHE", which is what their transformers downloads to (it also follows an HF_HUB_CACHE setting), so that one is used when it's there.
+    # huggingface-hub 0.17.3 (pinned until spec 01 moved to 0.36.2) only has "HUGGINGFACE_HUB_CACHE". Newer versions have "HF_HUB_CACHE", which is what their transformers downloads to (it also follows an HF_HUB_CACHE setting), so that one is used when it's there.
     return getattr(constants, "HF_HUB_CACHE", constants.HUGGINGFACE_HUB_CACHE)
 
 
@@ -154,6 +174,7 @@ def get_model_folders():
         utils.DOWNLOADED_WAIFU2X_FOLDER,
         janai.MODELS_FOLDER,
         get_hugging_face_cache(),
+        OLLAMA_MODELS_FOLDER,
     ]
 
 
@@ -286,7 +307,7 @@ def get_janai_row(name, description, prefix, needed_files, download_size, downlo
     )
 
 
-def is_hugging_face_model_downloaded(repo, revision):
+def is_hugging_face_model_downloaded(repo, revision, file_name="pytorch_model.bin"):
     """
     Whether the model file of that exact version is in the Hugging Face cache. Its folder alone isn't enough: a download that stopped half-way leaves one too.
     """
@@ -295,7 +316,7 @@ def is_hugging_face_model_downloaded(repo, revision):
     return isinstance(
         try_to_load_from_cache(
             repo,
-            "pytorch_model.bin",
+            file_name,
             revision=revision,
             cache_dir=get_hugging_face_cache(),
         ),
@@ -353,6 +374,222 @@ def get_emotion_row():
     )
 
 
+def get_reading_model_rows():
+    """
+    Translate's reading and erasing models (Hayai OCR and LaMa, see "READING_MODELS" in translate.py), each only its own folder in the Hugging Face cache, like the emotion model.
+    """
+    from translate import READING_MODELS, download_hayai, download_lama
+
+    descriptions = {
+        "Hayai OCR": "Reads the Japanese text on the pages Translate translates.",
+        "LaMa": "Paints over the text on artwork (outside speech bubbles) before Translate letters the translation.",
+    }
+    downloads = {"Hayai OCR": download_hayai, "LaMa": download_lama}
+    rows = []
+    for name, model, file, revision, size in READING_MODELS:
+        folder = os.path.join(
+            get_hugging_face_cache(), "models--" + model.replace("/", "--")
+        )
+        # Also when only part of it is there (e.g. a download that stopped half-way).
+        is_there = os.path.isdir(folder)
+        rows.append(
+            StorageRow(
+                name=name,
+                description=descriptions[name],
+                url=f"https://huggingface.co/{model}",
+                paths=[folder] if is_there else [],
+                folder_to_open=folder if is_there else None,
+                can_delete=is_there,
+                status=DOWNLOADED
+                if is_hugging_face_model_downloaded(model, revision, file)
+                else NOT_DOWNLOADED,
+                download_size=size,
+                download=downloads[name],
+            )
+        )
+    return rows
+
+
+def download_ollama_model_with_progress(model):
+    """
+    Download an Ollama model as a job, with how many GB are done in the Status view and the Cancel of "ollama_download_cancelled". Returns False when it was cancelled. Used by Storage and by Translate's "Manage Ollama models".
+    """
+    from gui_classes.ProgressPanel import report_progress
+    from translate import download_ollama_model
+
+    ollama_download_cancelled.clear()
+    report_progress(
+        chapter=1,
+        chapters=1,
+        group_label="Model",
+        pages_done=0,
+        pages_total=None,
+        unit="GB",
+        detail=None,
+    )
+    try:
+        # Stops with a clear message if there isn't the model's size + 2 GB free.
+        return download_ollama_model(
+            model,
+            report=lambda done_gb, total_gb: report_progress(
+                pages_done=round(done_gb, 1), pages_total=round(total_gb, 1)
+            ),
+            is_cancelled=ollama_download_cancelled.is_set,
+        )
+    finally:
+        report_progress(
+            chapter=None, chapters=None, pages_done=None, pages_total=None, unit=None
+        )
+
+
+def start_or_install_ollama():
+    """
+    Storage's and "Manage Ollama models"' Start or Install Ollama button. True once Ollama answers, False when it was cancelled; an error when it couldn't be started.
+    """
+    from ollama_setup import make_sure_ollama_runs
+    from utils import DownloadCancelled
+
+    ollama_download_cancelled.clear()
+    try:
+        # Clicking "Install Ollama" was the yes.
+        if not make_sure_ollama_runs(
+            ask=lambda question: True,
+            is_cancelled=ollama_download_cancelled.is_set,
+        ):
+            raise RuntimeError(
+                "Ollama couldn't be started. Open it yourself, then try again."
+            )
+        return True
+    except DownloadCancelled:
+        return False
+
+
+def get_ollama_model_url(model):
+    # "hf.co/pfnet/plamo-3-translate-8b-GGUF:Q4_K_M" is on Hugging Face; "translategemma:12b" is in Ollama's own library.
+    if model.startswith("hf.co/"):
+        return "https://huggingface.co/" + model.removeprefix("hf.co/").split(":")[0]
+    return "https://ollama.com/library/" + model.split(":")[0]
+
+
+def get_ollama_model_rows():
+    """
+    Translate's Ollama models: every suggested one (downloaded or not, with Download or Uninstall, as in Translate's "Manage Ollama models"), then any other model downloaded with Ollama. Ollama keeps them, so they're downloaded and uninstalled through it, never by deleting files. One line instead when Ollama isn't running.
+    """
+    from translate import (
+        OLLAMA_MODELS,
+        delete_ollama_model,
+        get_model_size_gb,
+        get_ram_gb,
+        is_too_big,
+        list_installed_ollama_models,
+    )
+
+    installed = list_installed_ollama_models()
+    if installed is None:
+        from ollama_setup import (
+            INSTALLER_SIZES,
+            can_install,
+            find_ollama_app,
+            is_ollama_installed,
+        )
+
+        is_installed = is_ollama_installed()
+        # Only its app can be started: an "ollama" command alone (e.g. Homebrew's) is started by the user.
+        can_start = find_ollama_app() is not None
+        return [
+            StorageRow(
+                name="Ollama",
+                description=(
+                    "Ollama isn't running. It's needed for the free translators that run on this computer."
+                    + (
+                        ""
+                        if can_start or not is_installed
+                        else " Start it yourself (ollama serve)."
+                    )
+                    if is_installed or not can_install()
+                    else "Ollama isn't installed. It's needed for the free translators that run on this computer: Install downloads it from ollama.com and installs it."
+                ),
+                url="https://ollama.com",
+                status=NOT_RUNNING,
+                # Its button starts it, or installs it (the button is the yes: it says "Install Ollama" and the size).
+                download_size=0
+                if is_installed
+                else INSTALLER_SIZES.get(sys.platform, 0),
+                download=start_or_install_ollama
+                if can_start or (not is_installed and can_install())
+                else None,
+                cancel=ollama_download_cancelled.set,
+            )
+        ]
+    from ollama_setup import (
+        find_ollama_app,
+        find_ollama_uninstaller,
+        open_ollama_uninstaller,
+    )
+
+    # Ollama itself first: its size, and Uninstall where its own uninstaller is (Windows).
+    app = find_ollama_app()
+    can_uninstall = find_ollama_uninstaller() is not None
+    rows = [
+        StorageRow(
+            name="Ollama",
+            # A Mac has no uninstaller to run.
+            description="Runs the free translators on this computer."
+            + (
+                " To uninstall it, move Ollama.app to the Trash."
+                if sys.platform == "darwin" and app
+                else ""
+            ),
+            url="https://ollama.com",
+            status=RUNNING,
+            paths=[os.path.dirname(app) if sys.platform == "win32" else app]
+            if app
+            else [],
+            can_delete=can_uninstall,
+            delete=open_ollama_uninstaller if can_uninstall else None,
+        )
+    ]
+    ram_gb = get_ram_gb()
+    for model, info in OLLAMA_MODELS.items():
+        is_installed = model in installed
+        rows.append(
+            StorageRow(
+                too_big=is_too_big(get_model_size_gb(model), ram_gb),
+                heading=f"For {info['memory_gb']} GB RAM or more",
+                name=info["name"],
+                description=info["about"],
+                url=get_ollama_model_url(model),
+                status=DOWNLOADED if is_installed else NOT_DOWNLOADED,
+                # "5.3 GB", in GB of 1,000,000,000 bytes, as Ollama counts.
+                download_size=round(float(info["size"].split()[0]) * 1e9),
+                size=round(installed[model] * 1e9) if is_installed else None,
+                download=None
+                if is_installed
+                else lambda model=model: download_ollama_model_with_progress(model),
+                cancel=ollama_download_cancelled.set,
+                can_delete=is_installed,
+                delete=(lambda model=model: delete_ollama_model(model))
+                if is_installed
+                else None,
+            )
+        )
+    rows += [
+        StorageRow(
+            heading="Other downloaded models",
+            name=model,
+            # No link: it came from somewhere outside Panelyze.
+            description="Downloaded with Ollama, not one of Panelyze's suggested models.",
+            status=DOWNLOADED,
+            size=round(size_gb * 1e9),
+            can_delete=True,
+            delete=lambda model=model: delete_ollama_model(model),
+        )
+        for model, size_gb in installed.items()
+        if model not in OLLAMA_MODELS
+    ]
+    return rows
+
+
 def get_panels_model_row():
     return StorageRow(
         name="Magi (panels only)",
@@ -368,6 +605,8 @@ def get_model_rows():
     """
     groups = [
         ("Panels and text", [get_panels_model_row(), get_magi_row()]),
+        ("Translate", get_reading_model_rows()),
+        (OLLAMA_GROUP, get_ollama_model_rows()),
         (
             "Upscaling",
             [

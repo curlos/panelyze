@@ -11,6 +11,8 @@ class WrappingCheckbox(ft.Row):
         super().__init__(vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=0)
         self.on_checkbox_change = on_change
         self.checkbox = ft.Checkbox(value=value, on_change=on_change)
+        # Its label, which can be changed later ("label_text.value").
+        self.label_text = ft.Text(label, style=label_style, expand=True)
 
         self.controls = [
             self.checkbox,
@@ -26,7 +28,7 @@ class WrappingCheckbox(ft.Row):
                             if icon
                             else []
                         ),
-                        ft.Text(label, style=label_style, expand=True),
+                        self.label_text,
                     ],
                     spacing=0,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
