@@ -1,6 +1,7 @@
 import os
 import sys
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 import flet as ft
@@ -1163,3 +1164,19 @@ def test_a_job_that_fails_as_it_starts_never_leaves_the_app_locked(
     assert gui.is_job_running is False
     terminal_lines = gui.terminal_output.terminal_output_list_view.controls
     assert "Control must be added to the page first" in terminal_lines[-1].value
+
+
+def test_settings_are_still_read_after_their_tab_is_left():
+    # Flet 0.28 sets a control's page back to None when it's taken off the screen (another tab is opened), and Settings → Storage still reads Translate's settings then.
+    from gui_classes.SettingsBase import SettingsBase
+    from tests.fake_gui import FakeClientStorage
+
+    page = SimpleNamespace(client_storage=FakeClientStorage())
+    settings = SettingsBase()
+    settings.page = cast(Any, page)
+    settings.page = None
+
+    settings.change_setting("translate_engine", "claude")
+
+    assert settings.page is None
+    assert page.client_storage.get("translate_engine") == "claude"

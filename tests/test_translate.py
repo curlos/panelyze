@@ -3556,6 +3556,90 @@ def test_ollama_not_running_is_remembered_for_a_second(monkeypatch):
     assert REAL_LIST_INSTALLED_OLLAMA_MODELS() == {"plamo": 5.0}
 
 
+def test_translate_s_models_are_unloaded_when_a_translation_ends(make_gui, monkeypatch):
+    # Ollama would keep a model in memory (up to 13 GB) for 5 minutes after the last page: it's freed as soon as the job ends, finished or not.
+    from gui_classes import TranslateView as translate_view_module
+    from gui_classes.JobView import JobView
+
+    gui = make_gui()
+    view = gui.TranslateView
+    unloaded = []
+    monkeypatch.setattr(translate_view_module, "unload_ollama_models", unloaded.append)
+    # Hayai OCR and LaMa are freed after every job, whichever translator it used.
+    freed = []
+    monkeypatch.setattr(
+        translate_view_module, "free_translate_models", lambda: freed.append(True)
+    )
+
+    def fake_job(self, input_directory, output_directory):
+        # Freed after each job, not before.
+        freed_before_each_job.append(len(freed))
+        self.settings = {**SETTINGS, "engine": next(engines)}
+        return False
+
+    monkeypatch.setattr(JobView, "start_job", fake_job)
+    engines = iter(("ollama", "claude"))
+    freed_before_each_job = []
+    view.start_job("in", "out")
+    view.start_job("in", "out")
+
+    assert unloaded == [["qwen3-vl:8b-instruct"]]
+    assert len(freed) == 2
+    assert freed_before_each_job == [0, 1]
+
+
+def test_hayai_and_lama_are_freed_after_a_translation(monkeypatch):
+    moved = []
+    hayai = SimpleNamespace(to=moved.append)
+    monkeypatch.setattr(translate, "_hayai", (hayai, "processor"))
+    monkeypatch.setattr(translate, "_lama", "lama")
+
+    translate.free_translate_models()
+
+    assert translate._hayai is None
+    assert translate._lama is None
+    # Off the graphics card first, or its memory stays taken there.
+    assert moved == ["cpu"]
+
+
+def test_unloading_stops_at_once_when_ollama_isn_t_running(monkeypatch):
+    import requests
+
+    posts = []
+
+    def fake_post(url, json, timeout):
+        posts.append(json["model"])
+        raise requests.ConnectionError("refused")
+
+    monkeypatch.setattr(requests, "post", fake_post)
+
+    translate.unload_ollama_models(["a", "b"])
+
+    assert posts == ["a"]
+
+
+def test_unloading_asks_ollama_to_free_each_model_even_if_one_fails(
+    monkeypatch,
+):
+    import requests
+
+    posts = []
+
+    def fake_post(url, json, timeout):
+        posts.append((url, json))
+        if json["model"] == "a":
+            raise requests.ReadTimeout("Ollama answered too slowly")
+
+    monkeypatch.setattr(requests, "post", fake_post)
+
+    translate.unload_ollama_models(["a", "b"])
+
+    assert posts == [
+        (f"{translate.OLLAMA_URL}/api/generate", {"model": "a", "keep_alive": 0}),
+        (f"{translate.OLLAMA_URL}/api/generate", {"model": "b", "keep_alive": 0}),
+    ]
+
+
 @pytest.mark.parametrize(
     "ram_gb, expected",
     [

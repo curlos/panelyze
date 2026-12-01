@@ -41,6 +41,7 @@ from utils import (
     is_image_file,
     open_directory,
     is_same_or_inside,
+    open_picker,
     paths_overlap,
 )
 
@@ -328,30 +329,22 @@ class PipelineView(ft.Container):
                     "Pick Input Folder",
                     style=Nord.button_style("secondary"),
                     icon=ft.Icons.FOLDER_OPEN,
-                    on_click=lambda e: self.input_directory_picker.get_directory_path(),
+                    on_click=lambda e: open_picker(self.input_directory_picker),
                 ),
                 ft.ElevatedButton(
                     "Pick Input Image(s)",
                     style=Nord.button_style("secondary"),
                     icon=ft.Icons.IMAGE,
-                    on_click=lambda e: self.input_images_picker.pick_files(
-                        allow_multiple=True,
-                        file_type=ft.FilePickerFileType.CUSTOM,
-                        allowed_extensions=[
-                            extension.lstrip(".") for extension in IMAGE_EXTENSIONS
-                        ],
+                    on_click=lambda e: open_picker(
+                        self.input_images_picker, IMAGE_EXTENSIONS
                     ),
                 ),
                 ft.ElevatedButton(
                     "Pick Comic File(s)",
                     style=Nord.button_style("secondary"),
                     icon=ft.Icons.MENU_BOOK,
-                    on_click=lambda e: self.input_comic_files_picker.pick_files(
-                        allow_multiple=True,
-                        file_type=ft.FilePickerFileType.CUSTOM,
-                        allowed_extensions=[
-                            extension.lstrip(".") for extension in COMIC_FILE_EXTENSIONS
-                        ],
+                    on_click=lambda e: open_picker(
+                        self.input_comic_files_picker, COMIC_FILE_EXTENSIONS
                     ),
                 ),
                 self.input_directory_text,
@@ -384,9 +377,7 @@ class PipelineView(ft.Container):
                     "Change Output Folder",
                     style=Nord.button_style("secondary"),
                     icon=ft.Icons.FOLDER_OPEN,
-                    on_click=lambda e: (
-                        self.output_directory_picker.get_directory_path()
-                    ),
+                    on_click=lambda e: open_picker(self.output_directory_picker),
                     visible=can_pick_output_folders(),
                 ),
                 ft.IconButton(

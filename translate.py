@@ -1189,6 +1189,27 @@ def delete_ollama_model(model):
         raise RuntimeError(f"Ollama couldn't remove {model}: {response.text.strip()}")
 
 
+def unload_ollama_models(models):
+    """
+    Frees the memory Ollama's models took (its "llama-server", 3 to 13 GB) once a translation is done. Ollama otherwise keeps a model loaded for 5 minutes after its last page. Nothing happens if Ollama isn't running.
+    """
+    import requests
+
+    for model in models:
+        try:
+            # Short waits: the tabs stay locked until this is done (a closed Ollama takes 2 s to refuse on Windows).
+            requests.post(
+                f"{OLLAMA_URL}/api/generate",
+                json={"model": model, "keep_alive": 0},
+                timeout=(0.5, 5),
+            )
+        except requests.ConnectionError:
+            # Ollama isn't running: nothing of it is loaded.
+            return
+        except requests.RequestException:
+            pass
+
+
 # Until when Ollama counts as not running without asking again (see "list_installed_ollama_models").
 ollama_not_running_until = 0.0
 
@@ -2607,15 +2628,39 @@ def free_reading_models(magi):
     """
     Unload the models that found and read the text (about 3 GB), so a translator running on this computer (Ollama) has the memory. They're loaded again the next time they're needed.
     """
-    import gc
-    import torch
-
-    global _hayai
-    _hayai = None
+    drop_hayai()
     # Moved off the graphics card first: after a page is run, something inside PyTorch keeps the model alive, so dropping it alone left its 1.9 GB on the card (Windows PC, RX 6700 XT).
     if getattr(magi, "_full_model", None) is not None:
         magi._full_model.to("cpu")
     magi._full_model = None
+    give_memory_back()
+
+
+def free_translate_models():
+    """
+    Unload Hayai OCR and LaMa once a translation is done (about 1 GB): only Translate uses them, and they load again in seconds. Magi stays: the other tabs use it too.
+    """
+    global _lama
+    # Nothing to free (e.g. the job stopped before reading a page).
+    if _hayai is None and _lama is None:
+        return
+    drop_hayai()
+    _lama = None
+    give_memory_back()
+
+
+def drop_hayai():
+    global _hayai
+    # Moved off the graphics card first, like Magi's (see "free_reading_models"). LaMa runs on the CPU.
+    if _hayai is not None:
+        _hayai[0].to("cpu")
+    _hayai = None
+
+
+def give_memory_back():
+    import gc
+    import torch
+
     gc.collect()
     # Hand the freed memory back: otherwise PyTorch keeps it reserved, and on a graphics card with its own memory (12 GB on the RX 6700 XT) Ollama got 4.7 GB less, put part of the model in the computer's memory and ran several times slower (spec 01, Windows PC).
     if torch.backends.mps.is_available():

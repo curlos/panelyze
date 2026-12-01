@@ -12,14 +12,17 @@ from translate import (
     format_gb,
     get_model_size_gb,
     download_ollama_model,
+    free_translate_models,
     get_api_key,
     get_default_model,
+    get_models_used,
     get_page_model,
     get_usage_text,
     list_installed_ollama_models,
     get_missing_reading_models_size,
     reset_cloud_usage,
     translate_chapter,
+    unload_ollama_models,
 )
 from utils import (
     DownloadCancelled,
@@ -94,6 +97,12 @@ class TranslateView(JobView):
         # The cloud translator's tokens are counted from zero for each job.
         reset_cloud_usage()
         finished = super().start_job(input_directory, output_directory)
+        # The memory Translate's own models took is freed as soon as the job ends (finished, failed or cancelled), and Ollama's model too, not 5 minutes later.
+        free_translate_models()
+        # The settings of this job, or the last one's if it stopped before reading them. Not there at all before the first job.
+        settings = getattr(self, "settings", None)
+        if settings and settings["engine"] == "ollama":
+            unload_ollama_models(get_models_used(settings))
         # A job that stopped (an error, a usage limit, Cancel) has still paid for the pages asked so far: said in the Log.
         if not finished and get_usage_text():
             print(
