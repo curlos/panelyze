@@ -806,6 +806,8 @@ def test_ollama_models_show_their_sizes_and_total(make_gui, monkeypatch):
     import translate
 
     use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3, "llama3:8b": 4.7})
+    # Enough RAM for every model, whatever the computer running the tests has (GitHub's Macs have 7 GB, which would show the 16 GB models as too big).
+    monkeypatch.setattr(translate, "get_ram_gb", lambda: 64)
     gui, section = open_storage(make_gui)
     text = get_texts(section)
 
