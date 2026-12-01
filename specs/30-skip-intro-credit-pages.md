@@ -6,7 +6,7 @@ New item, not on the roadmap yet. This is a plan only: no app code was changed. 
 
 ## 1. Summary
 
-Scanlations often add credit pages, group ads, "support us" banners or colored fan art at the start or end of a chapter. Panel-By-Panel turns them into panels like any other page.
+Scanlations often add credit pages, group ads, "support us" banners or colored fan art at the start or end of a chapter. Pages to Panels turns them into panels like any other page.
 
 These pages **can't be detected reliably**:
 - There can be 0 to 6 of them, at the start, the end or both (e.g. One Piece scanlations with several colored fan-art pages).
@@ -29,7 +29,7 @@ Yes, and it's easy. It's just dropping some files from the chapter's list before
 
 ## 4. Recommended approach + rejected alternatives
 
-- Two number settings in Panel-By-Panel's settings, "Skip first images" and "Skip last images", both 0 by default.
+- Two number settings in Pages to Panels' settings, "Skip first images" and "Skip last images", both 0 by default.
 - They apply per chapter folder, before Magi runs.
 - Webtoons are joined into one strip, so the skip applies to the **image files** (the uploader's slices), not to panels.
 - The Pipeline's settings review shows them when they aren't 0.

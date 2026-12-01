@@ -7,9 +7,9 @@ The context of a long working session (Nov 18–19, 2026) on Panelyze, so a new 
 - **Tabs:**
   - **Download**
   - **Translate** (raw Japanese pages into English, Spanish or about 30 other Latin-script languages)
-  - **Panel-By-Panel** (Magi v2 cuts pages into panels)
+  - **Pages to Panels** (Magi v2 cuts pages into panels)
   - **Upscale Images**
-  - **Images To Video** (voice-over with edge-tts/Azure)
+  - **Images to Video** (voice-over with edge-tts/Azure)
   - **Pipeline** (runs the steps in a row)
   - Settings (gear icon)
 - **venv:** `venv/` (Python 3.12, torch 2.14.1, transformers 4.57.6 since spec 01). Install with `uv pip install --python venv/bin/python ...`, since `pip` isn't on PATH.
@@ -48,15 +48,15 @@ The context of a long working session (Nov 18–19, 2026) on Panelyze, so a new 
 - **Dialogue only:** `find_and_read_dialogue` reads only the `is_essential_text` boxes and puts `""` for the others, so `ocr` stays the same length as `texts`.
 - **Batch sizes:** `FIND_TEXT_BATCH_SIZE = 1`; `READ_TEXT_BATCH_SIZE = 8`. `read_text_in_parts` reads exactly 8 lines per call (a page's lines can be split between calls), so the progress counts lines without slowing down.
 - **Progress:** the Status tab (called Progress before) shows "Finding the text · x of y images" and "Reading the text · x of y lines".
-- **Page height:** Panel-By-Panel saves each panel's **page height** in the panel PNG (text key `panelyze_page_height`, via `janai.get_page_height_info`).
+- **Page height:** Pages to Panels saves each panel's **page height** in the panel PNG (text key `panelyze_page_height`, via `janai.get_page_height_info`).
 
 ### Speed: reading text from pages for the video
-- When the Pipeline also makes a video that needs the text (and highlighting is off), Panel-By-Panel runs `save_panel_text`:
+- When the Pipeline also makes a video that needs the text (and highlighting is off), Pages to Panels runs `save_panel_text`:
   - Magi reads whole pages.
   - `get_dialogue_for_each_panel` gives each line to the panel it overlaps most, or the nearest one.
   - The result is written to `panel-text.json` next to the panels.
 - **Upscale** copies `panel-text.json` along, or removes a stale one.
-- **Images To Video** (`get_panel_text`) uses it when the number of lines matches the number of images, so Magi doesn't run again.
+- **Images to Video** (`get_panel_text`) uses it when the number of lines matches the number of images, so Magi doesn't run again.
 - `PipelineView.video_will_use_text_read_by_panel_by_panel` decides when; the review line says so. **There's no checkbox:** the user found one confusing and it was removed.
 
 ### Speed: video ([VideoCreatorFromImages.py](VideoCreatorFromImages.py))
@@ -93,7 +93,7 @@ The context of a long working session (Nov 18–19, 2026) on Panelyze, so a new 
   - `""`: no file.
   - `small`: WebP 85%, up to 2048×2732, B&W saved without color.
   - `full`: the images as they are.
-- `utils.save_folder_as_cbz(folder, size)` makes `<folder>.cbz` next to the folder, with files numbered 0001…, after Panel-By-Panel and after Upscale.
+- `utils.save_folder_as_cbz(folder, size)` makes `<folder>.cbz` next to the folder, with files numbered 0001…, after Pages to Panels and after Upscale.
 - The app recommends **Panels** (iPhone and iPad).
 
 ### Other

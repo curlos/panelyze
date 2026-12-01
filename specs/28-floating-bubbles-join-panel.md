@@ -91,7 +91,7 @@ So a bubble-only panel can hold **several bubbles from different speakers**. Mov
 | Speed | Finding panels on Shachou ch. 3 still about 11 s |
 | Fast + e2e tests | All pass |
 
-The old Lookism folders in `~/Documents/Panelyze/` are no longer kept (2026-11-21). Download Lookism ("Oemo Jisangjuui") ch. 553 from MangaDex into the spec's own folder (`~/Documents/Panelyze/<worktree-folder>/`), run Panel-By-Panel in Webtoon mode, and find panels 202–204 again (the numbers can shift a little).
+The old Lookism folders in `~/Documents/Panelyze/` are no longer kept (2026-11-21). Download Lookism ("Oemo Jisangjuui") ch. 553 from MangaDex into the spec's own folder (`~/Documents/Panelyze/<worktree-folder>/`), run Pages to Panels in Webtoon mode, and find panels 202–204 again (the numbers can shift a little).
 
 ## 8. Size, value, risks, open questions
 

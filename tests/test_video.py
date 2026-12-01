@@ -306,7 +306,7 @@ def test_a_failed_voice_over_file_that_cant_be_deleted_shows_the_real_error(
 
     def fake_generate_audio(text_list, output_file):
         open(output_file, "wb").close()
-        raise RuntimeError("Azure Text-To-Speech failed: Authentication error (401).")
+        raise RuntimeError("Azure Text-to-Speech failed: Authentication error (401).")
 
     def locked(path):
         # Windows, while Azure still has the file open.

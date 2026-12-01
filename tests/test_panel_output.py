@@ -134,7 +134,7 @@ def test_the_pipeline_always_saves_panels_together(make_gui, tmp_path, monkeypat
     # Its own tab uses the checkbox. The Pipeline turns it off for its step.
     view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
     gui.PipelineView.run_step(
-        "Panel-By-Panel", str(tmp_path / "Manga"), str(tmp_path / "out")
+        "Pages to Panels", str(tmp_path / "Manga"), str(tmp_path / "out")
     )
 
     assert group_by_page_used == [True, False]
@@ -427,12 +427,12 @@ def test_the_result_line_says_when_chapters_were_already_split(
         assert view.start_job(str(input_directory), str(tmp_path / "out"))
         return results[-1]
 
-    assert run(tmp_path / "Manga") == "Panel-By-Panel conversion finished!"
+    assert run(tmp_path / "Manga") == "Splitting into panels finished!"
     assert run(tmp_path / "Manga") == "Already split into panels (kept): Ch 1"
     add_chapter("Ch 2")
     assert (
         run(tmp_path / "Manga")
-        == "Panel-By-Panel conversion finished! 1 of 2 chapters was already split (kept)."
+        == "Splitting into panels finished! 1 of 2 chapters was already split (kept)."
     )
     assert run(tmp_path / "Manga") == "Already split into panels (kept): 2 chapters"
 
@@ -554,7 +554,7 @@ def test_panels_are_never_saved_over_the_images_being_split(tmp_path, monkeypatc
     import pytest
     from PIL import Image
 
-    # Panel-By-Panel run on its own earlier output: "Panels/One Piece" picked, saving to "Panels". The chapter's panels would be saved in "Panels/One Piece/Ch 1" itself.
+    # Pages to Panels run on its own earlier output: "Panels/One Piece" picked, saving to "Panels". The chapter's panels would be saved in "Panels/One Piece/Ch 1" itself.
     chapter = tmp_path / "Panels" / "One Piece" / "Ch 1"
     chapter.mkdir(parents=True)
     Image.new("RGB", (200, 300), "red").save(chapter / "panel_1.png")

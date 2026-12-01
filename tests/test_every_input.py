@@ -349,7 +349,7 @@ def test_every_image_on_a_web_page_is_downloaded(make_gui, tmp_path, monkeypatch
         "004.png",
         "download-info.json",
     ]
-    # Panel-By-Panel starts with what was just downloaded.
+    # Pages to Panels starts with what was just downloaded.
     picker = gui.MagiPanelByPanelView.pick_input_output_directories_container
     assert picker.input_directory == str(downloads / "Absolute Batman #1")
 
@@ -580,7 +580,7 @@ def test_a_finished_chapter_download_opens_its_folder_and_fills_in_panel_by_pane
     tab.handle_download(fake_event())
 
     assert opened == [str(chapter)]
-    # Panel-By-Panel gets the series that was downloaded, not just the newest folder.
+    # Pages to Panels gets the series that was downloaded, not just the newest folder.
     assert (
         gui.MagiPanelByPanelView.pick_input_output_directories_container.input_directory
         == str(downloads / "Absolute Batman")
@@ -634,7 +634,7 @@ def test_the_pipeline_does_not_open_finder_in_the_middle_of_a_run(
     pipeline.output_directory = str(tmp_path / "out")
     gui.terminal_output.update_terminal_with_error_message = lambda message: None
 
-    pipeline.run_step("Download", "", str(tmp_path / "out" / "1-download"))
+    pipeline.run_step("Download", "", str(tmp_path / "out" / "1-downloads"))
 
     assert opened == [] and pipeline_opened == []
 
@@ -774,7 +774,7 @@ def test_a_pipeline_copies_a_web_page_from_the_download_tabs_folder_instead_of_d
     gui, downloads, panel = download_in_the_tab(make_gui, tmp_path, PAGE_URL)
     requested_before = len(requested_urls)
     # The Download tab's folder is the library; a Pipeline's Download step saves somewhere else.
-    pipeline_folder = tmp_path / "Pipeline" / "1-download"
+    pipeline_folder = tmp_path / "Pipeline" / "1-downloads"
     monkeypatch.setattr(
         "default_settings.get_output_directory", lambda storage, key: str(downloads)
     )
@@ -832,7 +832,7 @@ def test_a_pipeline_copies_an_internet_archive_comic_from_the_download_tabs_fold
     )
     gui, downloads, panel = download_in_the_tab(make_gui, tmp_path, ARCHIVE_URL)
     requested_before = len(requested_urls)
-    pipeline_folder = tmp_path / "Pipeline" / "1-download"
+    pipeline_folder = tmp_path / "Pipeline" / "1-downloads"
     monkeypatch.setattr(
         "default_settings.get_output_directory", lambda storage, key: str(downloads)
     )
@@ -859,7 +859,7 @@ def test_nothing_is_copied_when_the_folders_are_the_same_or_replacing_is_asked_f
     assert utils.get_library_directory(str(downloads), storage) is None
 
     storage.set("replace_existing_manga", True)
-    pipeline_folder = tmp_path / "Pipeline" / "1-download"
+    pipeline_folder = tmp_path / "Pipeline" / "1-downloads"
     requested_before = len(requested_urls)
     MangaDexDownloaderView.download_web_page(
         PAGE_URL, str(pipeline_folder), None, storage

@@ -6,7 +6,7 @@ New item, not on the roadmap yet. **Draft from the user's ideas (2026-11-22), no
 
 ## 1. Summary
 
-A panel on screen can have 4 or more speech bubbles, and it's hard to follow which one is being read. Today "Highlight Text Boxes In Images" draws a **box outline** around each text box as it's read. Videos on TikTok or YouTube often use a **highlighter** look instead: a see-through yellow marker over the text being said.
+A panel on screen can have 4 or more speech bubbles, and it's hard to follow which one is being read. Today "Highlight Text Boxes in Images" draws a **box outline** around each text box as it's read. Videos on TikTok or YouTube often use a **highlighter** look instead: a see-through yellow marker over the text being said.
 
 The highlight should also cover **only the text itself**: today the box reaches out to almost the whole speech bubble (e.g. "MORNING." and the tall "SHE MEN- TIONED IT THE OTHER DAY..." caption, user's screenshots, 2026-11-22).
 
@@ -23,7 +23,7 @@ Yes. The video already knows each text box's position and when each line is said
 
 | Claim | Status |
 |---|---|
-| Box highlighting exists | ✅ Images To Video setting "Highlight Text Boxes In Images" (`HighlightTextBoxesInImages.py`, `DrawBoxCoords.py`), with color and opacity settings |
+| Box highlighting exists | ✅ Images to Video setting "Highlight Text Boxes in Images" (`HighlightTextBoxesInImages.py`, `DrawBoxCoords.py`), with color and opacity settings |
 | One voice file per line when highlighting | ✅ `VideoCreatorFromImages.py` |
 | Magi's text box is around the text, not the bubble | ✅ But it's a little loose, and there's one box per text box, not per line or word |
 | Panelyze adds padding around it | ✅ `DrawBoxCoords.py` adds `images_to_video_text_box_padding` (15 px by default) on every side, which is most of why the box reaches the bubble's edge |
@@ -32,7 +32,7 @@ Yes. The video already knows each text box's position and when each line is said
 
 ## 4. Recommended approach
 
-- A **Style** dropdown next to "Highlight Text Boxes In Images": Box / Highlighter / Spotlight.
+- A **Style** dropdown next to "Highlight Text Boxes in Images": Box / Highlighter / Spotlight.
 - **Highlighter**: fill the text box (with a little margin) in see-through yellow (the existing color and opacity settings), drawn under the text so the words stay black.
 - **Spotlight**: darken everything but the current text box a little.
 - Later: a "marker sweep" that fills the box left to right while the line is said.

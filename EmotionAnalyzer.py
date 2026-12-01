@@ -123,7 +123,7 @@ def load_emotion_pipeline():
 
 class EmotionAnalyzer:
     """
-    Finds the emotion of a line of text (anger, joy, sadness, etc.) so Azure Text-To-Speech can read it in a matching voice style. Only used with Azure's "Auto (emotion of each line)" voice style.
+    Finds the emotion of a line of text (anger, joy, sadness, etc.) so Azure Text-to-Speech can read it in a matching voice style. Only used with Azure's "Auto (emotion of each line)" voice style.
 
     The emotion model (331 MB) is only loaded the first time it's needed. The first time ever, it's downloaded from Hugging Face automatically.
     """

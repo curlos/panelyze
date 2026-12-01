@@ -4,14 +4,14 @@ New item, not on the roadmap yet. This is a plan only: no app code was changed. 
 
 ## 1. Summary
 
-An optional **Colorize (experimental)** tool, as its own tab and a Pipeline step between **MangaDex Downloader** and **Panel-By-Panel**. It works on whole **pages**:
+An optional **Colorize (experimental)** tool, as its own tab and a Pipeline step between **MangaDex Downloader** and **Pages to Panels**. It works on whole **pages**:
 
 1. The user puts **one colored picture per main character** in a folder, named after the character (`Goku.png`, `Upa.png`), e.g. cropped from an official color page or cover.
 2. **Magi** (already in the app) finds every character on every page and names it from that folder.
 3. Each page goes to an **image-editing AI** with the colored pictures of only the characters on that page, plus the previous colored page, so colors stay the same from page to page.
 4. **Keep the original lines:** the app keeps the brightness of the original page and takes only the **color** from the AI's picture. Lines, text and screentone stay exactly as drawn, even if the AI redraws something.
 
-Panel-By-Panel then cuts up the colored pages as usual, and "Best" upscaling already switches to the color model by itself.
+Pages to Panels then cuts up the colored pages as usual, and "Best" upscaling already switches to the color model by itself.
 
 **Honest quality bar:** one good-looking page is easy today. **The same colors across a whole chapter, without muddy or wrong colors, is the hard part.** This spec starts with a cheap test (Phase 0) to see whether that bar can be met before building anything into the app.
 
@@ -32,7 +32,7 @@ Panel-By-Panel then cuts up the colored pages as usual, and "Best" upscaling alr
 |---|---|---|
 | "The repo has Magi v1" | The repo uses **Magi v2**: `magi_model/` is the Magi v2 code, copied unchanged from Hugging Face (`magi_model/README.md`). | ⚠️ wrong |
 | Magi can name characters across pages | `Magiv2Model.do_chapter_wide_prediction(pages, character_bank, do_ocr=False)` and `assign_names_to_characters` are at `magi_model/modelling_magiv2.py:71` and `:105`. The bank is `{"images": [...], "names": [...]}`. A character that doesn't match anyone in the bank is named `"Other"`. | ✅ |
-| It runs with the app's setup | The full Magi weights (1.9 GB) are already downloaded, since Images To Video uses them. `pulp` 2.9.0 and `scipy` 1.14.1 are installed. Tested in a scratch script (below). | ✅ measured |
+| It runs with the app's setup | The full Magi weights (1.9 GB) are already downloaded, since Images to Video uses them. `pulp` 2.9.0 and `scipy` 1.14.1 are installed. Tested in a scratch script (below). | ✅ measured |
 | How accurate the naming is | Paper (ACCV 2024), one reference picture per character: **73–75% of characters named right**, or **87–88%** with ideal reference pictures. All minor characters are put together as "Other". | ✅ |
 | Magi v3 adds better naming | `ragavsachdeva/magiv3` (0.8B) finds panels, characters and text, reads the text, and links captions to characters. It has **no character bank** and does no naming. | ⚠️ no help here |
 | Upscaling handles color pages | `janai.is_color_image` (`janai.py:71`) already sends color images to IllustrationJaNai instead of MangaJaNai. | ✅ |

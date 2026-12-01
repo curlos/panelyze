@@ -30,7 +30,7 @@ Probably. Magi v2 was made for this: given pictures of the characters, it names 
 
 1. A **Characters** list per series: name, 1–5 pictures (crops from a page are fine), and optional notes (colors, voice; for translation, the name as written in the original and the character's gender).
 2. Where it lives: a `characters/` folder next to the series, so it can be shared and reused.
-3. Panel-By-Panel (full model) names the characters in each panel and saves them with the panels (like `panel-text.json`).
+3. Pages to Panels (full model) names the characters in each panel and saves them with the panels (like `panel-text.json`).
 4. The video, the voices, and coloring read those names.
 5. Later: suggest pictures automatically (e.g. from AniList or MyAnimeList), if that's allowed.
 

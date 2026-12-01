@@ -30,7 +30,7 @@ New item, not on the roadmap yet. **Draft from the user's ideas (2026-11-22), no
 | In a Pipeline, each bubble's text goes to one panel | ✅ `get_dialogue_for_each_panel` gives each text box to the panel it overlaps most |
 | Magi finds characters and who says each bubble | ✅ The full model finds characters and links text to its speaker (Magi v2); the fast panels-only model doesn't |
 | The repeated-line skip (spec 17) compares each line with **every** line of the image before | ✅ Not only its last line. In the ch. 3 video made 2026-11-22 08:49, image 2's transcript doesn't repeat image 1's two lines. |
-| The voice repeated with "Highlight Text Boxes In Images" on | ✅ Fixed in spec 17 (2026-11-22): the repeated line is marked as not dialogue, so its highlighted frame and audio are both skipped. Comparing with more than the one image before was judged not needed. |
+| The voice repeated with "Highlight Text Boxes in Images" on | ✅ Fixed in spec 17 (2026-11-22): the repeated line is marked as not dialogue, so its highlighted frame and audio are both skipped. Comparing with more than the one image before was judged not needed. |
 | Where the order of text in a panel comes from | ✅ Magi's `sort_texts_within_panel` (`magi_model/utils.py`, bundled with Panelyze): text boxes are sorted by their distance from the panel's **top-right corner**. A wide caption at the bottom left can be closer to that corner than a bubble at the top left (in the example, about 590 px vs 640 px), so it's read first. |
 
 ## 4. Recommended approach + alternatives
@@ -63,7 +63,7 @@ A **video** effect, not more image crops, so the context isn't lost (a crop of o
 - Show the whole panel, then move the camera closer to the bubble being read and the character saying it, then on to the next one, then back out.
 - Only for big or wide panels with 2 or more bubbles. Small panels stay still.
 - Uses Magi's character boxes and its "who says this bubble" links (full model), and the voice's timing per line.
-- An option in Images To Video ("Camera: still / move to each speaker"), off by default.
+- An option in Images to Video ("Camera: still / move to each speaker"), off by default.
 
 The user noted this is rare to need and hard to get right (each panel is usually its own scene), so it's the last part to try.
 

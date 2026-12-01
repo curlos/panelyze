@@ -21,7 +21,7 @@ Why: upscaled PNGs are about 200 MB per chapter, which is too much for whole-ser
 | The Upscale "Image Format" dropdown already has webp | ✅ | `SettingsUpscaleImages.py`: jpg, png, webp. Default `"image_format": "png"` in `default_settings.py`. |
 | Best (janai.py) saves WebP lossy | ✅ | `quality: 95` (about 4.0 MB for the same 10 panels) |
 | Resizes after upscaling re-save at Pillow's default | ⚠️ new finding | The 4K cap, custom height and max width call `pil_image.save(output_image)`, so WebP becomes quality 80 there: a different quality than the rest. |
-| The rest of the app reads WebP | ✅ | `utils.IMAGE_EXTENSIONS` has `.webp`. Tests already cover WebP from Upscale (`tests/test_upscale.py`) and Best (`tests/test_janai.py`). Images To Video with WebP input isn't tested yet. |
+| The rest of the app reads WebP | ✅ | `utils.IMAGE_EXTENSIONS` has `.webp`. Tests already cover WebP from Upscale (`tests/test_upscale.py`) and Best (`tests/test_janai.py`). Images to Video with WebP input isn't tested yet. |
 | A new default only reaches new installs | ⚠️ | `set_client_storage_default_values` only fills in **empty** settings, so your stored `"png"` stays until you change the dropdown or use "Reset All Settings". |
 | Small comic files take "a few seconds" per chapter | ⚠️ **0.53 s per panel** | About 51 s per 97-panel chapter. `get_small_comic_file_image` uses `method=6`, the slowest WebP setting. |
 
@@ -53,7 +53,7 @@ So **q90 with method 0** costs about 11 s per 97-panel chapter and makes the fil
 |---|---|
 | **A. A Settings checkbox under the comic file dropdown: "Keep only the comic files (delete the image folders once the Pipeline finishes)".** Only enabled when a comic file size is picked. At the end of a successful `run_pipeline`, delete the image folders that have a matching `.cbz` next to them in the step folders. Keep `1-mangadex-download`, so the downloader can still resume (spec 03), unless you say otherwise. | ✅ **Recommended.** About 15 lines in `PipelineView.py`. |
 | B. Delete right after each chapter's comic file is made | ❌ The next step needs those images |
-| C. Ask the downloader for .cbz (`--save-as cbz`) | ❌ Panel-By-Panel needs loose images |
+| C. Ask the downloader for .cbz (`--save-as cbz`) | ❌ Pages to Panels needs loose images |
 | D. Also for the single tabs | ❌ Not now: surprising to delete a tab's output. Pipeline only. |
 
 **Optional quick win:** in `get_small_comic_file_image`, change `method=6` to `method=4`. That makes it **~3× faster** (0.81 → 0.24 s per panel in the test above) for ~1% bigger comic files. One-word change.
@@ -84,7 +84,7 @@ So **q90 with method 0** costs about 11 s per 97-panel chapter and makes the fil
 | Unit: comic-only clean-up | A fake pipeline run with `save_as_cbz="small"` and the checkbox on → `.cbz` files are kept, the image folders are gone, and `1-mangadex-download` is kept |
 | Unit: off = no change | The existing tests pass |
 | Real | Upscale Shachou ch. 3 (Fast and Best) with webp → expect about **30 MB** instead of 193–217 MB. Open a few side by side with the PNGs. |
-| Real | Images To Video with WebP input (not tested yet) |
+| Real | Images to Video with WebP input (not tested yet) |
 
 ## 8. Size, value, risks, open questions
 | | |

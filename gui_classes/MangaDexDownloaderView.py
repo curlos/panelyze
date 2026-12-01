@@ -361,7 +361,7 @@ class MangaDexDownloaderView(ft.Container):
 
     def fill_in_later_tabs_input(self, output_directory, downloaded_folder=None):
         """
-        Every later tab (Translate, Panel-By-Panel, Upscale Images, Images To Video) starts with the manga that was just downloaded, unless the user picked a folder there themselves. That's the folder inside the output folder that "downloaded_folder" is in or, when it isn't known, the newest one.
+        Every later tab (Translate, Pages to Panels, Upscale Images, Images to Video) starts with the manga that was just downloaded, unless the user picked a folder there themselves. That's the folder inside the output folder that "downloaded_folder" is in or, when it isn't known, the newest one.
         """
         if downloaded_folder and is_inside(downloaded_folder, output_directory):
             downloaded_manga_directory = os.path.join(

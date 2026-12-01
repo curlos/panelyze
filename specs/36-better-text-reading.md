@@ -30,7 +30,7 @@ What this adds to the spec:
 
 **Later, maybe: Korean and Chinese as source languages** (noted 2026-11-25). Translate only offers Japanese and Latin-script languages; the README says Korean, Chinese, Cyrillic and right-to-left languages aren't supported yet. Of those, Korean and Chinese *sources* would matter most to the user: untranslated manhwa and manhua are a big share of raws, read in English. The translators already know them (TranslateGemma, Qwen3-VL), and the target stays English, so the lettering doesn't change. It needs:
 - A reader for Korean and Chinese: the same multilingual OCR picked above if it reads them well (PaddleOCR reads both), or Baberu OCR for Chinese (spec 1, §3).
-- Checking that Magi finds the text boxes on full-color webtoon strips (Panel-By-Panel already joins them into one long strip, see `join_webtoon_strip`).
+- Checking that Magi finds the text boxes on full-color webtoon strips (Pages to Panels already joins them into one long strip, see `join_webtoon_strip`).
 - `LANGUAGES` in `translate.py`: Korean and Chinese as source only (like Japanese), and the "spaces between characters" clean-up that Japanese gets.
 - A test chapter in each with an official English version, added to `benchmarks/test-chapters.md`.
 
@@ -55,7 +55,7 @@ So this spec's "second OCR" for Translate is settled: Qwen3.5 4B, Hayai for Japa
 - Ollama reader downloaded like the translators; it reads every page first and is unloaded before translating, so two models never share the graphics card.
 - A "Text reader" setting under Model (`translate_reader`), named in the Pipeline review row, and each page's reader saved in `translation.json`.
 - Chinese, Korean and Russian accepted as page languages (TranslateGemma and Qwen; PLaMo stays Japanese only), and the README's "not supported yet" line updated: they can be translated from, not into.
-- The Magi-based video and Panel-By-Panel text (the rest of this spec) can use the same reader later.
+- The Magi-based video and Pages to Panels text (the rest of this spec) can use the same reader later.
 
 ## 2. Is it doable?
 
@@ -100,7 +100,7 @@ Yes. The text boxes are already found, so each one can be cropped and read again
 |---|---|
 | `magi.py` | After Magi reads the text: optionally read each text box again with the second OCR |
 | New `text_check.py` | The word check (dictionary, context, names list) |
-| `gui_classes/AppSettingsView.py` or the Panel-By-Panel / Images To Video settings | "Check the text" option, and the second OCR if more than one |
+| `gui_classes/AppSettingsView.py` or the Pages to Panels / Images to Video settings | "Check the text" option, and the second OCR if more than one |
 | `requirements.txt` + lock | The chosen OCR package (shared venv: install on purpose) |
 | Tests | The test set as a fixed comparison |
 

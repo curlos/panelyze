@@ -45,7 +45,7 @@ Every item has a detailed plan in [specs/](specs/README.md) (Nov 2026). The spec
 ## 1. Translate raw Japanese pages
 **Why:** read chapters that only exist in Japanese, with the English text in the speech bubbles.
 
-**Built (spec 01):** a **Translate** tab and Pipeline step after Download and before Panel-By-Panel, working on whole pages. Magi finds the text boxes, Hayai OCR reads the Japanese, one request per page (with the numbered page image) goes to **Ollama** (free, local, default `translategemma:12b`, with PLaMo for fast Japanese to English and models grouped for 8, 16 and 32 GB computers, downloaded and removed from the app), **Gemini**, **ChatGPT** or **Claude**, the text is erased per speech bubble (manga LaMa on artwork), and the translation is lettered in **Bubble Sans** (or one of five other free fonts). From Japanese, English or Spanish into English or Spanish. How it works: [DEVELOPING.md](DEVELOPING.md#translate). Also moved Magi's packages to torch 2.14.1 and transformers 4.57.6.
+**Built (spec 01):** a **Translate** tab and Pipeline step after Download and before Pages to Panels, working on whole pages. Magi finds the text boxes, Hayai OCR reads the Japanese, one request per page (with the numbered page image) goes to **Ollama** (free, local, default `translategemma:12b`, with PLaMo for fast Japanese to English and models grouped for 8, 16 and 32 GB computers, downloaded and removed from the app), **Gemini**, **ChatGPT** or **Claude**, the text is erased per speech bubble (manga LaMa on artwork), and the translation is lettered in **Bubble Sans** (or one of five other free fonts). From Japanese, English or Spanish into English or Spanish. How it works: [DEVELOPING.md](DEVELOPING.md#translate). Also moved Magi's packages to torch 2.14.1 and transformers 4.57.6.
 
 | Open items | |
 |---|---|
@@ -69,7 +69,7 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 | Step | Per chapter | All 278 chapters |
 |---|---|---|
 | MangaDex download | about 5 s | about 25 min |
-| Panel-By-Panel (GPU) | about 15–20 s | about 1–1.5 h |
+| Pages to Panels (GPU) | about 15–20 s | about 1–1.5 h |
 | Upscale, Fast | about 25 s | about 2 h |
 | Upscale, Best | about 45–60 s | about 4 h |
 | Small comic files | a few seconds | about 15 min |
@@ -86,7 +86,7 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 
 | Details | |
 |---|---|
-| What to convert | Panel-By-Panel's panel finder (used by every run) and Magi's text finder (video and translation). Reading the text can't move: it writes one word-piece at a time. |
+| What to convert | Pages to Panels' panel finder (used by every run) and Magi's text finder (video and translation). Reading the text can't move: it writes one word-piece at a time. |
 | Fixed sizes | The Neural Engine only runs fixed sizes: convert once per page shape (about 27 s) and cache it, falling back to the GPU for shapes not converted yet. A series usually has only a few page shapes. Panels (all different sizes) can't use it. |
 | How it was tested | Trace `model.detection_transformer` (returning `last_hidden_state` and `reference_points`) for one page size, convert with `coremltools` in half precision, and run with `ComputeUnit.ALL`. Details in [benchmarks/magi.md](benchmarks/magi.md). |
 
@@ -108,7 +108,7 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 ## 7. Page reading with "highlight text boxes"
 **Why:** the Pipeline's fast path (reading text from whole pages) is turned off when the video highlights text boxes, because highlighting needs each box's position on each panel. The video step then reads every panel again, which is much slower.
 
-**Idea:** when Panel-By-Panel reads the pages, also convert each text box's position from the page to its panel (and scale it if the panel gets upscaled). Then save it with `panel-text.json`, so highlighting can use it too.
+**Idea:** when Pages to Panels reads the pages, also convert each text box's position from the page to its panel (and scale it if the panel gets upscaled). Then save it with `panel-text.json`, so highlighting can use it too.
 
 ## 8. Smaller files by default
 **Why:** upscaled PNGs are huge (217 MB per chapter for Shachou, vs 22 MB as WebP).
@@ -127,7 +127,7 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 | Real-ESRGAN | Its anime model is trained on blurry and compressed images. Testers report it can distort text, so test it on speech bubbles first. |
 
 ## 10. Run on the AMD gaming PC
-**Result (2026-11-22, spec 10):** Panelyze runs from source on the user's Windows 11 PC (Radeon RX 6700 XT, 12 GB), with Magi and the upscalers on the GPU. Measured 1.7× (Panel-By-Panel), 2.5–5× ("Best" upscale) and 5× (the video) faster than the M1; the first run of each new image size is 2–4× slower (`benchmarks/README.md`). Setup is in `DEVELOPING.md`.
+**Result (2026-11-22, spec 10):** Panelyze runs from source on the user's Windows 11 PC (Radeon RX 6700 XT, 12 GB), with Magi and the upscalers on the GPU. Measured 1.7× (Pages to Panels), 2.5–5× ("Best" upscale) and 5× (the video) faster than the M1; the first run of each new image size is 2–4× slower (`benchmarks/README.md`). Setup is in `DEVELOPING.md`.
 
 | Option | Status |
 |---|---|

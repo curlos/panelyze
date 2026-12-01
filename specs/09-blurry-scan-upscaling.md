@@ -84,7 +84,7 @@ Reuse: `get_capped_upscale_ratio` (the 4K cap still works on the shrunk size), `
 | Size | **Small** (shrink check). Real-ESRGAN as a model: Medium. |
 | Value | **Low** for the user's manga (none of the 18 Japanese manga series looked fake hi-res), **Medium** for webtoons. |
 | Risks | A wrong "blurry" call makes a sharp image softer (that's why it's off by default and uses a strict 40 dB line). Webtoon strips are 6,000–29,000 px tall: shrinking and checking whole strips uses memory; check a resized copy. |
-| Open questions | 1. Does the user actually see blurry scans, and in which series? 2. Is webtoon support in scope for Panelyze (Panel-By-Panel is built for pages)? 3. 50% only, or also 75%? |
+| Open questions | 1. Does the user actually see blurry scans, and in which series? 2. Is webtoon support in scope for Panelyze (Pages to Panels is built for pages)? 3. 50% only, or also 75%? |
 
 ## 9. Sources
 - Real-ESRGAN anime models: https://github.com/xinntao/Real-ESRGAN/blob/master/docs/anime_model.md , releases: https://github.com/xinntao/Real-ESRGAN/releases

@@ -58,7 +58,7 @@ def get_highlighted_spans(text, parts, color):
 SQUARE = ft.RoundedRectangleBorder(radius=0)
 
 BUTTON_COLORS = {
-    # The button that starts the tab's job (Split Into Panels, Upscale, Create Video, Download, Run Pipeline).
+    # The button that starts the tab's job (Split into Panels, Upscale, Create Video, Download, Run Pipeline).
     "primary": (ACCENT, BACKGROUND),
     "secondary": (SURFACE_HIGH, TEXT),
     # Buttons that stop or undo something (Cancel, Reset All Settings).

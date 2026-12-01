@@ -2715,7 +2715,7 @@ def translate_chapter(
     """
     from magi import FINDING_TEXT_STAGE, READING_TEXT_STAGE, get_magi
 
-    # The stages shown in the Status view (✓ done, ● now, ○ to come), like Panel-By-Panel's and Images To Video's.
+    # The stages shown in the Status view (✓ done, ● now, ○ to come), like Pages to Panels' and Images to Video's.
     report_progress(
         stages=(FINDING_TEXT_STAGE, READING_TEXT_STAGE, "Translating"),
         stage=FINDING_TEXT_STAGE,
@@ -3069,7 +3069,7 @@ def translate_chapter(
             save_json(glossary_path, glossary)
         report_page_done(page_number)
 
-    # The reading direction saved by the MangaDex download goes along, so "Automatic" still works in Panel-By-Panel (spec 27).
+    # The reading direction saved by the MangaDex download goes along, so "Automatic" still works in Pages to Panels (spec 27).
     reading_direction_file = os.path.join(image_folder, READING_DIRECTION_FILE_NAME)
     if os.path.exists(reading_direction_file):
         shutil.copy(

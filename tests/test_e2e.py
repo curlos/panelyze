@@ -470,7 +470,7 @@ def test_the_pipeline_downloads_from_comix_to_and_splits_the_panels(gui, tmp_pat
 
     pipeline = gui.PipelineView
     for step, checkbox in pipeline.step_checkboxes.items():
-        checkbox.value = step in ("Download", "Panel-By-Panel")
+        checkbox.value = step in ("Download", "Pages to Panels")
     # Slam Dunk ch. 1, the VIZ Media upload: 35 pages (about a minute to download).
     pipeline.mangadex_url_text_field.value = (
         "https://comix.to/title/w25zn-slam-dunk/9071380-chapter-1"
@@ -486,8 +486,8 @@ def test_the_pipeline_downloads_from_comix_to_and_splits_the_panels(gui, tmp_pat
     assert any("Pipeline finished" in line for line in terminal_lines), terminal_lines[
         -5:
     ]
-    assert len(image_files(tmp_path / "out" / "1-download")) == 35
-    assert image_files(tmp_path / "out" / "3-panel-by-panel")
+    assert len(image_files(tmp_path / "out" / "1-downloads")) == 35
+    assert image_files(tmp_path / "out" / "3-panels")
 
 
 @needs_internet
@@ -525,11 +525,11 @@ def test_pipeline_runs_every_step_on_a_real_page(gui, tmp_path):
         -5:
     ]
     # The cover has no panels, but pages 2 and 3 are story pages.
-    assert image_files(tmp_path / "out" / "3-panel-by-panel")
-    assert image_files(tmp_path / "out" / "4-upscale-images")
+    assert image_files(tmp_path / "out" / "3-panels")
+    assert image_files(tmp_path / "out" / "4-upscaled-images")
     videos = [
         file_name
-        for _, _, file_names in os.walk(tmp_path / "out" / "5-images-to-video")
+        for _, _, file_names in os.walk(tmp_path / "out" / "5-videos")
         for file_name in file_names
         if file_name.endswith(".mp4")
     ]

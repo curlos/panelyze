@@ -11,9 +11,9 @@ from tests.fake_gui import fake_event, get_all_controls
 TABS = [
     "Download",
     "Translate",
-    "Panel-By-Panel",
+    "Pages to Panels",
     "Upscale Images",
-    "Images To Video",
+    "Images to Video",
     "Pipeline",
     "Settings",
 ]
@@ -216,11 +216,14 @@ def test_the_app_opens_on_the_tab_picked_in_settings(make_gui, monkeypatch):
         return make_gui()
 
     assert make_gui().current_view == "Download"
-    assert make_gui_with_start_tab("Panel-By-Panel").current_view == "Panel-By-Panel"
-    # Not a tab (e.g. a tab that was renamed): the default, Download.
+    assert make_gui_with_start_tab("Pages to Panels").current_view == "Pages to Panels"
+    # Not a tab (e.g. a tab that no longer exists): the default, Download.
     assert make_gui_with_start_tab("Old Tab Name").current_view == "Download"
     # Picked before the Download tab was renamed.
     assert make_gui_with_start_tab("MangaDex Downloader").current_view == "Download"
+    # Picked before Panel-By-Panel and Images To Video were renamed (spec 43).
+    assert make_gui_with_start_tab("Panel-By-Panel").current_view == "Pages to Panels"
+    assert make_gui_with_start_tab("Images To Video").current_view == "Images to Video"
 
 
 def test_the_arrow_keys_move_between_the_tabs_while_a_tab_is_focused(
@@ -245,7 +248,7 @@ def test_the_arrow_keys_move_between_the_tabs_while_a_tab_is_focused(
 
     gui.focused_tab = "Download"
     assert press("Arrow Right") == "Translate"
-    assert press("Arrow Right") == "Panel-By-Panel"
+    assert press("Arrow Right") == "Pages to Panels"
     assert press("Arrow Right") == "Upscale Images"
     assert press("Home") == "Download"
     # Going around at the ends.

@@ -61,10 +61,10 @@ At 2×, almost all of the "saved" pixels come from panels moved to 1×, and the 
 | "Test first how much time it saves: Shachou's panels are small, so most still need 2×" | ✅ | At 1080p 16:9, 88 of 97 Shachou panels still need 2×. Measured: no saving at 2× (table above). |
 | The cap already works per image | ✅ | `UpscaleImagesView.process_image_folder` builds `image_upscale_ratios` per file, and `upscale_all_images` runs waifu2x once per ratio group (and "Best" per image). Nothing new needed there. |
 | Default settings | ✅ | `default_settings.py`: `upscale_ratio` 2, `upscale_model` "fast", `limit_upscale_to_4k` True, `video_height` 1080, `video_aspect_ratio` "16:9", `noise_level` 0. |
-| The Pipeline can pass a per-run flag to a step | ✅ | It already does for Panel-By-Panel: `run_step` sets `step_view.read_text_for_video` and resets it in `finally` (`gui_classes/PipelineView.py`). |
+| The Pipeline can pass a per-run flag to a step | ✅ | It already does for Pages to Panels: `run_step` sets `step_view.read_text_for_video` and resets it in `finally` (`gui_classes/PipelineView.py`). |
 
 ## 4. Recommended approach + rejected alternatives
-**Recommended:** only when the Pipeline runs both **Upscale Images** and **Images To Video**, use the video frame as the box: each panel gets the smallest ratio that makes it fill the frame (width ≥ frame width **or** height ≥ frame height), up to the "Upscale Ratio" setting, and never more than the 4K cap. Nothing else changes (no extra resize; the video does that).
+**Recommended:** only when the Pipeline runs both **Upscale Images** and **Images to Video**, use the video frame as the box: each panel gets the smallest ratio that makes it fill the frame (width ≥ frame width **or** height ≥ frame height), up to the "Upscale Ratio" setting, and never more than the 4K cap. Nothing else changes (no extra resize; the video does that).
 
 | Option | Verdict |
 |---|---|
@@ -80,7 +80,7 @@ At 2×, almost all of the "saved" pixels come from panels moved to 1×, and the 
 |---|---|
 | `utils.py` | Nothing new if spec 13 lands first (it adds `get_upscale_ratio_to_fit(width, height, max_width, max_height, max_ratio)`). If 06 goes first, add that helper here (the same 4-line loop as `get_capped_upscale_ratio`, with `width * ratio < max_width and height * ratio < max_height`). |
 | `gui_classes/UpscaleImagesView.py` | New attribute `self.video_frame_size = None` (set by the Pipeline). In the ratio loop in `process_image_folder`: if it's set, `image_upscale_ratio = min(image_upscale_ratio, get_upscale_ratio_to_fit(w, h, *self.video_frame_size, upscale_ratio))`. One `print` like the 4K one. |
-| `gui_classes/PipelineView.py` | In `run_step`, for "Upscale Images" when "Images To Video" is also picked: set `step_view.video_frame_size` and reset it to `None` in the same `finally` that resets `read_text_for_video`. In `get_settings_review`: add ", only as big as the video needs" to the Upscale line. |
+| `gui_classes/PipelineView.py` | In `run_step`, for "Upscale Images" when "Images to Video" is also picked: set `step_view.video_frame_size` and reset it to `None` in the same `finally` that resets `read_text_for_video`. In `get_settings_review`: add ", only as big as the video needs" to the Upscale line. |
 | `tests/test_utils.py`, `tests/test_upscale.py`, `tests/test_pipeline.py` | Helper cases; a 4× run where a big image gets 1× and a small one 4×; the Pipeline sets and resets the attribute only when a video is made. |
 
 | Reuse | Where |
@@ -101,7 +101,7 @@ At 2×, almost all of the "saved" pixels come from panels moved to 1×, and the 
 ## 7. How to test it
 - Unit, `get_upscale_ratio_to_fit` with the 1920×1080 frame and max 4: 600×400 → 4; 1,000×1,000 → 2 (2,000 tall fills 1,080); 1,920×500 → 1 (already as wide as the frame); 300×1,200 → 1 (already taller than 1,080).
 - `test_upscale.py`: fake waifu2x (as the existing tests do), 4× setting, `video_frame_size=(1920, 1080)`: a 2,000 px image runs at 1×, a 400 px one at 4×.
-- `test_pipeline.py`: the attribute is set only when both Upscale and Images To Video are picked, and is `None` again after the run (also after a failure).
+- `test_pipeline.py`: the attribute is set only when both Upscale and Images to Video are picked, and is `None` again after the run (also after a failure).
 - Real run: the timing table in section 2 with the scratch script `/private/tmp/claude-501/-Users-curlos-Desktop-Github-Repos-manga-panel-splitter/8ee4c6a0-1364-4871-bb81-d6088b80b372/scratchpad/bench.py` (arguments: scratch folder, panels folder, ratio, frame width, frame height, mode `base` / `longest` / `exact` / `exact2`). Then a full Pipeline at 4× and watch the video: it should look the same.
 
 ## 8. Size, value, risks, open questions
@@ -114,6 +114,6 @@ At 2×, almost all of the "saved" pixels come from panels moved to 1×, and the 
 
 ## 9. Sources
 - Code: `utils.get_capped_upscale_ratio`, `MAX_UPSCALED_IMAGE_SIDE`; `gui_classes/UpscaleImagesView.py` (`process_image_folder`, `upscale_all_images`); `waifu2x.get_waifu2x_model`; `VideoCreatorFromImages.get_video_frame_size`, `get_image_clip_fit_to_video_frame`; `gui_classes/PipelineView.run_step`; `gui_classes/SettingsImagesToVideo.py`; `default_settings.py`.
-- Panels: Shachou ch. 3 (97 panels), One Piece ch. 567 (97) and Dragon Ball ch. 93 (83). The old test folders in `~/Documents/Panelyze/` are no longer kept (user decision, 2026-11-21): download what's needed again into the spec's own folder (`~/Documents/Panelyze/<worktree-folder>/`). Download the three chapters from MangaDex (Shachou ch. 3: `https://mangadex.org/chapter/f54fb875-d732-42d2-9926-b25767ee4cda`; Dragon Ball ch. 93: `https://mangadex.org/chapter/ac33cc50-a1b2-49b0-a388-0d0ee4ebce18`) and run Panel-By-Panel on them. Panel counts can differ a little from the ones above, because the panel rules changed since.
+- Panels: Shachou ch. 3 (97 panels), One Piece ch. 567 (97) and Dragon Ball ch. 93 (83). The old test folders in `~/Documents/Panelyze/` are no longer kept (user decision, 2026-11-21): download what's needed again into the spec's own folder (`~/Documents/Panelyze/<worktree-folder>/`). Download the three chapters from MangaDex (Shachou ch. 3: `https://mangadex.org/chapter/f54fb875-d732-42d2-9926-b25767ee4cda`; Dragon Ball ch. 93: `https://mangadex.org/chapter/ac33cc50-a1b2-49b0-a388-0d0ee4ebce18`) and run Pages to Panels on them. Panel counts can differ a little from the ones above, because the panel rules changed since.
 - Scripts: `/private/tmp/claude-501/-Users-curlos-Desktop-Github-Repos-manga-panel-splitter/8ee4c6a0-1364-4871-bb81-d6088b80b372/scratchpad/cap.py` (pixel counts), `/private/tmp/claude-501/-Users-curlos-Desktop-Github-Repos-manga-panel-splitter/8ee4c6a0-1364-4871-bb81-d6088b80b372/scratchpad/bench.py` (waifu2x timings, real `waifu2x-ncnn-vulkan`, noise 0, PNG).
 - `benchmarks/upscaling.md` (Fast 30 s, cunet 70 s on Shachou ch. 3); spec 13.

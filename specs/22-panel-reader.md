@@ -15,7 +15,7 @@ Yes, today. The .cbz files already work. The work left is wording, plus one chec
 ## 3. What's already true
 | Claim | Check |
 |---|---|
-| The app can save each chapter as a .cbz | ✅ `utils.save_folder_as_cbz(folder, size)` writes `<folder>.cbz` next to the folder, with images numbered `0001…` in reading order. It runs after Panel-By-Panel (`MagiPanelByPanelView.py`, line 82) and after Upscale |
+| The app can save each chapter as a .cbz | ✅ `utils.save_folder_as_cbz(folder, size)` writes `<folder>.cbz` next to the folder, with images numbered `0001…` in reading order. It runs after Pages to Panels (`MagiPanelByPanelView.py`, line 82) and after Upscale |
 | It's off by default | ✅ `save_as_cbz` is `""` in `default_settings.py`. The user has to pick "small" or "full" in Settings |
 | "Small" files are about 15–25 MB per chapter | ✅ benchmarks/file-sizes.md: Shachou ch. 3 is 24.6 MB, One Piece ch. 567 is 15.3 MB (vs 217 / 144 MB of PNGs) |
 | The app recommends Panels | ✅ The setting's hint text (`AppSettingsView.py`, line 80): "Open them in a comic reader app like Panels (iPhone and iPad) or Mihon (Android)." It leaves out that **Panels also runs on the Mac** |
@@ -30,7 +30,7 @@ Yes, today. The .cbz files already work. The work left is wording, plus one chec
 | xiComic | ✅ (M1+, macOS 14.6+) | ✅ | Free, no in-app purchases | ✅ CBZ + WebP | ❌ |
 | YACReader | ✅ desktop app free | ✅ $4.99 | | ✅ (WebP not listed; AVIF is) | ❌ |
 | Smart Comic Reader | ✅ (iPad app on Mac) | ✅ | $1.99 | ✅ | ✅ automatic panel zoom |
-| Panel Flow / Yomu | | ✅ iPhone | Free / premium | | ✅ AI panel detection on full pages (competitors to Panel-By-Panel, really) |
+| Panel Flow / Yomu | | ✅ iPhone | Free / premium | | ✅ AI panel detection on full pages (competitors to Pages to Panels, really) |
 | Mihon (Android) | ❌ | ❌ | Free | ✅ (local source) | ❌ (no panel mode found) |
 | Komga / Kavita (self-hosted web) | browser | browser, or via Panels (OPDS) | Free | ✅ | ❌. Kavita has an open idea (#2826): a fork proof of concept from Aug 2026 is not merged |
 | Apple Books | | | Free | 🟡 No Apple documentation says it opens .cbz. It needs EPUB | ❌ |

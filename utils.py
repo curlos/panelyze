@@ -493,12 +493,12 @@ IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 # Page formats the tools don't read, which comic files sometimes have. They're saved as PNG when a comic file is opened.
 CONVERTED_PAGE_EXTENSIONS = (".gif", ".bmp", ".tif", ".tiff")
 
-# The dialogue Panel-By-Panel read on the pages, saved next to the panels as a list of lines for each panel (in the same order as the images). Images To Video uses it instead of reading the text on every panel again.
+# The dialogue Pages to Panels read on the pages, saved next to the panels as a list of lines for each panel (in the same order as the images). Images to Video uses it instead of reading the text on every panel again.
 PANEL_TEXT_FILE_NAME = "panel-text.json"
 # What a chapter's panels were made from (its pages and the settings), so a chapter that's already split can be skipped (see "get_panels_info").
 PANELS_INFO_FILE_NAME = "panels-info.json"
 
-# The reading direction ("rtl", "ltr", "4koma" or "webtoon") the MangaDex download found for a chapter, saved next to its images. Panel-By-Panel and Images To Video use it when the Reading Direction is "Automatic".
+# The reading direction ("rtl", "ltr", "4koma" or "webtoon") the MangaDex download found for a chapter, saved next to its images. Pages to Panels and Images to Video use it when the Reading Direction is "Automatic".
 READING_DIRECTION_FILE_NAME = "reading-direction.txt"
 
 
@@ -1185,7 +1185,7 @@ def paths_overlap(path_a, path_b):
 
 def get_panels_folder(output_directory, relative_path, group_by_page=False):
     """
-    Where Panel-By-Panel saves a chapter's panels: "<output>/One Piece/Ch 1", like every other tab, or "<output>/One Piece (grouped by page)/Ch 1" with a folder for each page. The two never mix, also not in the series' folder that the next tab reads.
+    Where Pages to Panels saves a chapter's panels: "<output>/One Piece/Ch 1", like every other tab, or "<output>/One Piece (grouped by page)/Ch 1" with a folder for each page. The two never mix, also not in the series' folder that the next tab reads.
     """
     if group_by_page:
         first_folder, *other_folders = os.path.normpath(relative_path).split(os.sep)
@@ -1197,7 +1197,7 @@ def get_panels_folder(output_directory, relative_path, group_by_page=False):
 
 def remove_old_panels(folder):
     """
-    Delete what an earlier Panel-By-Panel run saved in "folder" (its panels, page folders, their text and reading direction), so leftovers don't mix with new panels. Only those: the output folder can be picked, so this folder might also hold other files (e.g. a downloaded chapter's pages), which are kept.
+    Delete what an earlier Pages to Panels run saved in "folder" (its panels, page folders, their text and reading direction), so leftovers don't mix with new panels. Only those: the output folder can be picked, so this folder might also hold other files (e.g. a downloaded chapter's pages), which are kept.
     """
     if not os.path.isdir(folder):
         return

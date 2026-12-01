@@ -74,7 +74,7 @@ Yes, in steps. Some of it works with today's engines; the bigger jumps need a ne
 |---|---|
 | `TextToSpeech.py` | A new engine; voice per character; narrator voice; emotion/style per line |
 | `VideoCreatorFromImages.py` | Pass who says each line (from Magi) to the voice |
-| `gui_classes/TextToSpeechAzure.py` (Images To Video settings) | Engine, voices per character, narrator; region dropdown, key/region check, the voice's own styles |
+| `gui_classes/TextToSpeechAzure.py` (Images to Video settings) | Engine, voices per character, narrator; region dropdown, key/region check, the voice's own styles |
 | `requirements.txt` + lock | The chosen engine (shared venv: install on purpose) |
 
 ## 6. Steps
