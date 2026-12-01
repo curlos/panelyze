@@ -285,7 +285,7 @@ class UpscaleImagesView(JobView):
         if cancelled:
             raise cancelled
 
-        # The text Panel-By-Panel read for these images, and their reading direction, go along with them, so Images To Video can still use them. An old one from an earlier run is removed so it can't be used for different images.
+        # The text Pages to Panels read for these images, and their reading direction, go along with them, so Images to Video can still use them. An old one from an earlier run is removed so it can't be used for different images.
         for file_name in (PANEL_TEXT_FILE_NAME, READING_DIRECTION_FILE_NAME):
             input_file = os.path.join(image_folder, file_name)
             output_file = os.path.join(
@@ -299,7 +299,7 @@ class UpscaleImagesView(JobView):
 
         comic_file_size = self.parent_gui.page.client_storage.get("save_as_cbz")
         if comic_file_size:
-            # Panels from Panel-By-Panel (named "panel_1.png", ...) are shown one at a time, like Panel-By-Panel's own comic files.
+            # Panels from Pages to Panels (named "panel_1.png", ...) are shown one at a time, like Pages to Panels' own comic files.
             save_folder_as_cbz(
                 full_image_output_directory,
                 size=comic_file_size,

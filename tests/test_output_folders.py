@@ -434,7 +434,7 @@ def test_each_tab_opens_the_folder_with_what_it_made(make_gui, tmp_path):
     (out / "One Piece").mkdir(parents=True)
     (out / "One Piece (grouped by page)").mkdir()
 
-    # Upscale and Images To Video: "<output>/<series>", like the input.
+    # Upscale and Images to Video: "<output>/<series>", like the input.
     for view in (gui.UpscaleImagesView, gui.ImagesToVideoView):
         assert view.get_folder_to_open(
             str(tmp_path / "Manga" / "One Piece"), str(out)

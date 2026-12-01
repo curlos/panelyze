@@ -9,9 +9,9 @@ from tests.fake_gui import fake_event, get_all_controls, get_shown_text
 
 TABS = [
     "Download",
-    "Panel-By-Panel",
+    "Pages to Panels",
     "Upscale Images",
-    "Images To Video",
+    "Images to Video",
     "Pipeline",
     "Settings",
 ]
@@ -97,7 +97,7 @@ def test_app_opens_on_download(make_gui):
 def test_every_tab_opens_and_reopens(make_gui):
     gui = make_gui()
     # With a step ticked, the Pipeline tab reads the saved settings each time it opens.
-    gui.PipelineView.step_checkboxes["Images To Video"].value = True
+    gui.PipelineView.step_checkboxes["Images to Video"].value = True
 
     # Twice through every tab: the Pipeline tab used to break the second time it was opened.
     for tab in TABS + TABS:
@@ -299,7 +299,7 @@ def test_tts_engine_dropdown_shows_azure_fields(make_gui):
     gui = make_gui()
     tts_settings = find_control(
         gui.ImagesToVideoView,
-        lambda c: getattr(c, "label", None) == "Text-To-Speech Engine",
+        lambda c: getattr(c, "label", None) == "Text-to-Speech Engine",
     )
     tts_section = find_control(
         gui.ImagesToVideoView, lambda c: hasattr(c, "azure_key_and_region_col")
@@ -714,7 +714,7 @@ def test_each_job_tab_has_a_button_that_says_what_it_does(make_gui):
     }
 
     assert buttons == {
-        "MagiPanelByPanelView": "Split Into Panels",
+        "MagiPanelByPanelView": "Split into Panels",
         "UpscaleImagesView": "Upscale",
         "ImagesToVideoView": "Create Video",
     }
@@ -820,14 +820,14 @@ def test_a_pipeline_locks_itself_and_no_other_tab_can_be_opened_while_it_runs(
     gui = make_gui()
     gui.app_bar.change_view("Pipeline")
     pipeline = gui.PipelineView
-    pipeline.step_checkboxes["Panel-By-Panel"].value = True
+    pipeline.step_checkboxes["Pages to Panels"].value = True
     pipeline.input_directory = os.path.abspath(os.sep)
     pipeline.output_directory = os.path.abspath(os.sep)
     other_tabs = [
         "Download",
-        "Panel-By-Panel",
+        "Pages to Panels",
         "Upscale Images",
-        "Images To Video",
+        "Images to Video",
         "Settings",
     ]
 
@@ -1005,8 +1005,8 @@ def test_while_a_job_runs_every_other_tab_is_faded_and_says_what_it_waits_for(
     other_tabs = [
         "Download",
         "Translate",
-        "Panel-By-Panel",
-        "Images To Video",
+        "Pages to Panels",
+        "Images to Video",
         "Pipeline",
         "Settings",
     ]
@@ -1151,7 +1151,7 @@ def test_a_job_that_fails_as_it_starts_never_leaves_the_app_locked(
         view.handle_download(fake_event())
     else:
         pipeline = gui.PipelineView
-        pipeline.step_checkboxes["Panel-By-Panel"].value = True
+        pipeline.step_checkboxes["Pages to Panels"].value = True
         pipeline.input_directory = str(tmp_path)
         pipeline.output_directory = str(tmp_path)
         monkeypatch.setattr(

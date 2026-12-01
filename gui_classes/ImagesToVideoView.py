@@ -64,4 +64,4 @@ class ImagesToVideoView(JobView):
             full_output_directory=full_output_directory,
         )
 
-        print(f"Images To Video: Finished creating video to {output_file}")
+        print(f"Images to Video: Finished creating video to {output_file}")

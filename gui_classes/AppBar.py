@@ -61,9 +61,9 @@ class AppBarButton(ft.Container):
 TAB_NAMES = [
     "Download",
     "Translate",
-    "Panel-By-Panel",
+    "Pages to Panels",
     "Upscale Images",
-    "Images To Video",
+    "Images to Video",
     "Pipeline",
 ]
 
@@ -71,9 +71,9 @@ TAB_NAMES = [
 TAB_ICONS = {
     "Download": ft.Icons.DOWNLOAD,
     "Translate": ft.Icons.TRANSLATE,
-    "Panel-By-Panel": ft.Icons.GRID_VIEW,
+    "Pages to Panels": ft.Icons.GRID_VIEW,
     "Upscale Images": ft.Icons.HIGH_QUALITY,
-    "Images To Video": ft.Icons.MOVIE,
+    "Images to Video": ft.Icons.MOVIE,
     "Pipeline": ft.Icons.ACCOUNT_TREE,
 }
 

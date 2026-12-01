@@ -221,7 +221,7 @@ def make_broken_files(folder):
 
 def make_test_inputs(root, real_pages_folder=None):
     """
-    Makes every sample input in "root" and returns where they are: {"comic files": {name: path}, "loose images": [paths], "folders": {name: path}, "broken": {name: path}}. With "real_pages_folder", its images are the pages (so Panel-By-Panel finds real panels) instead of the numbered ones.
+    Makes every sample input in "root" and returns where they are: {"comic files": {name: path}, "loose images": [paths], "folders": {name: path}, "broken": {name: path}}. With "real_pages_folder", its images are the pages (so Pages to Panels finds real panels) instead of the numbered ones.
     """
     pages = (
         load_real_pages(real_pages_folder, PAGE_COUNT)

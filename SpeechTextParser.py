@@ -67,7 +67,7 @@ class SpeechTextParser:
         essential_text_list_in_images = []
 
         for magi_image_data in magi_data_from_images:
-            # "is_essential_text" from what I've seen so far with one panel will tell you what the "essential" text on the page is. For example, in "panel_40.png", the essential text are the text bubbles with the conversation between Doflamingo and the World Govt. official. However, on the page, there is a "World Govt" label in the background NOT in a speech bubble. This was deemed as NOT essential by Magi. This is very useful as I only want to take into account speech or thought bubbles - not background text for both the WPM and Text-To-Speech calculations.
+            # "is_essential_text" from what I've seen so far with one panel will tell you what the "essential" text on the page is. For example, in "panel_40.png", the essential text are the text bubbles with the conversation between Doflamingo and the World Govt. official. However, on the page, there is a "World Govt" label in the background NOT in a speech bubble. This was deemed as NOT essential by Magi. This is very useful as I only want to take into account speech or thought bubbles - not background text for both the WPM and Text-to-Speech calculations.
             # "is_essential_text" will return an array of boolean values (such as [True, True, False, False, True])
             is_essential_text_arr = magi_image_data["is_essential_text"]
 
@@ -76,7 +76,7 @@ class SpeechTextParser:
             ocr_text_arr = magi_image_data["ocr"]
             ocr_essential_text_arr = ocr_text_arr
 
-            # Not sure if the lengths are ever not equal (seems unlikely) but just in case, filter out all of the non-essential text from the OCR array and only get what is essential and take that into account for WPM and Text-To-Speech calculations.
+            # Not sure if the lengths are ever not equal (seems unlikely) but just in case, filter out all of the non-essential text from the OCR array and only get what is essential and take that into account for WPM and Text-to-Speech calculations.
             if len(is_essential_text_arr) == len(ocr_text_arr):
                 ocr_essential_text_arr = [
                     ocr_text_arr[i]

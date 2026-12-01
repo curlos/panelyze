@@ -108,7 +108,7 @@ def run_async(coroutine):
 
 class TextToSpeech:
     """
-    Text-To-Speech with one of two engines (the "tts_engine" setting):
+    Text-to-Speech with one of two engines (the "tts_engine" setting):
     - "edge" (default): Free. Uses Microsoft Edge's online neural voices through the "edge-tts" package. No API key or account needed.
     - "azure": The paid Azure Speech service, for anyone with their own subscription key. Its package is only imported when it's used.
     Both use the same voice names (Edge's voices are Azure voices) and need an internet connection.
@@ -247,10 +247,10 @@ class TextToSpeech:
             except Exception as error:
                 if attempt == max_attempts:
                     raise RuntimeError(
-                        f"Text-To-Speech failed after {max_attempts} attempts (check your internet connection): {error}"
+                        f"Text-to-Speech failed after {max_attempts} attempts (check your internet connection): {error}"
                     ) from error
 
-                print(f"Text-To-Speech failed ({error}). Retrying in {attempt * 2}s...")
+                print(f"Text-to-Speech failed ({error}). Retrying in {attempt * 2}s...")
                 time.sleep(attempt * 2)
 
     def generate_azure_audio_for_text(self, text, output_file):
@@ -261,7 +261,7 @@ class TextToSpeech:
             import azure.cognitiveservices.speech as speechsdk
         except ImportError as error:
             raise RuntimeError(
-                "Azure Text-To-Speech needs its package. Install it with: pip install azure-cognitiveservices-speech"
+                "Azure Text-to-Speech needs its package. Install it with: pip install azure-cognitiveservices-speech"
             ) from error
 
         subscription_key = self.get_setting("azure_subscription_key", None)
@@ -269,7 +269,7 @@ class TextToSpeech:
 
         if not subscription_key or not region:
             raise RuntimeError(
-                "Azure Text-To-Speech needs a subscription key and a region. Add them in the Text-To-Speech settings."
+                "Azure Text-to-Speech needs a subscription key and a region. Add them in the Text-to-Speech settings."
             )
 
         speech_config = speechsdk.SpeechConfig(
@@ -293,11 +293,11 @@ class TextToSpeech:
         ).get()
 
         if result is None:
-            raise RuntimeError("Azure Text-To-Speech failed: it gave no result.")
+            raise RuntimeError("Azure Text-to-Speech failed: it gave no result.")
         if result.reason != speechsdk.ResultReason.SynthesizingAudioCompleted:
             error_details = getattr(result, "cancellation_details", None)
             raise RuntimeError(
-                f"Azure Text-To-Speech failed: {getattr(error_details, 'error_details', result.reason)}"
+                f"Azure Text-to-Speech failed: {getattr(error_details, 'error_details', result.reason)}"
             )
 
         with open(output_file, "wb") as file:

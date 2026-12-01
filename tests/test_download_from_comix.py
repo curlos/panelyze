@@ -342,7 +342,7 @@ def test_the_download_tab_saves_a_web_pages_images_in_the_downloads_folder(
     # A folder with the same name is kept, and the temporary folder is gone.
     assert (downloads / "Absolute Batman Preview (2)" / "001.jpg").exists()
     assert not (tmp_path / "temporary").exists()
-    # Panel-By-Panel starts with what was just downloaded.
+    # Pages to Panels starts with what was just downloaded.
     assert (
         gui.MagiPanelByPanelView.pick_input_output_directories_container.input_directory
         == str(downloads / "Absolute Batman Preview (2)")

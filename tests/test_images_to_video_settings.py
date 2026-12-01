@@ -1,5 +1,5 @@
 """
-Every Images To Video setting, checked by making real (small) videos. Offline: Magi and the voice are faked, everything else (moviepy, ffmpeg, drawing the boxes) is real.
+Every Images to Video setting, checked by making real (small) videos. Offline: Magi and the voice are faked, everything else (moviepy, ffmpeg, drawing the boxes) is real.
 """
 
 import os
@@ -24,7 +24,7 @@ PANEL_TEXT = [
 
 def make_settings(**overrides):
     """
-    The app's default settings with some changed, like the saved settings the Images To Video tab passes in.
+    The app's default settings with some changed, like the saved settings the Images to Video tab passes in.
     """
     # Small videos are quick to make.
     # Timed by reading speed, with no voice and no pause, unless a test changes them (the voice is the default), so each test only measures its own setting.

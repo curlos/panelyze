@@ -77,9 +77,9 @@ def make_pipeline_view(tmp_path, monkeypatch, ran_steps, upscale_saves_images=Tr
             update_terminal_with_error_message=error_messages.append,
         ),
         MagiPanelByPanelView=FakeStepView(
-            "Panel-By-Panel",
+            "Pages to Panels",
             ran_steps,
-            # Where the real Panel-By-Panel saves (never grouped by page in a Pipeline).
+            # Where the real Pages to Panels saves (never grouped by page in a Pipeline).
             lambda output, relative: get_panels_folder(output, relative),
         ),
         UpscaleImagesView=FakeStepView(
@@ -89,7 +89,7 @@ def make_pipeline_view(tmp_path, monkeypatch, ran_steps, upscale_saves_images=Tr
             if upscale_saves_images
             else None,
         ),
-        ImagesToVideoView=FakeStepView("Images To Video", ran_steps),
+        ImagesToVideoView=FakeStepView("Images to Video", ran_steps),
         TranslateView=FakeStepView(
             "Translate",
             ran_steps,
@@ -124,24 +124,24 @@ def test_each_step_reads_the_folder_the_step_before_it_saved_to(tmp_path, monkey
     view, error_messages = make_pipeline_view(tmp_path, monkeypatch, ran_steps)
 
     view.run_pipeline(
-        ["Panel-By-Panel", "Upscale Images", "Images To Video"], view.input_directory
+        ["Pages to Panels", "Upscale Images", "Images to Video"], view.input_directory
     )
 
     output = tmp_path / "output"
     assert ran_steps == [
-        ("Panel-By-Panel", str(tmp_path / "One Piece")),
+        ("Pages to Panels", str(tmp_path / "One Piece")),
         (
             "Upscale Images",
-            str(output / "3-panel-by-panel" / "One Piece"),
+            str(output / "3-panels" / "One Piece"),
         ),
-        ("Images To Video", str(output / "4-upscale-images" / "One Piece")),
+        ("Images to Video", str(output / "4-upscaled-images" / "One Piece")),
     ]
-    assert (output / "4-upscale-images" / "One Piece" / "Ch 1" / "page_1.png").exists()
+    assert (output / "4-upscaled-images" / "One Piece" / "Ch 1" / "page_1.png").exists()
     assert error_messages == []
     # Every step is ticked under the Run button, with its time.
     assert get_step_statuses(view) == [
         (step, "check_circle")
-        for step in ("Panel-By-Panel", "Upscale Images", "Images To Video")
+        for step in ("Pages to Panels", "Upscale Images", "Images to Video")
     ]
     # Each row is a Row (an icon, the step's name, its time), typed only as a Control.
     assert all(
@@ -163,10 +163,10 @@ def test_pages_translate_kept_as_they_were_are_said_in_a_yellow_line(
     )
     view.parent_gui.TranslateView.skipped_pages = ["Ch 1/page_1.png"]
 
-    view.run_pipeline(["Translate", "Panel-By-Panel"], view.input_directory)
+    view.run_pipeline(["Translate", "Pages to Panels"], view.input_directory)
 
     assert ("1 pages couldn't be translated", pipeline_module.Nord.YELLOW) in lines
-    assert [step for step, _ in ran_steps] == ["Translate", "Panel-By-Panel"]
+    assert [step for step, _ in ran_steps] == ["Translate", "Pages to Panels"]
 
 
 def test_pipeline_stops_when_a_step_saves_nothing(tmp_path, monkeypatch):
@@ -175,13 +175,13 @@ def test_pipeline_stops_when_a_step_saves_nothing(tmp_path, monkeypatch):
         tmp_path, monkeypatch, ran_steps, upscale_saves_images=False
     )
 
-    view.run_pipeline(["Upscale Images", "Images To Video"], view.input_directory)
+    view.run_pipeline(["Upscale Images", "Images to Video"], view.input_directory)
 
     assert [step for step, _ in ran_steps] == ["Upscale Images"]
     assert "didn't save any images" in error_messages[-1]
     assert get_step_statuses(view) == [
         ("Upscale Images", "cancel"),
-        ("Images To Video", "radio_button_unchecked"),
+        ("Images to Video", "radio_button_unchecked"),
     ]
     first_row = cast(Any, view.step_status_column.controls[0])
     assert first_row.controls[2].value == "no images saved"
@@ -196,15 +196,15 @@ def test_pipeline_stops_when_a_step_fails(tmp_path, monkeypatch):
     raw_output = SimpleNamespace(controls=[], update=lambda: None)
     view.parent_gui.terminal_output.terminal_output_list_view = raw_output
 
-    view.run_pipeline(["Panel-By-Panel", "Upscale Images"], view.input_directory)
+    view.run_pipeline(["Pages to Panels", "Upscale Images"], view.input_directory)
 
     assert ran_steps == []
     # The step's tab already showed its error in the Status view, so this only goes in the Log.
     assert error_messages == []
-    assert 'Pipeline stopped. "Panel-By-Panel" failed' in raw_output.controls[-1].value
+    assert 'Pipeline stopped. "Pages to Panels" failed' in raw_output.controls[-1].value
     # Under the Run button: the step that failed, and the one that never ran.
     assert get_step_statuses(view) == [
-        ("Panel-By-Panel", "cancel"),
+        ("Pages to Panels", "cancel"),
         ("Upscale Images", "radio_button_unchecked"),
     ]
 
@@ -225,13 +225,13 @@ def test_one_chapter_opens_the_pipeline_folder_and_the_chapter_folder(
     tmp_path, monkeypatch
 ):
     opened_folders = run_pipeline_and_get_opened_folders(
-        tmp_path, monkeypatch, ["Panel-By-Panel"], []
+        tmp_path, monkeypatch, ["Pages to Panels"], []
     )
 
     output = tmp_path / "output"
     assert opened_folders == [
         str(output),
-        str(output / "3-panel-by-panel" / "One Piece" / "Ch 1"),
+        str(output / "3-panels" / "One Piece" / "Ch 1"),
     ]
 
 
@@ -239,25 +239,25 @@ def test_several_chapters_open_the_pipeline_folder_and_the_last_step_folder(
     tmp_path, monkeypatch
 ):
     opened_folders = run_pipeline_and_get_opened_folders(
-        tmp_path, monkeypatch, ["Panel-By-Panel", "Upscale Images"], ["Ch 2"]
+        tmp_path, monkeypatch, ["Pages to Panels", "Upscale Images"], ["Ch 2"]
     )
 
     output = tmp_path / "output"
-    assert opened_folders == [str(output), str(output / "4-upscale-images")]
+    assert opened_folders == [str(output), str(output / "4-upscaled-images")]
 
 
 def test_a_video_opens_the_pipeline_folder_and_the_video_folder(tmp_path, monkeypatch):
     opened_folders = run_pipeline_and_get_opened_folders(
-        tmp_path, monkeypatch, ["Panel-By-Panel", "Images To Video"], []
+        tmp_path, monkeypatch, ["Pages to Panels", "Images to Video"], []
     )
 
     output = tmp_path / "output"
-    assert opened_folders == [str(output), str(output / "5-images-to-video")]
+    assert opened_folders == [str(output), str(output / "5-videos")]
 
 
 def test_step_output_folders_are_numbered_in_order():
-    assert get_step_output_directory("/out", "Panel-By-Panel") == os.path.join(
-        "/out", "3-panel-by-panel"
+    assert get_step_output_directory("/out", "Pages to Panels") == os.path.join(
+        "/out", "3-panels"
     )
 
 
@@ -271,10 +271,10 @@ def test_settings_review_only_lists_the_selected_steps():
         "azure_voice_name": "en-US-AriaNeural",
     }
 
-    review = get_settings_review(storage, ["Images To Video"])
+    review = get_settings_review(storage, ["Images to Video"])
 
     assert review == [
-        ("Images To Video", "9:16, 1080p, mp4, Text-To-Speech (edge, en-US-AriaNeural)")
+        ("Images to Video", "9:16, 1080p, mp4, Text-to-Speech (edge, en-US-AriaNeural)")
     ]
 
 
@@ -378,16 +378,16 @@ def test_ticking_download_shows_the_link_box_instead_of_the_input_folder(make_gu
 
 def test_settings_review_says_where_the_reading_direction_comes_from():
     def panel_by_panel_review(storage, steps):
-        return dict(get_settings_review(storage, steps))["Panel-By-Panel"]
+        return dict(get_settings_review(storage, steps))["Pages to Panels"]
 
     assert "Automatic (from MangaDex or comix.to)" in panel_by_panel_review(
-        {}, ["Download", "Panel-By-Panel"]
+        {}, ["Download", "Pages to Panels"]
     )
     assert "Automatic (from the images" in panel_by_panel_review(
-        {"reading_direction": "auto"}, ["Panel-By-Panel"]
+        {"reading_direction": "auto"}, ["Pages to Panels"]
     )
     assert "Left to right (Comics)" in panel_by_panel_review(
-        {"reading_direction": "ltr"}, ["Download", "Panel-By-Panel"]
+        {"reading_direction": "ltr"}, ["Download", "Pages to Panels"]
     )
 
 
@@ -398,10 +398,12 @@ def test_old_images_from_a_previous_run_are_not_used(tmp_path, monkeypatch):
     )
     # Leftover from an earlier run.
     save_image(
-        str(tmp_path / "output" / "4-upscale-images" / "One Piece" / "Ch 1" / "old.png")
+        str(
+            tmp_path / "output" / "4-upscaled-images" / "One Piece" / "Ch 1" / "old.png"
+        )
     )
 
-    view.run_pipeline(["Upscale Images", "Images To Video"], view.input_directory)
+    view.run_pipeline(["Upscale Images", "Images to Video"], view.input_directory)
 
     assert [step for step, _ in ran_steps] == ["Upscale Images"]
     assert "didn't save any images" in error_messages[-1]
@@ -423,7 +425,7 @@ def test_the_review_has_labelled_sections_for_the_steps_the_settings_and_the_fin
 ):
     gui = make_gui()
     pipeline = gui.PipelineView
-    pipeline.step_checkboxes["Panel-By-Panel"].value = True
+    pipeline.step_checkboxes["Pages to Panels"].value = True
     pipeline.step_checkboxes["Upscale Images"].value = True
 
     pipeline.refresh_review()
@@ -431,18 +433,18 @@ def test_the_review_has_labelled_sections_for_the_steps_the_settings_and_the_fin
 
     assert texts[:1] == ["STEPS"]
     # Each step is shown as its number, then its icon, then its name.
-    assert texts[1:5] == ["1.", "Panel-By-Panel", "2.", "Upscale Images"]
+    assert texts[1:5] == ["1.", "Pages to Panels", "2.", "Upscale Images"]
     assert "SETTINGS EACH STEP WILL USE" in texts
-    assert "Panel-By-Panel" in texts and "Upscale Images" in texts
+    assert "Pages to Panels" in texts and "Upscale Images" in texts
     assert "FINAL RESULT" in texts
     assert "The upscaled images will be saved in:" in texts
-    assert os.path.join(pipeline.output_directory, "4-upscale-images") in texts
+    assert os.path.join(pipeline.output_directory, "4-upscaled-images") in texts
 
 
 def test_the_final_result_follows_the_last_step_picked(make_gui):
     gui = make_gui()
     pipeline = gui.PipelineView
-    pipeline.step_checkboxes["Images To Video"].value = True
+    pipeline.step_checkboxes["Images to Video"].value = True
 
     pipeline.refresh_review()
 
@@ -470,7 +472,7 @@ def test_panel_by_panel_reads_the_text_only_when_the_video_will_use_it(
         or run_panel_by_panel(*args)
     )
     storage = view.parent_gui.page.client_storage
-    steps = ["Panel-By-Panel", "Images To Video"]
+    steps = ["Pages to Panels", "Images to Video"]
 
     storage.update(use_text_to_speech_azure=True)
     view.run_pipeline(steps, view.input_directory)
@@ -489,9 +491,9 @@ def test_panel_by_panel_reads_the_text_only_when_the_video_will_use_it(
 def test_the_review_says_when_panel_by_panel_reads_the_text():
     storage = {"use_reading_speed_wpm": True}
 
-    review = dict(get_settings_review(storage, ["Panel-By-Panel", "Images To Video"]))
+    review = dict(get_settings_review(storage, ["Pages to Panels", "Images to Video"]))
 
-    assert review["Panel-By-Panel"].endswith(", also reads the text for the video")
+    assert review["Pages to Panels"].endswith(", also reads the text for the video")
 
 
 def test_upscaling_keeps_the_text_panel_by_panel_read_with_the_images(
@@ -546,7 +548,7 @@ def test_upscaling_keeps_the_text_panel_by_panel_read_with_the_images(
 
 def run_panel_by_panel_on_picked_input(gui, tmp_path, monkeypatch):
     """
-    Runs only Panel-By-Panel (faked) and returns the chapter folders and pages it was given.
+    Runs only Pages to Panels (faked) and returns the chapter folders and pages it was given.
     """
     from tests.fake_gui import fake_event
 
@@ -565,7 +567,7 @@ def run_panel_by_panel_on_picked_input(gui, tmp_path, monkeypatch):
 
     pipeline = gui.PipelineView
     monkeypatch.setattr(gui.MagiPanelByPanelView, "start_job", fake_start_job)
-    pipeline.step_checkboxes["Panel-By-Panel"].value = True
+    pipeline.step_checkboxes["Pages to Panels"].value = True
     pipeline.output_directory = str(tmp_path / "out")
 
     pipeline.handle_run_pipeline(fake_event())
@@ -666,7 +668,7 @@ def test_the_download_step_uses_the_site_the_link_is_from(
 
     assert used == [(expected_downloader, url)]
     assert (
-        tmp_path / "out" / "1-download" / "Slam Dunk" / "Chapter_1" / "001.png"
+        tmp_path / "out" / "1-downloads" / "Slam Dunk" / "Chapter_1" / "001.png"
     ).exists()
 
 
@@ -696,9 +698,9 @@ def test_the_pipeline_refuses_download_text_that_is_not_a_link(
 def test_after_a_download_the_next_steps_start_from_the_series_folder(tmp_path):
     from gui_classes.PipelineView import get_next_step_input_directory
 
-    downloads = tmp_path / "1-download"
+    downloads = tmp_path / "1-downloads"
     (downloads / "Shachou to Sake to Hoshi" / "Ch 8").mkdir(parents=True)
-    # So the next steps save to "3-panel-by-panel/Shachou to Sake to Hoshi", not "3-panel-by-panel/1-download/Shachou to Sake to Hoshi".
+    # So the next steps save to "3-panels/Shachou to Sake to Hoshi", not "3-panels/1-downloads/Shachou to Sake to Hoshi".
     assert get_next_step_input_directory("Download", "", str(downloads)) == str(
         downloads / "Shachou to Sake to Hoshi"
     )
@@ -717,7 +719,7 @@ def test_cancel_stops_the_step_that_is_running_and_the_steps_after_it(
 
     gui = make_gui()
     pipeline = gui.PipelineView
-    for step in ("Panel-By-Panel", "Upscale Images"):
+    for step in ("Pages to Panels", "Upscale Images"):
         pipeline.step_checkboxes[step].value = True
     for chapter in ("Ch 1", "Ch 2"):
         save_image(str(tmp_path / "One Piece" / chapter / "page_1.png"))
@@ -747,12 +749,12 @@ def test_cancel_stops_the_step_that_is_running_and_the_steps_after_it(
     assert seen == [(True, False), ("Cancelling...", True)]
     assert split == ["Ch 1"]
     assert get_step_statuses(pipeline) == [
-        ("Panel-By-Panel", "do_not_disturb_on"),
+        ("Pages to Panels", "do_not_disturb_on"),
         ("Upscale Images", "radio_button_unchecked"),
     ]
     # Shown as cancelled (with its timer), not as an error.
     panel = gui.terminal_output.progress_panel
-    assert panel.title.startswith('Pipeline cancelled at "Panel-By-Panel"')
+    assert panel.title.startswith('Pipeline cancelled at "Pages to Panels"')
     assert panel.state == "cancelled" and panel.ended_at is not None
     # Hidden and ready for the next run.
     assert not pipeline.cancel_button.visible and gui.is_job_running is False
@@ -779,20 +781,20 @@ def test_cancel_stops_the_download_step(make_gui, tmp_path, monkeypatch):
     gui = make_gui()
     pipeline = gui.PipelineView
     pipeline.step_checkboxes["Download"].value = True
-    pipeline.step_checkboxes["Panel-By-Panel"].value = True
+    pipeline.step_checkboxes["Pages to Panels"].value = True
     pipeline.mangadex_url_text_field.value = "https://mangadex.org/chapter/abc"
     pipeline.output_directory = str(tmp_path / "out")
     monkeypatch.setattr(
         gui.MagiPanelByPanelView,
         "start_job",
-        lambda *args: pytest.fail("Panel-By-Panel shouldn't start"),
+        lambda *args: pytest.fail("Pages to Panels shouldn't start"),
     )
 
     pipeline.handle_run_pipeline(fake_event())
 
     assert get_step_statuses(pipeline) == [
         ("Download", "do_not_disturb_on"),
-        ("Panel-By-Panel", "radio_button_unchecked"),
+        ("Pages to Panels", "radio_button_unchecked"),
     ]
     assert gui.terminal_output.progress_panel.state == "cancelled"
     assert (
@@ -807,7 +809,7 @@ def test_a_step_that_finishes_after_cancel_still_stops_the_next_one(
 
     gui = make_gui()
     pipeline = gui.PipelineView
-    for step in ("Panel-By-Panel", "Upscale Images"):
+    for step in ("Pages to Panels", "Upscale Images"):
         pipeline.step_checkboxes[step].value = True
     save_image(str(tmp_path / "One Piece" / "Ch 1" / "page_1.png"))
     pipeline.input_directory = str(tmp_path / "One Piece")
@@ -830,7 +832,7 @@ def test_a_step_that_finishes_after_cancel_still_stops_the_next_one(
     pipeline.handle_run_pipeline(fake_event())
 
     assert get_step_statuses(pipeline) == [
-        ("Panel-By-Panel", "check_circle"),
+        ("Pages to Panels", "check_circle"),
         ("Upscale Images", "do_not_disturb_on"),
     ]
 
@@ -846,13 +848,13 @@ def test_the_pipeline_refuses_an_input_inside_a_step_folder_it_would_clear(
         gui.terminal_output, "update_terminal_with_error_message", errors.append
     )
     pipeline = gui.PipelineView
-    # Upscaled panels from an earlier run, picked as the input of a new run whose Upscale step clears "4-upscale-images".
+    # Upscaled panels from an earlier run, picked as the input of a new run whose Upscale step clears "4-upscaled-images".
     picked = (
         tmp_path / "out" / get_step_output_directory("", "Upscale Images") / "One Piece"
     )
     picked.mkdir(parents=True)
     (picked / "panel_1.png").write_bytes(b"hours of upscaling")
-    for step in ("Panel-By-Panel", "Upscale Images"):
+    for step in ("Pages to Panels", "Upscale Images"):
         pipeline.step_checkboxes[step].value = True
     pipeline.input_directory = str(picked)
     pipeline.output_directory = str(tmp_path / "out")
@@ -907,7 +909,7 @@ def test_picked_comic_files_inside_a_step_folder_are_fine_since_they_are_copied_
     step_folder = tmp_path / "out" / get_step_output_directory("", "Upscale Images")
     step_folder.mkdir(parents=True)
     (step_folder / "Ch 1.cbz").write_bytes(b"comic")
-    for step in ("Upscale Images", "Images To Video"):
+    for step in ("Upscale Images", "Images to Video"):
         pipeline.step_checkboxes[step].value = True
     pipeline.input_comic_paths = [str(step_folder / "Ch 1.cbz")]
     pipeline.input_directory = str(step_folder)

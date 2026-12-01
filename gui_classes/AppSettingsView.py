@@ -169,7 +169,7 @@ class AppSettingsView(ft.Container):
             ".cbz files",
             [
                 get_help_text(
-                    ".cbz files are made for downloaded chapters (the Download tab, not a Pipeline's Download step), panels (Panel-By-Panel) and upscaled images (Upscale). Open them in a comic reader app like Panels (iPhone and iPad) or Mihon (Android)."
+                    ".cbz files are made for downloaded chapters (the Download tab, not a Pipeline's Download step), panels (Pages to Panels) and upscaled images (Upscale). Open them in a comic reader app like Panels (iPhone and iPad) or Mihon (Android)."
                 ),
                 self.cbz_dropdown.with_description(),
             ],

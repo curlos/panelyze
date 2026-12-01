@@ -183,12 +183,12 @@ def test_a_single_folder_is_not_called_chapter_1_of_1():
 def test_pipeline_step_is_shown_before_the_title():
     panel = ProgressPanel()
     report_progress(prefix="Step 2 of 4")
-    panel.start("Converting to Panel-By-Panel...")
+    panel.start("Splitting into panels...")
 
-    assert panel.title_text.value == "Step 2 of 4 · Converting to Panel-By-Panel..."
+    assert panel.title_text.value == "Step 2 of 4 · Splitting into panels..."
 
     report_progress(prefix="")
-    assert panel.title_text.value == "Converting to Panel-By-Panel..."
+    assert panel.title_text.value == "Splitting into panels..."
 
 
 def test_reporting_without_a_panel_does_nothing(monkeypatch):
@@ -299,7 +299,7 @@ def test_a_job_reports_each_chapter(make_gui, tmp_path):
 
     assert finished is True
     assert seen == ["Chapter 1 of 3", "Chapter 2 of 3", "Chapter 3 of 3"]
-    assert panel.title_text.value == "Panel-By-Panel conversion finished!"
+    assert panel.title_text.value == "Splitting into panels finished!"
     assert panel.progress_bar.value == 1
 
 
@@ -366,7 +366,7 @@ def test_a_new_job_goes_back_to_pages_and_chapters():
     panel = ProgressPanel()
     report_progress(group_label="Folder", unit="images")
 
-    panel.start("Converting to Panel-By-Panel...")
+    panel.start("Splitting into panels...")
     report_progress(chapter=1, chapters=2, pages_done=1, pages_total=8)
 
     assert panel.count_text.value == "Chapter 1 of 2 · 1 of 8 pages"

@@ -29,7 +29,7 @@ def fill_in_tab_input(parent_gui, view_name, input_directory, refresh_kept=False
 
 class JobView(ft.Container):
     """
-    A tab that runs a job on every folder of images in the picked input directory (Panel-By-Panel, Upscale Images and Images To Video). This class does everything they have in common: checking the directories, finding the image folders, the loading text and error handling. Each tab only says what to do with one folder of images ("process_image_folder").
+    A tab that runs a job on every folder of images in the picked input directory (Pages to Panels, Upscale Images and Images to Video). This class does everything they have in common: checking the directories, finding the image folders, the loading text and error handling. Each tab only says what to do with one folder of images ("process_image_folder").
     """
 
     loading_text = "Working..."

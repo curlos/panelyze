@@ -77,7 +77,7 @@ def test_from_source_only_this_worktrees_own_folder_is_shown(tmp_path, monkeypat
     assert [row.name for row in rows] == [
         "Downloads",
         "Translated",
-        "Panel-By-Panel",
+        "Panels",
         "Upscaled Images",
         "Videos",
         "Pipeline",

@@ -405,7 +405,7 @@ def test_panel_by_panel_that_reads_the_text_shows_the_text_stages_too(
         [drawn_page()], "Series/Ch 1", str(tmp_path), read_text=True
     )
 
-    # The same names Images To Video shows, so a Pipeline's video step ticks them right away.
+    # The same names Images to Video shows, so a Pipeline's video step ticks them right away.
     assert reported[0]["stages"] == (
         "Finding the panels",
         "Saving the panels",

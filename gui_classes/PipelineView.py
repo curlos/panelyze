@@ -55,18 +55,18 @@ class StepFailed(RuntimeError):
 PIPELINE_STEPS = [
     "Download",
     "Translate",
-    "Panel-By-Panel",
+    "Pages to Panels",
     "Upscale Images",
-    "Images To Video",
+    "Images to Video",
 ]
 
-# Each step saves to its own numbered folder inside the picked output directory, e.g. "<output>/3-panel-by-panel".
+# Each step saves to its own numbered folder inside the picked output directory, e.g. "<output>/3-panels".
 PIPELINE_STEP_FOLDER_NAMES = {
-    "Download": "1-download",
-    "Translate": "2-translate",
-    "Panel-By-Panel": "3-panel-by-panel",
-    "Upscale Images": "4-upscale-images",
-    "Images To Video": "5-images-to-video",
+    "Download": "1-downloads",
+    "Translate": "2-translated",
+    "Pages to Panels": "3-panels",
+    "Upscale Images": "4-upscaled-images",
+    "Images to Video": "5-videos",
 }
 
 
@@ -74,9 +74,9 @@ PIPELINE_STEP_FOLDER_NAMES = {
 FINAL_RESULT_DESCRIPTIONS = {
     "Download": "The downloaded chapters",
     "Translate": "The translated pages",
-    "Panel-By-Panel": "The panels",
+    "Pages to Panels": "The panels",
     "Upscale Images": "The upscaled images",
-    "Images To Video": "The videos",
+    "Images to Video": "The videos",
 }
 
 LABEL_COLOR = Nord.TEAL
@@ -109,7 +109,7 @@ def get_next_step_input_directory(step, step_input_directory, step_output_direct
     Where a step saved its images, which is the folder the next step reads from.
     """
     if step == "Download":
-        # The downloaders save to "<output>/<series>/<chapter>/..." (a web page or an Internet Archive item to "<output>/<title>/..."). The next steps start from that one folder, so their folders are named after it ("3-panel-by-panel/One Piece"), not after "1-download". Several series (a MangaDex list) keep the whole folder.
+        # The downloaders save to "<output>/<series>/<chapter>/..." (a web page or an Internet Archive item to "<output>/<title>/..."). The next steps start from that one folder, so their folders are named after it ("3-panels/One Piece"), not after "1-downloads". Several series (a MangaDex list) keep the whole folder.
         series_folders = [
             os.path.join(step_output_directory, name)
             for name in os.listdir(step_output_directory)
@@ -117,7 +117,7 @@ def get_next_step_input_directory(step, step_input_directory, step_output_direct
         ]
         return series_folders[0] if len(series_folders) == 1 else step_output_directory
 
-    # Translate, Panel-By-Panel (whose panels are never grouped by page in a Pipeline) and Upscale Images.
+    # Translate, Pages to Panels (whose panels are never grouped by page in a Pipeline) and Upscale Images.
     return os.path.join(step_output_directory, get_last_directory(step_input_directory))
 
 
@@ -133,7 +133,7 @@ def get_final_step_folder(step, step_input_directory, step_output_directory):
     """
     The folder opened when the pipeline finishes, next to the pipeline folder: the chapter's own folder when the last step made just one (so it doesn't have to be clicked through to), or else the last step's folder. "step_input_directory" is where the last step saved its images (see "get_next_step_input_directory").
     """
-    if step == "Images To Video":
+    if step == "Images to Video":
         return step_output_directory
 
     image_folders = list(get_image_folders(step_input_directory))
@@ -142,12 +142,12 @@ def get_final_step_folder(step, step_input_directory, step_output_directory):
 
 def video_will_use_text_read_by_panel_by_panel(storage, selected_steps):
     """
-    When the Pipeline makes panels and then a video that needs the text, Panel-By-Panel reads it from the pages (much faster than Images To Video reading every panel). Highlighting text boxes needs where the text is on each panel, so it still reads the panels.
+    When the Pipeline makes panels and then a video that needs the text, Pages to Panels reads it from the pages (much faster than Images to Video reading every panel). Highlighting text boxes needs where the text is on each panel, so it still reads the panels.
     """
     get = storage.get
     return (
-        "Panel-By-Panel" in selected_steps
-        and "Images To Video" in selected_steps
+        "Pages to Panels" in selected_steps
+        and "Images to Video" in selected_steps
         and bool(get("use_text_to_speech_azure") or get("use_reading_speed_wpm"))
         and not get("highlight_text_boxes_in_images")
     )
@@ -223,7 +223,7 @@ def get_settings_review(storage, selected_steps, url=""):
         details = f"Into {TARGET_LANGUAGES[settings['target_language']]}, {ENGINES[settings['engine']]}: {model}"
         review.append(("Translate", details))
 
-    if "Panel-By-Panel" in selected_steps:
+    if "Pages to Panels" in selected_steps:
         details = f"Magi AI Model, {get_reading_direction_review(storage, selected_steps)}, panels saved together (not grouped by page)"
         if get("show_full_characters"):
             details += ", shows full characters"
@@ -231,7 +231,7 @@ def get_settings_review(storage, selected_steps, url=""):
             details += ", splits very tall panels"
         if video_will_use_text_read_by_panel_by_panel(storage, selected_steps):
             details += ", also reads the text for the video"
-        review.append(("Panel-By-Panel", details))
+        review.append(("Pages to Panels", details))
 
     if "Upscale Images" in selected_steps:
         details = f"{get('upscale_ratio')}x, noise level {get('noise_level')}, {get('image_format')}, {get('upscale_model') or 'fast'} model"
@@ -243,9 +243,9 @@ def get_settings_review(storage, selected_steps, url=""):
             details += f", max width {get('max_image_width')}px"
         review.append(("Upscale Images", details))
 
-    if "Images To Video" in selected_steps:
+    if "Images to Video" in selected_steps:
         if get("use_text_to_speech_azure"):
-            timing = f"Text-To-Speech ({get('tts_engine') or 'edge'}, {get('azure_voice_name')})"
+            timing = f"Text-to-Speech ({get('tts_engine') or 'edge'}, {get('azure_voice_name')})"
         elif get("use_image_displayed_duration"):
             timing = f"{get('image_displayed_duration')}s per image"
         else:
@@ -254,14 +254,14 @@ def get_settings_review(storage, selected_steps, url=""):
         details = f"{get('video_aspect_ratio') or '16:9'}, {get('video_height')}p, {get('video_extension')}, {timing}"
         if get("highlight_text_boxes_in_images"):
             details += ", highlight text boxes"
-        review.append(("Images To Video", details))
+        review.append(("Images to Video", details))
 
     return review
 
 
 class PipelineView(ft.Container):
     """
-    Runs several steps in a row (e.g. Download -> Panel-By-Panel -> Images To Video). Each step uses the settings saved in its own tab and reads the folder the step before it saved to.
+    Runs several steps in a row (e.g. Download -> Pages to Panels -> Images to Video). Each step uses the settings saved in its own tab and reads the folder the step before it saved to.
     """
 
     def __init__(self, parent_gui):
@@ -775,7 +775,7 @@ class PipelineView(ft.Container):
             self.show_progress_message(
                 f"Pipeline: Step {step_number}/{len(selected_steps)}: {step}"
             )
-            # Without the stages of the step before (e.g. Panel-By-Panel's), which a model download in this step would be added to.
+            # Without the stages of the step before (e.g. Pages to Panels'), which a model download in this step would be added to.
             report_progress(
                 prefix=f"Step {step_number} of {len(selected_steps)}",
                 stages=(),
@@ -820,7 +820,7 @@ class PipelineView(ft.Container):
             step_statuses[step] = ("done", step_time)
             self.show_step_statuses(step_statuses)
 
-            if step == "Images To Video":
+            if step == "Images to Video":
                 break
 
             # A step can finish without saving anything (e.g. a MangaDex download that found no pages), so check before running the next step.
@@ -959,13 +959,13 @@ class PipelineView(ft.Container):
         # The other steps run exactly like they do in their own tabs.
         step_views = {
             "Translate": self.parent_gui.TranslateView,
-            "Panel-By-Panel": self.parent_gui.MagiPanelByPanelView,
+            "Pages to Panels": self.parent_gui.MagiPanelByPanelView,
             "Upscale Images": self.parent_gui.UpscaleImagesView,
-            "Images To Video": self.parent_gui.ImagesToVideoView,
+            "Images to Video": self.parent_gui.ImagesToVideoView,
         }
 
         step_view = step_views[step]
-        if step == "Panel-By-Panel":
+        if step == "Pages to Panels":
             step_view.ignore_group_by_page = True
             step_view.read_text_for_video = self.read_text_for_video
 
@@ -983,7 +983,7 @@ class PipelineView(ft.Container):
         try:
             finished = step_view.start_job(step_input_directory, step_output_directory)
         finally:
-            if step == "Panel-By-Panel":
+            if step == "Pages to Panels":
                 step_view.ignore_group_by_page = False
                 step_view.read_text_for_video = False
 

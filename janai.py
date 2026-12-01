@@ -45,7 +45,7 @@ MODELS_PAGE_URL = "https://github.com/the-database/MangaJaNai/releases"
 COLOR_MODEL_FILE = "2x_IllustrationJaNai_V2standard_FDAT_M_unshuffle_40k.safetensors"
 COLOR_MODEL_ZIP_URL = "https://github.com/the-database/MangaJaNai/releases/download/2.0.0/4x_IllustrationJaNai_V2standard_ModelsOnly.zip"
 
-# Panel-By-Panel saves the height of the page each panel came from in the panel's PNG file, because MangaJaNai's model is picked by the page's height, not the panel's.
+# Pages to Panels saves the height of the page each panel came from in the panel's PNG file, because MangaJaNai's model is picked by the page's height, not the panel's.
 PAGE_HEIGHT_KEY = "panelyze_page_height"
 
 # The Neural Engine only runs one fixed image size, so images are upscaled in tiles of this size. Tiles overlap a little so their edges don't show.
@@ -71,7 +71,7 @@ def get_page_height_info(page_height):
 
 def get_page_height(image):
     """
-    The height of the page the image came from: saved in the file by Panel-By-Panel, or else the image's own height (e.g. a whole page).
+    The height of the page the image came from: saved in the file by Pages to Panels, or else the image's own height (e.g. a whole page).
     """
     try:
         return int(image.info[PAGE_HEIGHT_KEY])

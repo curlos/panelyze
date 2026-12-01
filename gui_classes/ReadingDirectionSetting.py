@@ -36,7 +36,7 @@ def save_reading_direction(page, changed_dropdown, reading_direction):
 
 def get_reading_direction_dropdown(page):
     """
-    The order panels (and text) are read in. Shared by the Panel-By-Panel and Images To Video settings.
+    The order panels (and text) are read in. Shared by the Pages to Panels and Images to Video settings.
     """
     dropdown = DropdownTextOptions(
         label="Reading Direction",

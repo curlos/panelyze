@@ -55,7 +55,7 @@ def can_pick_output_folders():
 OUTPUT_SUBFOLDERS = {
     "output_directory_mangadex": "Downloads",
     "output_directory_translate": "Translated",
-    "output_directory_panel_by_panel": "Panel-By-Panel",
+    "output_directory_panel_by_panel": "Panels",
     "output_directory_upscale_images": "Upscaled Images",
     "output_directory_images_to_video": "Videos",
     "output_directory_pipeline": "Pipeline",
@@ -98,7 +98,7 @@ DEFAULT_SETTINGS = {
     "output_directory_upscale_images": "",
     "output_directory_images_to_video": "",
     "output_directory_pipeline": "",
-    # Also save the downloaded chapters (Download tab), panels (Panel-By-Panel) and upscaled images (Upscale) of each chapter as a comic file to read in comic reader apps: "" (don't), "small" (for phones and tablets) or "full".
+    # Also save the downloaded chapters (Download tab), panels (Pages to Panels) and upscaled images (Upscale) of each chapter as a comic file to read in comic reader apps: "" (don't), "small" (for phones and tablets) or "full".
     "save_as_cbz": "",
     # The tab that's open when Panelyze starts (one of the tabs at the top, picked in Settings). Download, since a new user has nothing to split into panels yet.
     "start_tab": "Download",
@@ -130,9 +130,9 @@ DEFAULT_SETTINGS = {
     "translate_api_keys": {},
     "translate_font": "Bubble Sans",
     "translate_send_page_image": True,
-    # Panel-By-Panel and Images To Video
+    # Pages to Panels and Images to Video
     "reading_direction": "auto",
-    # Panel-By-Panel
+    # Pages to Panels
     "group_panels_by_page": False,
     "show_full_characters": False,
     "split_tall_panels": True,
@@ -149,7 +149,7 @@ DEFAULT_SETTINGS = {
     "limit_upscale_to_4k": True,
     # "fast", "better" or "best" (see "UPSCALE_MODELS" in "SettingsUpscaleImages.py").
     "upscale_model": "fast",
-    # Images To Video
+    # Images to Video
     "video_height": 1080,
     "video_aspect_ratio": "16:9",
     # How long each panel shows: by reading speed, a fixed time, or the voice ("use_text_to_speech_azure"). Only one of the three is on (they're one choice in the tab).
@@ -166,7 +166,7 @@ DEFAULT_SETTINGS = {
     "image_post_tts_audio_delay": 0.5,
     "video_extension": "mp4",
     "clean_up_tts_audio_files_folder": True,
-    # Images To Video - Text-To-Speech ("edge" is free and the default. "azure" needs your own key. The "azure_" voice settings are used by both engines.)
+    # Images to Video - Text-to-Speech ("edge" is free and the default. "azure" needs your own key. The "azure_" voice settings are used by both engines.)
     "tts_engine": "edge",
     "azure_voice_style": "none",
     "azure_voice_style_degree": 1,
@@ -176,7 +176,7 @@ DEFAULT_SETTINGS = {
     "azure_voice_rate": "medium",
     "azure_voice_pitch": "medium",
     "azure_break_time_between_text": 0,
-    # Images To Video - Highlight Text Boxes In Images
+    # Images to Video - Highlight Text Boxes in Images
     "highlight_text_boxes_in_images": False,
     "clean_up_images_with_highlighted_text_boxes_folder": True,
     "images_to_video_text_box_border_width": 1,
