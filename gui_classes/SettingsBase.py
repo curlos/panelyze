@@ -14,10 +14,18 @@ class SettingsBase(ft.Container):
         # Each settings class sets "self.page" and "self.inner_content" in its own __init__.
         self.inner_content = []
 
+    # Flet 0.28 sets "page" back to None when the settings are taken off the screen (another tab is opened), but they're still read then (e.g. by Settings → Storage). It's the same page for the whole app, so the one they were given is kept for that.
+    @ft.Container.page.setter
+    def page(self, page):
+        ft.Container.page.fset(self, page)  # pyright: ignore[reportOptionalCall]
+        if page:
+            self.app_page = page
+
     @property
     def client_storage(self):
-        assert self.page, "The settings were used before their page was set."
-        return self.page.client_storage
+        page = getattr(self, "app_page", None)
+        assert page, "The settings were used before their page was set."
+        return page.client_storage
 
     def change_setting(self, setting_key, setting_value):
         # Checkboxes send "true"/"false" as text.

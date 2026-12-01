@@ -8,7 +8,7 @@ import default_settings
 from default_settings import APP_VERSION, PANELYZE_FOLDER, get_panelyze_folder_inside
 from gui_classes.AppOutput import LOG_FILE_PATH, LOG_FOLDER
 from gui_classes.StorageSection import StorageSection
-from utils import open_directory
+from utils import open_directory, open_picker
 
 # "No" is saved as "" (no comic file), but a dropdown choice with an empty key shows nothing in the box, so it's "no" there.
 CBZ_DESCRIPTIONS = {
@@ -123,8 +123,8 @@ class AppSettingsView(ft.Container):
                             style=Nord.button_style("secondary"),
                             text="Change Folder",
                             icon=ft.Icons.FOLDER_OPEN,
-                            on_click=lambda e: (
-                                self.pick_panelyze_folder_dialog.get_directory_path()
+                            on_click=lambda e: open_picker(
+                                self.pick_panelyze_folder_dialog
                             ),
                         ),
                         ft.ElevatedButton(

@@ -16,6 +16,7 @@ from utils import (
     get_last_directory,
     is_comic_file,
     open_directory,
+    open_picker,
     reset_cancel_button,
     set_cancel_click,
 )
@@ -122,15 +123,8 @@ class PickInputAndOutputDirectories(ft.Container):
                                     shape=Nord.SQUARE,
                                     side=Nord.get_focus_border(),
                                 ),
-                                on_click=lambda e: (
-                                    self.pick_input_images_dialog.pick_files(
-                                        allow_multiple=True,
-                                        file_type=ft.FilePickerFileType.CUSTOM,
-                                        allowed_extensions=[
-                                            extension.lstrip(".")
-                                            for extension in IMAGE_EXTENSIONS
-                                        ],
-                                    )
+                                on_click=lambda e: open_picker(
+                                    self.pick_input_images_dialog, IMAGE_EXTENSIONS
                                 ),
                             ),
                             ft.TextButton(
@@ -141,15 +135,9 @@ class PickInputAndOutputDirectories(ft.Container):
                                     shape=Nord.SQUARE,
                                     side=Nord.get_focus_border(),
                                 ),
-                                on_click=lambda e: (
-                                    self.pick_input_comic_files_dialog.pick_files(
-                                        allow_multiple=True,
-                                        file_type=ft.FilePickerFileType.CUSTOM,
-                                        allowed_extensions=[
-                                            extension.lstrip(".")
-                                            for extension in COMIC_FILE_EXTENSIONS
-                                        ],
-                                    )
+                                on_click=lambda e: open_picker(
+                                    self.pick_input_comic_files_dialog,
+                                    COMIC_FILE_EXTENSIONS,
                                 ),
                             ),
                         ],
@@ -330,10 +318,10 @@ class PickInputAndOutputDirectories(ft.Container):
             pass
 
     def open_input_files_picker_dialog(self, e):
-        self.pick_input_files_dialog.get_directory_path()
+        open_picker(self.pick_input_files_dialog)
 
     def open_output_files_picker_dialog(self, e):
-        self.pick_output_files_dialog.get_directory_path()
+        open_picker(self.pick_output_files_dialog)
 
     def handle_cancel(self):
         self.cancel_event.set()
