@@ -3554,3 +3554,29 @@ def test_ollama_not_running_is_remembered_for_a_second(monkeypatch):
     )
     assert ollama_gpu.is_ollama_answering()
     assert REAL_LIST_INSTALLED_OLLAMA_MODELS() == {"plamo": 5.0}
+
+
+@pytest.mark.parametrize(
+    "ram_gb, expected",
+    [
+        # Too little for most free models: the cloud translators are suggested.
+        (
+            4,
+            "4 GB of RAM, so the free models may not run. Gemini (which has a free tier), ChatGPT or Claude can translate instead",
+        ),
+        # An 8 GB computer reports a bit less: it's still 8 GB, enough for the 8 GB models.
+        (7.8, "8 GB of RAM, so it may be slow."),
+        (12, "12 GB of RAM, so it may be slow."),
+        (32, ""),
+    ],
+)
+def test_a_computer_with_little_ram_is_told_about_the_cloud_translators(
+    make_gui, monkeypatch, ram_gb, expected
+):
+    from gui_classes import SettingsTranslate
+
+    monkeypatch.setattr(SettingsTranslate, "get_ram_gb", lambda: ram_gb)
+    settings = make_gui().TranslateView.pick_input_output_directories_container.settings_container
+
+    description = settings.get_engine_descriptions()["ollama"]
+    assert expected in description and bool(description) is bool(expected)
