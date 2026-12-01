@@ -1257,3 +1257,59 @@ def test_a_download_that_ends_early_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr(urllib.request, "urlopen", lambda *args, **kwargs: Response())
     with pytest.raises(RuntimeError, match="stopped early"):
         utils.download_file("https://example.com/f", str(tmp_path / "f"), "f")
+
+
+@pytest.mark.parametrize(
+    "returncode, stdout, extensions, expected",
+    [
+        (0, "/Users/me/Manga/\n", None, SimpleNamespace(path="/Users/me/Manga")),
+        (1, "/ignored\n", None, SimpleNamespace(path=None)),
+        (
+            0,
+            "/Users/me/a.jpg\n/Users/me/b.png\n",
+            [".jpg", ".png"],
+            ["/Users/me/a.jpg", "/Users/me/b.png"],
+        ),
+        (1, "/ignored.jpg\n", [".jpg"], []),
+    ],
+)
+def test_open_picker_uses_the_macs_own_picker(
+    monkeypatch, returncode, stdout, extensions, expected
+):
+    # Flet 0.28's picker doesn't open on a Mac: the Mac's own does, and its result goes to the picker's "on_result" like Flet's (Cancel is nothing picked).
+    monkeypatch.setattr(utils.platform, "system", lambda: "Darwin")
+    scripts = []
+
+    def fake_run(command, **kwargs):
+        scripts.append(command[2])
+        return SimpleNamespace(
+            returncode=returncode, stdout=stdout, stderr="User canceled. (-128)"
+        )
+
+    monkeypatch.setattr(utils.subprocess, "run", fake_run)
+    results = []
+    picker = SimpleNamespace(on_result=results.append)
+
+    utils.open_picker(picker, extensions)
+
+    if extensions is None:
+        assert "choose folder" in scripts[0]
+        assert results == [expected]
+    else:
+        assert 'of type {"jpg"' in scripts[0]
+        assert "with multiple selections allowed" in scripts[0]
+        assert [file.path for file in results[0].files] == expected
+
+
+def test_open_picker_uses_flets_picker_on_windows(monkeypatch):
+    monkeypatch.setattr(utils.platform, "system", lambda: "Windows")
+    calls = []
+    picker = SimpleNamespace(
+        get_directory_path=lambda: calls.append("folder"),
+        pick_files=lambda **kwargs: calls.append(kwargs["allowed_extensions"]),
+    )
+
+    utils.open_picker(picker)
+    utils.open_picker(picker, [".jpg", ".png"])
+
+    assert calls == ["folder", ["jpg", "png"]]
