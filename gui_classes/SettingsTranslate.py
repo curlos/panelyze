@@ -171,7 +171,14 @@ class SettingsTranslate(SettingsBase):
         descriptions = dict(ENGINE_DESCRIPTIONS)
         # A model that doesn't fit in memory runs very slowly or not at all.
         ram_gb = get_ram_gb()
-        if ram_gb is not None and ram_gb < 15:
+        # Rounded, as it's shown: an 8 GB computer reports a bit less (e.g. 7.8 GB).
+        if ram_gb is not None and round(ram_gb) < 8:
+            # Too little for most free models: the cloud translators run on their own servers.
+            descriptions["ollama"] = (
+                f"This computer has {ram_gb:.0f} GB of RAM, so the free models may not run. "
+                "Gemini (which has a free tier), ChatGPT or Claude can translate instead, with an API key."
+            )
+        elif ram_gb is not None and ram_gb < 15:
             descriptions["ollama"] = (
                 f"This computer has {ram_gb:.0f} GB of RAM, so it may be slow."
             )
