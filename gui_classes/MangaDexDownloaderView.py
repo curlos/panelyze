@@ -12,6 +12,7 @@ from download_from_internet_archive import (
 )
 from download_from_mangadex import download_from_mangadex
 from download_pages_from_url import download_pages_from_url, get_min_image_side
+from gui_classes.JobView import fill_in_tab_input
 from gui_classes.ProgressPanel import report_output_folder, report_progress
 from gui_classes.SettingsMangaDexDownloader import SettingsMangaDexDownloader
 from download_from_internet_archive import get_item_identifier
@@ -216,6 +217,15 @@ def get_downloader(url):
     raise ValueError(f"Not a web link (it should start with https://): {url}")
 
 
+# The tabs that work on downloaded pages, in order: each gets the downloaded manga after a download.
+LATER_TABS = (
+    "TranslateView",
+    "MagiPanelByPanelView",
+    "UpscaleImagesView",
+    "ImagesToVideoView",
+)
+
+
 class MangaDexDownloaderView(ft.Container):
     """
     The Download tab: downloads from MangaDex, comix.to, the Internet Archive or any web page, depending on the link.
@@ -349,9 +359,9 @@ class MangaDexDownloaderView(ft.Container):
         )
         self.output_directory_text.update()
 
-    def fill_in_panel_by_panel_input(self, output_directory, downloaded_folder=None):
+    def fill_in_later_tabs_input(self, output_directory, downloaded_folder=None):
         """
-        Panel-By-Panel is the next step, so it starts with the manga that was just downloaded, unless the user picked a folder there themselves. That's the folder inside the output folder that "downloaded_folder" is in or, when it isn't known, the newest one.
+        Every later tab (Translate, Panel-By-Panel, Upscale Images, Images To Video) starts with the manga that was just downloaded, unless the user picked a folder there themselves. That's the folder inside the output folder that "downloaded_folder" is in or, when it isn't known, the newest one.
         """
         if downloaded_folder and is_inside(downloaded_folder, output_directory):
             downloaded_manga_directory = os.path.join(
@@ -360,19 +370,19 @@ class MangaDexDownloaderView(ft.Container):
             )
         else:
             downloaded_manga_directory = get_newest_subfolder(output_directory)
-        picker = (
-            self.parent_gui.MagiPanelByPanelView.pick_input_output_directories_container
-        )
-
-        if downloaded_manga_directory and (
-            not picker.input_directory or picker.input_was_filled_in_by_app
-        ):
-            picker.set_input_directory(
-                downloaded_manga_directory, filled_in_by_app=True
-            )
-        else:
-            # A folder the user picked there is kept, but it may have new chapters now.
-            picker.refresh_input_summary()
+        for view_name in LATER_TABS:
+            if downloaded_manga_directory:
+                # A folder the user picked there is kept, but it may have new chapters now.
+                fill_in_tab_input(
+                    self.parent_gui,
+                    view_name,
+                    downloaded_manga_directory,
+                    refresh_kept=True,
+                )
+            else:
+                getattr(
+                    self.parent_gui, view_name
+                ).pick_input_output_directories_container.refresh_input_summary()
 
     def pick_output_directory_result(self, e):
         # The user cancelled the dialog.
@@ -461,7 +471,7 @@ class MangaDexDownloaderView(ft.Container):
             terminal_output.hide_loading_text(
                 summary or f"Download from {source} ended."
             )
-            self.fill_in_panel_by_panel_input(output_directory, downloaded_folder)
+            self.fill_in_later_tabs_input(output_directory, downloaded_folder)
             # Show the files, whatever the link was. (Not for a download that was cancelled or failed.)
             if downloaded_folder and os.path.isdir(downloaded_folder):
                 open_directory(downloaded_folder)

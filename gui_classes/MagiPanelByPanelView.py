@@ -1,5 +1,7 @@
 import json
 import os
+from typing import Any
+
 import flet as ft
 from gui_classes.WrappingCheckbox import WrappingCheckbox
 from gui_classes.JobView import JobView
@@ -26,7 +28,7 @@ class MagiPanelByPanelView(JobView):
     failed_text = "Panel-By-Panel conversion failed."
     cancel_message = "Cancelling after the chapter being split into panels..."
     open_output_directory_when_finished = True
-    next_view_name = "UpscaleImagesView"
+    next_view_names = ("UpscaleImagesView", "ImagesToVideoView")
 
     def __init__(self, parent_gui):
         storage = parent_gui.page.client_storage
@@ -42,7 +44,9 @@ class MagiPanelByPanelView(JobView):
             settings_container=ft.Container(
                 content=ft.Column(
                     controls=[
-                        get_reading_direction_dropdown(parent_gui.page),
+                        get_reading_direction_dropdown(
+                            parent_gui.page
+                        ).with_description(),
                         WrappingCheckbox(
                             label="Group panels by page (one folder for each page)",
                             value=storage.get("group_panels_by_page"),
@@ -90,7 +94,14 @@ class MagiPanelByPanelView(JobView):
         directories = self.pick_input_output_directories_container
         directories.get_extra_input_summary = self.get_already_split_summary
         # The settings that change the panels change which chapters are already split.
-        for control in directories.settings_container.content.controls:
+        for setting in directories.settings_container.content.controls:
+            # A dropdown shown with its description (see "with_description") is the first in its column.
+            control: Any = (
+                setting.controls[0]
+                if isinstance(setting, ft.Column)
+                and isinstance(setting.controls[0], ft.Dropdown)
+                else setting
+            )
             if isinstance(control, WrappingCheckbox):
                 # Its box and its label each call the same handler.
                 control.on_checkbox_change = control.checkbox.on_change = refresh_after(

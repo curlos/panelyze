@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 import traceback
 
 import flet as ft
@@ -51,7 +52,7 @@ def get_disk_row(name, free_size, total_size):
 
 def get_group(heading, rows, spacing=0, heading_spacing=4):
     """
-    A heading and its list, close together (the space between the groups is the section's own). "heading_spacing" is the space under the heading: a bit more when the list starts with its own small label.
+    A heading and its list, close together (the space between the groups is the section's own). "heading_spacing" is the space under the heading: a bit more when the list is of boxes.
     """
     return ft.Column(
         controls=[
@@ -59,9 +60,15 @@ def get_group(heading, rows, spacing=0, heading_spacing=4):
             ft.Container(
                 content=get_subheading(heading), padding=ft.padding.only(top=16)
             ),
-            ft.Column(controls=rows, spacing=spacing),
+            # Stretched, so the models' boxes are all as wide as the section, not just their text.
+            ft.Column(
+                controls=rows,
+                spacing=spacing,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
         ],
         spacing=heading_spacing,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
     )
 
 
@@ -69,17 +76,10 @@ def get_group(heading, rows, spacing=0, heading_spacing=4):
 BUTTON_HEIGHT = 32
 
 
-def get_group_label(text):
-    # Small, gray and in capitals, like the labels in the Download tab, but not teal: the "Downloaded models" heading above is.
-    return ft.Text(
-        text.upper(), size=11, weight=ft.FontWeight.BOLD, color=Nord.TEXT_MUTED
-    )
-
-
 def get_subheading(text):
     # Teal like the terminal's title, so it stands out from the rows' white names.
-    # A bit bigger than the rows, and smaller than the section's title ("Storage", 16).
-    return ft.Text(text, size=15, weight=ft.FontWeight.BOLD, color=Nord.TEAL)
+    # A bit bigger than the models' names (15), like the section's title ("Storage", 16).
+    return ft.Text(text, size=16, weight=ft.FontWeight.BOLD, color=Nord.TEAL)
 
 
 # The colors of the rows' small buttons, so they don't outweigh the text they're next to. Delete is red, but not a big red block.
@@ -127,7 +127,9 @@ class StorageSection(ft.Column):
     """
 
     def __init__(self, parent_gui):
-        super().__init__(spacing=12)
+        super().__init__(
+            spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, expand=True
+        )
         self.parent_gui = parent_gui
         # The sizes by path, once they're worked out (None while they're being worked out).
         self.sizes = None
@@ -135,6 +137,8 @@ class StorageSection(ft.Column):
         self.refresh_count = 0
         self.saved_files_rows = []
         self.model_rows = []
+        # The model being downloaded, whose row shows a Cancel button (Ollama's models).
+        self.downloading_row = None
         # Shown next to the section's title (see "AppSettingsView").
         self.refresh_button = get_icon_button(
             "Measure the sizes again (e.g. after deleting files yourself)",
@@ -152,7 +156,8 @@ class StorageSection(ft.Column):
         self.saved_files_rows = storage.get_saved_files_rows(
             self.parent_gui.page.client_storage
         )
-        self.model_rows = storage.get_model_rows()
+        # The models are found in the background too: asking Ollama which ones it has can take a while (about 0.5 s when it isn't running).
+        self.model_rows = []
         self.sizes = None
         self.render()
         threading.Thread(
@@ -160,9 +165,18 @@ class StorageSection(ft.Column):
         ).start()
 
     def find_sizes(self, refresh_count):
+        try:
+            model_rows = storage.get_model_rows()
+        except Exception:
+            # Logged, so the sizes are still shown instead of "Calculating..." for good.
+            write_to_log_file_only(traceback.format_exc())
+            model_rows = []
         sizes = {}
-        for row in self.saved_files_rows + self.model_rows:
-            sizes[row.name] = storage.get_size(row.paths)
+        for row in self.saved_files_rows + model_rows:
+            # Ollama says how big its models are; the others are added up from their files.
+            sizes[row.name] = (
+                row.size if row.size is not None else storage.get_size(row.paths)
+            )
         sizes["log file"] = storage.get_size([LOG_FILE_PATH])
         sizes["logs folder"] = storage.get_size([LOG_FOLDER])
         sizes["disks"] = storage.get_disks(
@@ -172,6 +186,7 @@ class StorageSection(ft.Column):
         # A newer refresh started while these were worked out.
         if refresh_count != self.refresh_count:
             return
+        self.model_rows = model_rows
         self.sizes = sizes
         self.render()
 
@@ -240,7 +255,7 @@ class StorageSection(ft.Column):
             get_group(
                 "Downloaded models",
                 self.get_model_rows_by_group(is_locked),
-                spacing=24,
+                spacing=12,
                 heading_spacing=10,
             ),
         ]
@@ -254,19 +269,75 @@ class StorageSection(ft.Column):
 
     def get_model_rows_by_group(self, is_locked):
         """
-        The models of each kind ("UPSCALING", ...) under a small label right above them. The kinds are further apart than the models in each (see where this is used).
+        The models of each kind ("Upscaling", ...) in a box of their own, with the kind as its heading.
         """
+        if not self.model_rows:
+            return [ft.Text(CALCULATING_TEXT, color=Nord.TEXT_MUTED)]
         groups = {}
-        for row in self.model_rows:
+        for index, row in enumerate(self.model_rows):
+            # Ollama's models are under a small heading for each RAM size, as in Translate's "Manage Ollama models": a line above it and light blue, so the sizes don't run together.
+            if row.heading and (
+                index == 0 or self.model_rows[index - 1].heading != row.heading
+            ):
+                groups.setdefault(row.group, []).append(
+                    ft.Column(
+                        controls=[
+                            ft.Divider(
+                                height=1,
+                                thickness=1,
+                                color=ft.Colors.with_opacity(0.3, Nord.TEXT_MUTED),
+                            ),
+                            ft.Text(
+                                row.heading,
+                                color=Nord.ACCENT,
+                                size=14,
+                                weight=ft.FontWeight.BOLD,
+                            ),
+                        ],
+                        spacing=12,
+                    )
+                )
             groups.setdefault(row.group, []).append(self.get_model_row(row, is_locked))
+        # Ollama's models can add up to tens of GB, so their group says how much they take together.
+        totals = {}
+        for row in self.model_rows:
+            # Ollama itself counts too (its size is added up from its files).
+            size = (
+                (self.sizes or {}).get(row.name, 0)
+                if row.status == storage.RUNNING
+                else row.size
+            )
+            if size:
+                totals[row.group] = totals.get(row.group, 0) + size
+        # Each kind in a box of its own, a shade lighter than the section, with its heading in teal, so the kinds don't run together.
         return [
-            ft.Column(
-                controls=[
-                    get_group_label(group),
-                    # Close, but not touching: the bold names and the small labels already set them apart.
-                    ft.Column(controls=model_rows, spacing=8),
-                ],
-                spacing=2,
+            ft.Container(
+                content=ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                get_subheading(group),
+                                *(
+                                    [
+                                        ft.Text(
+                                            f"{format_size(totals[group])} in all",
+                                            color=Nord.TEXT_MUTED,
+                                        )
+                                    ]
+                                    if group in totals
+                                    else []
+                                ),
+                            ],
+                            wrap=True,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
+                        ft.Column(controls=model_rows, spacing=16),
+                    ],
+                    spacing=10,
+                ),
+                bgcolor=Nord.SURFACE,
+                border_radius=6,
+                padding=14,
             )
             for group, model_rows in groups.items()
         ]
@@ -313,20 +384,43 @@ class StorageSection(ft.Column):
         )
 
     def get_status_text(self, row):
+        if row.status == storage.RUNNING:
+            # An Ollama Panelyze can't find the files of (installed some other way, or on another computer): no size.
+            return f"Installed · {self.get_size_text(row)}" if row.paths else "Running"
         if row.status == storage.DOWNLOADED:
             return f"Downloaded · {self.get_size_text(row)}"
         if row.status == storage.BUILT_IN:
             return "Built in"
+        if row.status == storage.NOT_RUNNING:
+            # Ollama: installed but closed, or not installed (with its download's size).
+            return (
+                f"Not installed · {format_size(row.download_size)}"
+                if row.download_size
+                else "Not running"
+            )
         if not row.download:
             # The panels-only Magi model, when running from source before it's made.
             return "Made from the full Magi model the first time it's needed"
         # What it takes on disk once downloaded (the same number Storage shows then).
+        if row.too_big:
+            # Why its Download is off, as in "Manage Ollama models".
+            return f"Too big for this computer's RAM · {format_size(row.download_size)}"
         return f"Not downloaded · {format_size(row.download_size)}"
+
+    @staticmethod
+    def get_download_text(row):
+        # Ollama itself: started, or installed when it isn't.
+        if row.status == storage.NOT_RUNNING:
+            return "Install Ollama" if row.download_size else "Start Ollama"
+        return "Download"
 
     def get_model_row(self, row, is_locked):
         # Dimmer than the name: it's there to read when wanted, not to compete with it.
         description_text = ft.Text(color=Nord.TEXT_MUTED, size=12)
-        set_text_with_links(description_text, f"{row.description} From {row.url}")
+        set_text_with_links(
+            description_text,
+            f"{row.description} From {row.url}" if row.url else row.description,
+        )
         # In the same order as the saved files' buttons: Open, then Delete.
         buttons = []
         if row.folder_to_open:
@@ -337,20 +431,39 @@ class StorageSection(ft.Column):
                     lambda e: open_directory(row.folder_to_open),
                 )
             )
-        if row.download and row.status == storage.NOT_DOWNLOADED:
+        # By name: a refresh while it downloads makes new rows.
+        if (
+            self.downloading_row
+            and row.name == self.downloading_row.name
+            and row.cancel
+        ):
+            # Ollama's models are several GB: their download can be stopped (what's done is kept).
             buttons.append(
                 get_icon_button(
-                    "Download",
+                    "Cancel the download",
+                    ft.Icons.CLOSE,
+                    lambda e: row.cancel and row.cancel(),
+                    kind="danger",
+                )
+            )
+        elif row.download and row.status in (
+            storage.NOT_DOWNLOADED,
+            storage.NOT_RUNNING,
+        ):
+            buttons.append(
+                get_icon_button(
+                    self.get_download_text(row),
                     ft.Icons.DOWNLOAD,
                     lambda e: self.download(row),
                     kind="primary",
-                    disabled=is_locked,
+                    disabled=is_locked or row.too_big,
                 )
             )
         if row.can_delete:
             buttons.append(
                 get_icon_button(
-                    "Delete",
+                    # An Ollama model is uninstalled through Ollama.
+                    "Uninstall" if row.delete else "Delete",
                     ft.Icons.DELETE,
                     lambda e: self.confirm_delete(row),
                     kind="danger",
@@ -370,13 +483,14 @@ class StorageSection(ft.Column):
                             # Bold, so each model stands out from its description.
                             ft.Text(
                                 row.name,
+                                size=15,
                                 weight=ft.FontWeight.BOLD,
                                 color=Nord.TEXT_BRIGHT,
                             ),
                             ft.Text(
                                 self.get_status_text(row),
                                 color=Nord.GREEN
-                                if row.status == storage.DOWNLOADED
+                                if row.status in (storage.DOWNLOADED, storage.RUNNING)
                                 else Nord.TEXT_MUTED,
                             ),
                             # A model without buttons (built in) keeps the same height as one with them, so the models stay evenly spaced.
@@ -395,6 +509,44 @@ class StorageSection(ft.Column):
         bold = ft.TextStyle(weight=ft.FontWeight.BOLD, color=Nord.TEXT_BRIGHT)
         gray = ft.TextStyle(color=Nord.TEXT_MUTED)
         size = ft.TextSpan(f" ({self.get_size_text(row)})", gray)
+        if row.status == storage.RUNNING:
+            # Its uninstaller only removes the models in their usual folder, not one set with OLLAMA_MODELS.
+            models_size = (
+                0
+                if os.environ.get("OLLAMA_MODELS")
+                else sum(
+                    other.size or 0
+                    for other in self.model_rows
+                    if other.group == storage.OLLAMA_GROUP
+                )
+            )
+            return [
+                ft.TextSpan("This opens "),
+                ft.TextSpan("Ollama", bold),
+                ft.TextSpan(
+                    "'s own uninstaller. It asks whether to also remove the models downloaded with it"
+                ),
+                *(
+                    [ft.TextSpan(f" ({format_size(models_size)})", gray)]
+                    if models_size
+                    else []
+                ),
+                ft.TextSpan(
+                    ": that's ticked unless you untick it. Without Ollama, the free translators can't run (Translate installs it again when it's needed)."
+                ),
+            ]
+        if row.delete:
+            return [
+                ft.TextSpan("This removes "),
+                ft.TextSpan(row.name, bold),
+                size,
+                ft.TextSpan(
+                    " from Ollama. Using it again means downloading it again (with its Download button, or the first time Translate needs it)."
+                    # Only Panelyze's suggested models have a download size (and a Download button).
+                    if row.download_size
+                    else " from Ollama. It isn't one of Panelyze's models, so Panelyze can't download it again: get it again where you got it (e.g. with ollama pull)."
+                ),
+            ]
         if row in self.model_rows:
             return [
                 ft.TextSpan("This deletes "),
@@ -414,8 +566,15 @@ class StorageSection(ft.Column):
     def confirm_delete(self, row):
         self.ask_to_delete(
             [row],
-            "Delete this model?" if row in self.model_rows else "Delete these files?",
+            "Uninstall Ollama?"
+            if row.status == storage.RUNNING
+            else "Uninstall this model?"
+            if row.delete
+            else "Delete this model?"
+            if row in self.model_rows
+            else "Delete these files?",
             self.get_delete_message(row),
+            "Uninstall" if row.delete else "Delete",
         )
 
     def confirm_delete_all(self):
@@ -451,7 +610,7 @@ class StorageSection(ft.Column):
             if row.can_delete and os.path.isdir(row.folder_to_open)
         ]
 
-    def ask_to_delete(self, rows, title, message):
+    def ask_to_delete(self, rows, title, message, button_text="Delete"):
         page = self.parent_gui.page
         dialog = ft.AlertDialog(
             modal=True,
@@ -470,7 +629,10 @@ class StorageSection(ft.Column):
                     ),
                 ),
                 get_button(
-                    "Delete", None, lambda e: self.delete(rows, dialog), kind="danger"
+                    button_text,
+                    None,
+                    lambda e: self.delete(rows, dialog),
+                    kind="danger",
                 ),
             ],
         )
@@ -484,15 +646,61 @@ class StorageSection(ft.Column):
             return
         try:
             for row in rows:
-                storage.delete_paths(row)
-                print(f"Deleted {row.name}: {', '.join(row.paths)}")
-        except OSError as error:
+                if row.status == storage.RUNNING:
+                    row.delete()
+                    print("Ollama's uninstaller is open.")
+                    self.refresh_when_ollama_is_gone()
+                elif row.delete:
+                    row.delete()
+                    print(f"Uninstalled {row.name} from Ollama.")
+                else:
+                    storage.delete_paths(row)
+                    print(f"Deleted {row.name}: {', '.join(row.paths)}")
+        # Ollama says why it couldn't uninstall a model as a RuntimeError ("delete_ollama_model").
+        except (OSError, RuntimeError) as error:
             self.parent_gui.terminal_output.update_terminal_with_error_message(
-                f"ERROR: Couldn't delete all of {name} ({error})."
+                f"ERROR: Couldn't {'uninstall' if rows[0].delete else 'delete all of'} {name} ({error})."
             )
         finally:
             self.parent_gui.set_job_running(False)
             self.refresh()
+            self.refresh_translate_settings()
+
+    def refresh_when_ollama_is_gone(self, seconds=600, every=2):
+        """
+        Ollama's uninstaller runs on its own (see "open_ollama_uninstaller"): Storage and Translate's settings are brought up to date once it has removed Ollama. Nothing happens if it's cancelled.
+        """
+        from ollama_setup import is_ollama_installed
+
+        def wait():
+            deadline = time.monotonic() + seconds
+            while time.monotonic() < deadline:
+                time.sleep(every)
+                if not is_ollama_installed():
+                    self.refresh()
+                    self.refresh_translate_settings()
+                    return
+
+        threading.Thread(target=wait, daemon=True).start()
+
+    def refresh_translate_settings(self):
+        """
+        Translate's settings list Ollama's models too ("Manage Ollama models", and the Model list), so they're brought up to date after one is downloaded or uninstalled here.
+        """
+        translate_view = getattr(self.parent_gui, "TranslateView", None)
+        if not translate_view:
+            return
+        settings = (
+            translate_view.pick_input_output_directories_container.settings_container
+        )
+        # Nothing of Ollama's is shown for the other translators (and filling their list asks their service).
+        if settings.get_engine() != "ollama":
+            return
+        settings.fill_model_dropdown()
+        # Only when it's on a page: updating a control that isn't fails.
+        if settings.page:
+            settings.update()
+            settings.refresh_manage_models_if_open()
 
     def download(self, row):
         """
@@ -504,13 +712,30 @@ class StorageSection(ft.Column):
             return
         terminal_output = self.parent_gui.terminal_output
         try:
-            # Turns the Download and Delete buttons off while it runs.
+            # Turns the Download and Delete buttons off while it runs, and shows its Cancel button (Ollama's models).
+            self.downloading_row = row
             self.render()
-            terminal_output.show_loading_text(f"Downloading {row.name}...")
+            terminal_output.show_loading_text(
+                "Starting Ollama..."
+                if self.get_download_text(row) == "Start Ollama"
+                else f"Downloading {row.name}..."
+            )
             # The download is this job itself, so it isn't shown again as a step of its own.
             terminal_output.progress_panel.shows_extra_stages = False
-            row.download()
-            terminal_output.hide_loading_text(f"Downloaded {row.name}.")
+            result = row.download()
+            if result is False:
+                terminal_output.hide_loading_text(
+                    # Ollama's installer is deleted when cancelled; a model's download is kept.
+                    "Cancelled."
+                    if row.status == storage.NOT_RUNNING
+                    else "Download cancelled. What was downloaded is kept, so downloading it again carries on.",
+                    success=False,
+                    cancelled=True,
+                )
+            elif row.status == storage.NOT_RUNNING:
+                terminal_output.hide_loading_text("Ollama is running.")
+            else:
+                terminal_output.hide_loading_text(f"Downloaded {row.name}.")
         except Exception as error:
             # The full details go in the log file. The app shows a short message.
             write_to_log_file_only(traceback.format_exc())
@@ -519,5 +744,7 @@ class StorageSection(ft.Column):
                 f"ERROR: {get_error_text(error)}"
             )
         finally:
+            self.downloading_row = None
             self.parent_gui.set_job_running(False)
             self.refresh()
+            self.refresh_translate_settings()

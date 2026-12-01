@@ -246,7 +246,9 @@ class TextToSpeechAzure(SettingsBase):
             value=self.client_storage.get(setting_key) or "",
             password=password,
             can_reveal_password=password,
-            on_change=lambda e: self.change_setting(setting_key, e.data.strip()),
+            on_change=lambda e: self.change_setting(
+                setting_key, (e.data or "").strip()
+            ),
         )
 
     def handle_tts_engine_change(self, e):

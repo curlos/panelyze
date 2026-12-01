@@ -5,11 +5,14 @@ Settings → Storage. Every folder here is a fake one in "tmp_path" (see "keep_s
 import os
 import time
 
+import pytest
+
 import flet as ft
 
 import default_settings
 from gui_classes.ProgressPanel import get_download_detail
 import janai
+import ollama_setup
 import storage
 import utils
 from storage import get_hugging_face_cache as real_get_hugging_face_cache
@@ -43,9 +46,15 @@ def test_the_size_counts_files_and_folders_and_a_link_only_once(tmp_path):
     write_file(str(tmp_path / "model" / "blobs" / "abc"), 1000)
     os.makedirs(tmp_path / "model" / "snapshots")
     # Like the Hugging Face cache: a link in "snapshots" to the file in "blobs".
-    os.symlink(
-        tmp_path / "model" / "blobs" / "abc", tmp_path / "model" / "snapshots" / "abc"
-    )
+    try:
+        os.symlink(
+            tmp_path / "model" / "blobs" / "abc",
+            tmp_path / "model" / "snapshots" / "abc",
+        )
+    except OSError:
+        pytest.skip(
+            "Windows only lets you make shortcuts (symlinks) with Developer Mode on, or as an administrator"
+        )
     write_file(str(tmp_path / "file.pth"), 50)
 
     size = storage.get_size(
@@ -67,6 +76,7 @@ def test_from_source_only_this_worktrees_own_folder_is_shown(tmp_path, monkeypat
 
     assert [row.name for row in rows] == [
         "Downloads",
+        "Translated",
         "Panel-By-Panel",
         "Upscaled Images",
         "Videos",
@@ -311,11 +321,45 @@ def open_storage(make_gui):
     gui = make_gui()
     gui.app_bar.change_view("Settings")
     section = gui.AppSettingsView.storage_section
-    for _ in range(100):
-        if section.sizes is not None:
-            break
-        time.sleep(0.02)
+    wait_for_refresh(section)
     return gui, section
+
+
+def wait_for_refresh(section):
+    # The models and sizes are found in the background (slower while the whole test suite runs).
+    deadline = time.monotonic() + 10
+    while section.sizes is None and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert section.sizes is not None, "Storage's refresh didn't finish"
+    # Drawn again here, so the test never reads the screen while the background thread is still drawing it.
+    section.render()
+
+
+def test_settings_opens_without_waiting_for_the_models(make_gui, monkeypatch):
+    import threading
+
+    # Asking Ollama for its models took 2 s on Windows when it wasn't running.
+    found = threading.Event()
+    real_get_model_rows = storage.get_model_rows
+
+    def slow_get_model_rows():
+        found.wait(10)
+        return real_get_model_rows()
+
+    monkeypatch.setattr(storage, "get_model_rows", slow_get_model_rows)
+    gui = make_gui()
+    gui.app_bar.change_view("Settings")
+    section = gui.AppSettingsView.storage_section
+
+    assert section.model_rows == []
+    assert any(
+        getattr(control, "value", None) == "Calculating..."
+        for control in get_all_controls(section.controls[-1])
+    )
+
+    found.set()
+    wait_for_refresh(section)
+    assert get_row(section.model_rows, "IllustrationJaNai")
 
 
 def get_buttons(control, text):
@@ -516,6 +560,94 @@ def test_the_emotion_model_is_listed_and_only_its_own_folder_is_deleted():
     assert os.listdir(cache) == ["models--someone--other-app"]
 
 
+def test_translates_reading_models_are_listed_and_only_their_own_folders_are_deleted():
+    import translate
+
+    cache = storage.get_hugging_face_cache()
+    rows = {
+        row.name: row for row in storage.get_model_rows() if row.group == "Translate"
+    }
+    assert list(rows) == ["Hayai OCR", "LaMa"]
+    assert rows["Hayai OCR"].download_size == translate.HAYAI_DOWNLOAD_BYTES
+    assert rows["LaMa"].url == "https://huggingface.co/dreMaz/AnimeMangaInpainting"
+    assert all(
+        row.status == storage.NOT_DOWNLOADED and row.download and not row.paths
+        for row in rows.values()
+    )
+
+    write_file(os.path.join(cache, "models--someone--other-app", "blobs", "abc"))
+    write_file(
+        os.path.join(
+            cache,
+            "models--dreMaz--AnimeMangaInpainting",
+            "snapshots",
+            translate.LAMA_REVISION,
+            translate.LAMA_FILE,
+        )
+    )
+    (hayai, lama) = storage.get_reading_model_rows()
+    assert hayai.status == storage.NOT_DOWNLOADED and not hayai.can_delete
+    assert lama.status == storage.DOWNLOADED and lama.can_delete
+
+    storage.delete_paths(lama)
+
+    assert os.listdir(cache) == ["models--someone--other-app"]
+
+
+def test_a_reading_model_is_downloaded_as_a_step_only_the_first_time(monkeypatch):
+    import contextlib
+
+    import translate
+    from gui_classes import ProgressPanel
+
+    stages = []
+
+    @contextlib.contextmanager
+    def show_extra_stage(name, detail=None):
+        stages.append(name)
+        yield
+
+    monkeypatch.setattr(ProgressPanel, "show_extra_stage", show_extra_stage)
+    cache = storage.get_hugging_face_cache()
+    lama_file = os.path.join(
+        cache,
+        "models--dreMaz--AnimeMangaInpainting",
+        "snapshots",
+        translate.LAMA_REVISION,
+        translate.LAMA_FILE,
+    )
+
+    asked_for = []
+
+    def fake_download(model, file, revision):
+        # Like Hugging Face's own: pinned to a commit, a file that's there is only looked up, never downloaded again.
+        asked_for.append(file)
+        write_file(lama_file)
+        return lama_file
+
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", fake_download)
+
+    assert translate.download_lama() == lama_file
+    assert stages == ["Downloading LaMa (one time only)"]
+    # Already there: no step (the file is only looked up).
+    assert translate.download_lama() == lama_file
+    assert stages == ["Downloading LaMa (one time only)"]
+    assert translate.get_missing_reading_models_size() == translate.HAYAI_DOWNLOAD_BYTES
+
+    # Not enough room: said before anything is downloaded.
+    monkeypatch.setattr(utils, "get_free_space", lambda folder: 1000)
+    asked_for.clear()
+    with pytest.raises(utils.NotEnoughSpace, match="for Hayai OCR: it needs 635 MB"):
+        translate.download_hayai()
+    assert asked_for == []
+
+    # With room, Hayai asks only for its model file (its repo also has a 47 MB file the app doesn't use).
+    monkeypatch.setattr(utils, "get_free_space", lambda folder: 10**12)
+    translate.download_hayai()
+    assert asked_for == ["model.safetensors"]
+    assert stages[-1] == "Downloading Hayai OCR (one time only)"
+
+
 def test_storage_says_how_much_space_is_free_on_each_disk(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
@@ -559,7 +691,338 @@ def test_delete_all_asks_first_and_only_deletes_the_tools_own_folders(make_gui):
 
 
 def test_the_hugging_face_cache_is_found_with_the_pinned_huggingface_hub():
-    # The other tests use a fake cache in "tmp_path" (see conftest.py). This one runs the real function, which only reads where the cache is: the pinned huggingface-hub 0.17.3 (what the app ships with) has no "HF_HUB_CACHE", so using only that crashed Settings → Storage and the Magi and emotion downloads.
+    # The other tests use a fake cache in "tmp_path" (see conftest.py). This one runs the real function, which only reads where the cache is: huggingface-hub 0.17.3 (pinned until spec 01 moved to 0.36.2) has no "HF_HUB_CACHE", so using only that crashed Settings → Storage and the Magi and emotion downloads.
     cache = real_get_hugging_face_cache()
 
     assert isinstance(cache, str) and cache
+
+
+def get_texts(section):
+    return " | ".join(
+        control.value or "".join(span.text or "" for span in control.spans or [])
+        for control in get_all_controls(section)
+        if isinstance(control, ft.Text)
+    )
+
+
+def use_ollama_models(monkeypatch, installed):
+    """
+    What Ollama says it has (None: not running). Every Ollama call is faked: no test reaches the real Ollama or its models.
+    """
+    import translate
+
+    monkeypatch.setattr(translate, "list_installed_ollama_models", lambda: installed)
+
+
+def test_every_suggested_ollama_model_is_listed_with_the_other_downloaded_ones(
+    monkeypatch,
+):
+    import translate
+
+    use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3, "llama3:8b": 4.7})
+    rows = [
+        row for row in storage.get_model_rows() if row.group == storage.OLLAMA_GROUP
+    ]
+
+    # Ollama itself, all the suggested ones, downloaded or not, then the other downloaded one.
+    assert [row.name for row in rows] == ["Ollama"] + [
+        info["name"] for info in translate.OLLAMA_MODELS.values()
+    ] + ["llama3:8b"]
+    plamo = get_row(rows, "PLaMo 3 Translate 8B")
+    assert plamo.status == storage.DOWNLOADED and plamo.size == 5_300_000_000
+    assert plamo.can_delete and plamo.delete and not plamo.download
+    assert not plamo.paths, "never deleted as files: Ollama uninstalls it"
+    assert plamo.url == "https://huggingface.co/pfnet/plamo-3-translate-8b-GGUF"
+    gemma = get_row(rows, "TranslateGemma 12B")
+    assert gemma.status == storage.NOT_DOWNLOADED and gemma.download
+    assert gemma.download_size == 8_100_000_000 and gemma.size is None
+    assert gemma.url == "https://ollama.com/library/translategemma"
+    assert gemma.heading == "For 16 GB RAM or more"
+    other = get_row(rows, "llama3:8b")
+    assert other.status == storage.DOWNLOADED and other.delete and not other.download
+    # No link: it came from somewhere outside Panelyze.
+    assert (
+        other.url == ""
+        and "not one of Panelyze's suggested models" in other.description
+    )
+
+
+@pytest.mark.parametrize(
+    "app, command, platform, status, button",
+    [
+        # Installed but closed: started.
+        ("ollama app.exe", None, "win32", "Not running", "Start Ollama"),
+        # Not installed: installed (its download's size said).
+        (None, None, "win32", "Not installed · ", "Install Ollama"),
+        # A system without Ollama's installers (Linux): only said.
+        (None, None, "linux", "Not running", None),
+        # Only its command (e.g. Homebrew's), which Panelyze can't start: the user starts it.
+        (None, "/opt/homebrew/bin/ollama", "darwin", "ollama serve", None),
+    ],
+)
+def test_storage_starts_or_installs_ollama_when_it_isnt_running(
+    make_gui, monkeypatch, app, command, platform, status, button
+):
+    import ollama_setup
+
+    use_ollama_models(monkeypatch, None)
+    monkeypatch.setattr(ollama_setup, "find_ollama_app", lambda: app)
+    monkeypatch.setattr(ollama_setup, "find_ollama_command", lambda: command)
+    monkeypatch.setattr(ollama_setup.sys, "platform", platform)
+    started = []
+    monkeypatch.setattr(
+        storage,
+        "start_or_install_ollama",
+        lambda: started.append(True) or True,
+    )
+    gui, section = open_storage(make_gui)
+    row = get_row(section.model_rows, "Ollama")
+    text = get_texts(section)
+
+    assert row.status == storage.NOT_RUNNING and not row.can_delete
+    assert status in text and "https://ollama.com" in text
+    for name in ("Start Ollama", "Install Ollama"):
+        assert bool(get_buttons(section, name)) is (name == button)
+    if button:
+        section.download(row)
+        assert started == [True]
+        assert "Ollama is running." in get_texts(gui.terminal_output.progress_panel)
+
+
+def test_an_ollama_model_too_big_for_this_computer_says_why_it_cant_be_downloaded(
+    make_gui, monkeypatch
+):
+    import translate
+
+    use_ollama_models(monkeypatch, {})
+    monkeypatch.setattr(translate, "get_ram_gb", lambda: 8)
+    gui, section = open_storage(make_gui)
+
+    assert "Too big for this computer's RAM · 19.5 GB" in get_texts(section)
+    assert "Not downloaded · 1.80 GB" in get_texts(section)
+
+
+def test_ollama_models_show_their_sizes_and_total(make_gui, monkeypatch):
+    import translate
+
+    use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3, "llama3:8b": 4.7})
+    gui, section = open_storage(make_gui)
+    text = get_texts(section)
+
+    assert "Downloaded · 5.30 GB" in text and "Not downloaded · 8.10 GB" in text
+    assert storage.OLLAMA_GROUP in text and "10.0 GB in all" in text
+    # Under a heading for each RAM size, once each and in order, as in Translate's "Manage Ollama models", then the other downloaded ones.
+    headings = [
+        "For 8 GB RAM or more",
+        "For 16 GB RAM or more",
+        "For 32 GB RAM or more",
+        "Other downloaded models",
+    ]
+    assert [text.count(heading) for heading in headings] == [1, 1, 1, 1]
+    assert sorted(headings, key=text.index) == headings
+    # Their folder's disk is in the free space line.
+    assert storage.OLLAMA_MODELS_FOLDER in storage.get_model_folders()
+
+
+def test_uninstalling_an_ollama_model_asks_first_and_goes_through_ollama(
+    make_gui, monkeypatch
+):
+    import translate
+
+    use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3})
+    removed = []
+    monkeypatch.setattr(translate, "delete_ollama_model", removed.append)
+    gui, section = open_storage(make_gui)
+    row = get_row(section.model_rows, "PLaMo 3 Translate 8B")
+
+    click(get_buttons(section, "Uninstall")[0])
+    dialog = gui.page.dialog
+    assert (
+        dialog.open
+        and "This removes PLaMo 3 Translate 8B (5.30 GB) from Ollama"
+        in (get_shown_text(dialog.content))
+    )
+    assert "with its Download button" in get_shown_text(dialog.content)
+    assert removed == []
+
+    # Ollama now has it no more.
+    use_ollama_models(monkeypatch, {})
+    click(get_buttons(dialog, "Uninstall")[0])
+
+    assert removed == [translate.PLAMO_8B] and row.delete
+    assert not gui.is_job_running
+    wait_for_refresh(section)
+    assert get_row(section.model_rows, "PLaMo 3 Translate 8B").status == (
+        storage.NOT_DOWNLOADED
+    )
+
+
+def test_uninstalling_another_ollama_model_says_panelyze_cant_download_it_again(
+    make_gui, monkeypatch
+):
+    use_ollama_models(monkeypatch, {"llama3:8b": 4.7})
+    gui, section = open_storage(make_gui)
+
+    click(get_buttons(section, "Uninstall")[0])
+
+    text = get_shown_text(gui.page.dialog.content)
+    assert "This removes llama3:8b (4.70 GB) from Ollama" in text
+    assert "Panelyze can't download it again" in text
+    assert "Download button" not in text
+
+
+def test_an_ollama_model_downloads_with_progress_and_can_be_cancelled(
+    make_gui, monkeypatch
+):
+    import translate
+
+    use_ollama_models(monkeypatch, {})
+    gui, section = open_storage(make_gui)
+    seen = {}
+
+    def fake_download(model, report, is_cancelled):
+        report(2.0, 8.1)
+        panel = gui.terminal_output.progress_panel
+        seen["progress"] = (panel.pages_done, panel.pages_total, panel.unit)
+        seen["model"] = model
+        # Its row has a Cancel button while it downloads, even after Storage is refreshed (e.g. Settings opened again), which makes new rows.
+        section.refresh()
+        wait_for_refresh(section)
+        click(get_buttons(section, "Cancel the download")[0])
+        return not is_cancelled()
+
+    monkeypatch.setattr(translate, "download_ollama_model", fake_download)
+    section.download(get_row(section.model_rows, "TranslateGemma 12B"))
+
+    assert seen == {
+        "progress": (2.0, 8.1, "GB"),
+        "model": "translategemma:12b",
+    }
+    assert "cancelled" in gui.terminal_output.progress_panel.title
+    assert not get_buttons(section, "Cancel the download")
+    assert not gui.is_job_running
+    wait_for_refresh(section)
+
+    # Not cancelled: done.
+    monkeypatch.setattr(
+        translate, "download_ollama_model", lambda model, report, is_cancelled: True
+    )
+    section.download(get_row(section.model_rows, "TranslateGemma 12B"))
+    assert gui.terminal_output.progress_panel.title == "Downloaded TranslateGemma 12B."
+
+
+# Kept before conftest.py swaps it for one that refuses, in every test.
+REAL_OPEN_OLLAMA_UNINSTALLER = ollama_setup.open_ollama_uninstaller
+
+
+def test_ollama_itself_is_counted_in_its_groups_total(make_gui, monkeypatch, tmp_path):
+    import ollama_setup
+    import translate
+
+    # A 500-byte model and a 100-byte Ollama.
+    use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5e-7})
+    (tmp_path / "ollama app.exe").write_bytes(b"x" * 100)
+    monkeypatch.setattr(
+        ollama_setup, "find_ollama_app", lambda: str(tmp_path / "ollama app.exe")
+    )
+    gui, section = open_storage(make_gui)
+
+    assert "600 B in all" in get_texts(section)
+
+
+def test_ollama_itself_can_be_uninstalled_with_its_own_uninstaller(
+    make_gui, monkeypatch, tmp_path
+):
+    import ollama_setup
+    import translate
+
+    use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3})
+    (tmp_path / "ollama app.exe").write_bytes(b"x" * 100)
+    (tmp_path / "unins000.exe").write_bytes(b"")
+    monkeypatch.setattr(
+        ollama_setup, "find_ollama_app", lambda: str(tmp_path / "ollama app.exe")
+    )
+    monkeypatch.setattr(ollama_setup.sys, "platform", "win32")
+    # The real one, with only its program faked.
+    monkeypatch.setattr(
+        ollama_setup, "open_ollama_uninstaller", REAL_OPEN_OLLAMA_UNINSTALLER
+    )
+    opened = []
+    monkeypatch.setattr(ollama_setup.subprocess, "Popen", opened.append)
+    refreshed = []
+    monkeypatch.setattr(
+        storage_section_class(),
+        "refresh_when_ollama_is_gone",
+        lambda self: refreshed.append(True),
+    )
+    gui, section = open_storage(make_gui)
+    row = get_row(section.model_rows, "Ollama")
+    assert row.status == storage.RUNNING and row.can_delete
+    assert "Installed · 100 B" in get_texts(section)
+
+    click(get_buttons(section, "Uninstall")[0])
+    dialog = gui.page.dialog
+    # It says the uninstaller asks about the models, and how much they take.
+    assert "Uninstall Ollama?" in get_texts(dialog)
+    assert "5.30 GB" in get_shown_text(dialog.content)
+    click(get_buttons(dialog, "Uninstall")[0])
+
+    assert opened == [[str(tmp_path / "unins000.exe")]] and refreshed == [True]
+
+
+@pytest.mark.parametrize(
+    "platform, app, can_delete, said",
+    [
+        # Windows without Ollama's uninstaller next to it (installed some other way).
+        ("win32", "ollama app.exe", False, ""),
+        # A Mac: moved to the Trash by hand.
+        ("darwin", "Ollama.app", False, "move Ollama.app to the Trash"),
+        # Running, but its files aren't found (another computer, a service).
+        ("win32", None, False, ""),
+    ],
+)
+def test_ollama_without_its_uninstaller_has_no_uninstall_button(
+    make_gui, monkeypatch, tmp_path, platform, app, can_delete, said
+):
+    import ollama_setup
+    import translate
+
+    use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3})
+    monkeypatch.setattr(ollama_setup.sys, "platform", platform)
+    if app:
+        (tmp_path / app).write_bytes(b"")
+    monkeypatch.setattr(
+        ollama_setup, "find_ollama_app", lambda: app and str(tmp_path / app)
+    )
+    gui, section = open_storage(make_gui)
+    row = get_row(section.model_rows, "Ollama")
+
+    assert row.can_delete is can_delete and said in row.description
+    assert ("Installed · " if app else "Running") in get_texts(section)
+
+
+def test_storage_refreshes_once_ollamas_uninstaller_has_removed_it(
+    make_gui, monkeypatch
+):
+    import ollama_setup
+
+    gui, section = open_storage(make_gui)
+    still_installed = iter([True, False])
+    monkeypatch.setattr(
+        ollama_setup, "is_ollama_installed", lambda: next(still_installed)
+    )
+    refreshed = []
+    monkeypatch.setattr(section, "refresh", lambda: refreshed.append(True))
+    monkeypatch.setattr(section, "refresh_translate_settings", lambda: None)
+
+    section.refresh_when_ollama_is_gone(seconds=5, every=0.01)
+    deadline = time.monotonic() + 5
+    while not refreshed and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert refreshed == [True]
+
+
+def storage_section_class():
+    from gui_classes.StorageSection import StorageSection
+
+    return StorageSection

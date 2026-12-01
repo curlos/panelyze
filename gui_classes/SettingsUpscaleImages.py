@@ -1,6 +1,5 @@
 import flet as ft
 from gui_classes.DropdownTextOptions import DropdownTextOptions
-from gui_classes import Nord
 from gui_classes.WrappingCheckbox import WrappingCheckbox
 from gui_classes.SettingsBase import SettingsBase
 
@@ -58,56 +57,32 @@ class SettingsUpscaleImages(SettingsBase):
                 value=self.page.client_storage.get("upscale_model"),
                 on_change=lambda e: self.change_setting("upscale_model", e.data),
                 descriptions=UPSCALE_MODEL_DESCRIPTIONS,
-            ),
-            ft.Dropdown(
-                border_radius=0,
+            ).with_description(),
+            DropdownTextOptions(
                 label="Upscale Ratio",
                 options=[
                     ft.dropdown.Option(str(upscale_ratio))
                     for upscale_ratio in self.upscale_ratios
                 ],
                 value=self.default_upscale_ratio,
-                text_style=ft.TextStyle(
-                    color=Nord.TEXT,  # Text color of the selected item
-                    size=14,  # Font size
-                ),
-                fill_color=Nord.SURFACE,  # Background color of the dropdown
-                border_color=Nord.BLUE,
-                max_menu_height=300,
                 on_change=lambda e: self.change_setting("upscale_ratio", e.data),
             ),
-            ft.Dropdown(
-                border_radius=0,
+            DropdownTextOptions(
                 label="Noise Level",
                 options=[
                     ft.dropdown.Option(str(noise_level))
                     for noise_level in self.noise_levels
                 ],
                 value=self.default_noise_level,
-                text_style=ft.TextStyle(
-                    color=Nord.TEXT,  # Text color of the selected item
-                    size=14,  # Font size
-                ),
-                fill_color=Nord.SURFACE,  # Background color of the dropdown
-                border_color=Nord.BLUE,
-                max_menu_height=300,
                 on_change=lambda e: self.change_setting("noise_level", e.data),
             ),
-            ft.Dropdown(
-                border_radius=0,
+            DropdownTextOptions(
                 label="Image Format",
                 options=[
                     ft.dropdown.Option(image_format)
                     for image_format in self.image_formats
                 ],
                 value=self.default_image_format,
-                text_style=ft.TextStyle(
-                    color=Nord.TEXT,  # Text color of the selected item
-                    size=14,  # Font size
-                ),
-                fill_color=Nord.SURFACE,  # Background color of the dropdown
-                border_color=Nord.BLUE,
-                max_menu_height=300,
                 on_change=lambda e: self.change_setting("image_format", e.data),
             ),
             # Upscaling an already big image (e.g. 8000px at 16x) would take forever for no visible gain.

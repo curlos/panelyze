@@ -18,6 +18,15 @@ from gui_classes.ProgressPanel import (
     report_output_folder,
     report_progress,
 )
+from gui_classes.TranslateView import get_translate_settings
+from translate import (
+    AUTOMATIC_CHOICES,
+    ENGINES,
+    TARGET_LANGUAGES,
+    get_automatic_models_text,
+    get_model_name,
+    get_usage_text,
+)
 from utils import (
     get_error_text,
     COMIC_FILE_EXTENSIONS,
@@ -45,23 +54,26 @@ class StepFailed(RuntimeError):
 # The steps always run in this order, so a later step can never come before an earlier one. Any combination of one or more steps can be picked.
 PIPELINE_STEPS = [
     "Download",
+    "Translate",
     "Panel-By-Panel",
     "Upscale Images",
     "Images To Video",
 ]
 
-# Each step saves to its own numbered folder inside the picked output directory, e.g. "<output>/2-panel-by-panel".
+# Each step saves to its own numbered folder inside the picked output directory, e.g. "<output>/3-panel-by-panel".
 PIPELINE_STEP_FOLDER_NAMES = {
     "Download": "1-download",
-    "Panel-By-Panel": "2-panel-by-panel",
-    "Upscale Images": "3-upscale-images",
-    "Images To Video": "4-images-to-video",
+    "Translate": "2-translate",
+    "Panel-By-Panel": "3-panel-by-panel",
+    "Upscale Images": "4-upscale-images",
+    "Images To Video": "5-images-to-video",
 }
 
 
 # What the last step of the pipeline makes, for the "Final result" part of the review.
 FINAL_RESULT_DESCRIPTIONS = {
     "Download": "The downloaded chapters",
+    "Translate": "The translated pages",
     "Panel-By-Panel": "The panels",
     "Upscale Images": "The upscaled images",
     "Images To Video": "The videos",
@@ -97,7 +109,7 @@ def get_next_step_input_directory(step, step_input_directory, step_output_direct
     Where a step saved its images, which is the folder the next step reads from.
     """
     if step == "Download":
-        # The downloaders save to "<output>/<series>/<chapter>/..." (a web page or an Internet Archive item to "<output>/<title>/..."). The next steps start from that one folder, so their folders are named after it ("2-panel-by-panel/One Piece"), not after "1-download". Several series (a MangaDex list) keep the whole folder.
+        # The downloaders save to "<output>/<series>/<chapter>/..." (a web page or an Internet Archive item to "<output>/<title>/..."). The next steps start from that one folder, so their folders are named after it ("3-panel-by-panel/One Piece"), not after "1-download". Several series (a MangaDex list) keep the whole folder.
         series_folders = [
             os.path.join(step_output_directory, name)
             for name in os.listdir(step_output_directory)
@@ -105,7 +117,7 @@ def get_next_step_input_directory(step, step_input_directory, step_output_direct
         ]
         return series_folders[0] if len(series_folders) == 1 else step_output_directory
 
-    # Panel-By-Panel (whose panels are never grouped by page in a Pipeline) and Upscale Images.
+    # Translate, Panel-By-Panel (whose panels are never grouped by page in a Pipeline) and Upscale Images.
     return os.path.join(step_output_directory, get_last_directory(step_input_directory))
 
 
@@ -201,6 +213,15 @@ def get_settings_review(storage, selected_steps, url=""):
 
     if "Download" in selected_steps:
         review.append(("Download", get_download_review(storage, url)))
+
+    if "Translate" in selected_steps:
+        settings = get_translate_settings(storage)
+        model = get_model_name(settings["model"])
+        # Automatic says which models it picks.
+        if settings["model"] in AUTOMATIC_CHOICES:
+            model += f", using {get_automatic_models_text(settings['model'], settings['target_language'])}"
+        details = f"Into {TARGET_LANGUAGES[settings['target_language']]}, {ENGINES[settings['engine']]}: {model}"
+        review.append(("Translate", details))
 
     if "Panel-By-Panel" in selected_steps:
         details = f"Magi AI Model, {get_reading_direction_review(storage, selected_steps)}, panels saved together (not grouped by page)"
@@ -937,6 +958,7 @@ class PipelineView(ft.Container):
 
         # The other steps run exactly like they do in their own tabs.
         step_views = {
+            "Translate": self.parent_gui.TranslateView,
             "Panel-By-Panel": self.parent_gui.MagiPanelByPanelView,
             "Upscale Images": self.parent_gui.UpscaleImagesView,
             "Images To Video": self.parent_gui.ImagesToVideoView,
@@ -967,3 +989,10 @@ class PipelineView(ft.Container):
 
         if not finished:
             raise StepFailed("see the error above")
+        # Pages kept untranslated would otherwise go on to the next steps unnoticed, and so would a cloud translator's tokens and cost (the step's own finished line is replaced at once).
+        if step == "Translate" and (step_view.skipped_pages or get_usage_text()):
+            add_line_to_terminal_output_list_view(
+                self.parent_gui.terminal_output.terminal_output_list_view,
+                step_view.get_finished_text(1),
+                color=Nord.YELLOW if step_view.skipped_pages else "white",
+            )

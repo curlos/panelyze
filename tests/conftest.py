@@ -37,6 +37,16 @@ def never_check_the_gpu_in_settings(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def start_with_no_cloud_tokens_counted():
+    """
+    The cloud translator's tokens are counted for the whole job (see "translate.count_tokens"), so each test starts from zero, as a job does.
+    """
+    import translate
+
+    translate.reset_cloud_usage()
+
+
+@pytest.fixture(autouse=True)
 def start_without_a_status_view(monkeypatch):
     """
     Each test starts without the Status view a test before it made (making one makes it the one that's reported to), so what one test reported never shows up in another.
@@ -77,6 +87,16 @@ def never_open_finder_windows(monkeypatch):
         PipelineView,
     ):
         monkeypatch.setattr(module, "open_directory", lambda path: None)
+
+
+@pytest.fixture(autouse=True)
+def sizes_counted_like_finder(monkeypatch):
+    """
+    The sizes in the tests are written the Mac's way (1 KB = 1000 bytes), on every computer. On Windows the app writes them like File Explorer, which is tested on its own (see "test_a_size_is_written_the_way_file_explorer_shows_it_on_windows").
+    """
+    from gui_classes import ProgressPanel
+
+    monkeypatch.setattr(ProgressPanel, "USE_FILE_EXPLORER_SIZES", False)
 
 
 @pytest.fixture(autouse=True)
@@ -128,3 +148,44 @@ def keep_storage_in_tmp_path(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(StorageSection, "LOG_FOLDER", str(tmp_path / "Logs"))
     monkeypatch.setattr(StorageSection, "open_directory", lambda path: None)
+
+
+@pytest.fixture(autouse=True)
+def never_ask_for_the_translators_model_lists(monkeypatch):
+    """
+    Translate's settings list the models Ollama has installed, or the ones an API key can use. Tests never ask Ollama or the internet for that (tests of "list_models" itself fake the answers).
+    """
+    import translate
+    from gui_classes import SettingsTranslate, TranslateView
+
+    monkeypatch.setattr(SettingsTranslate, "list_models", lambda engine, api_key="": [])
+    # Nor checks a cloud key with its service before a job (tested on its own: see "REAL_CHECK_CLOUD_KEY" in test_translate.py).
+    monkeypatch.setattr(
+        translate, "check_cloud_key", lambda engine, model, api_key: None
+    )
+    # Nor asks Ollama what a model can do (tested on its own: see "REAL_GET_OLLAMA_CAPABILITIES"); None is "can't say", so the image is sent.
+    monkeypatch.setattr(translate, "get_ollama_capabilities", lambda model: None)
+    monkeypatch.setattr(SettingsTranslate, "list_installed_ollama_models", lambda: {})
+    # The default Ollama model depends on what's downloaded and the free disk space: none, and plenty.
+    monkeypatch.setattr(translate, "list_installed_ollama_models", lambda: {})
+    # Translate's own check before a job: Ollama not running, so it never downloads a model in a test.
+    monkeypatch.setattr(TranslateView, "list_installed_ollama_models", lambda: None)
+    monkeypatch.setattr(translate, "get_free_disk_gb", lambda: 100)
+    # Never the real Ollama's graphics setting (it restarts Ollama), nor its log (see "ollama_gpu.py", tested on its own).
+    monkeypatch.setattr(
+        TranslateView, "make_ollama_use_the_graphics_card", lambda report: None
+    )
+    monkeypatch.setattr(translate, "get_ollama_built_in_graphics", lambda: None)
+    # Never starts or installs the real Ollama (tested on its own, in test_ollama_setup.py): a Translate job finds it not running, and it counts as not installed.
+    import ollama_setup
+
+    monkeypatch.setattr(TranslateView, "make_sure_ollama_runs", lambda **kwargs: False)
+    monkeypatch.setattr(ollama_setup, "find_ollama_app", lambda: None)
+    monkeypatch.setattr(ollama_setup, "find_ollama_command", lambda: None)
+
+    def never(*args, **kwargs):
+        raise AssertionError("a test tried to start or install the real Ollama")
+
+    monkeypatch.setattr(ollama_setup, "open_ollama", never)
+    monkeypatch.setattr(ollama_setup, "install_ollama", never)
+    monkeypatch.setattr(ollama_setup, "open_ollama_uninstaller", never)

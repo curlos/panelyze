@@ -30,6 +30,8 @@ PROGRESS_FIELDS = (
     "upcoming_stages",
     # Where the AI model of the job runs ("AMD Radeon RX 6700 XT", "Apple M1", "CPU"; see "magi.get_device_name").
     "device",
+    # The AI model the job uses, by name ("PLaMo 3 Translate 8B"): shown in color in the status line.
+    "model",
     # When a Pipeline started (time.monotonic()), so its total time can be shown next to each step's. It's not cleared between steps.
     "total_started_at",
 )
@@ -318,6 +320,7 @@ class ProgressPanel(ft.Container):
         self.stage = None
         self.upcoming_stages = ()
         self.device = None
+        self.model = None
 
     def start(self, title):
         self.clear_progress()
@@ -611,7 +614,23 @@ class ProgressPanel(ft.Container):
         )
         self.title_text.color = MUTED_COLOR if self.state == IDLE else Nord.TEXT
         self.show_count_and_device()
-        set_text_with_links(self.status_text, self.get_status_text())
+        status_text = self.get_status_text()
+        set_text_with_links(self.status_text, status_text)
+        # The model's name in color, like the GPU's in the count's line, in the parts that aren't links (which stay clickable).
+        if self.model and self.model in status_text:
+            spans = self.status_text.spans or [ft.TextSpan(status_text)]
+            self.status_text.value = None
+            self.status_text.spans = [
+                piece
+                for span in spans
+                for piece in (
+                    [span]
+                    if span.on_click
+                    else Nord.get_highlighted_spans(
+                        span.text or "", [self.model], Nord.DEVICE
+                    )
+                )
+            ]
         # No empty line (e.g. before any job, or a step with nothing to explain).
         self.status_text.visible = bool(
             self.status_text.value or self.status_text.spans

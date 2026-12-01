@@ -15,7 +15,14 @@ REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def test_pyright_finds_no_type_errors():
     # The same check as "npx --yes pyright@1.1.414" in DEVELOPING.md (its settings are in pyproject.toml). About 12 seconds.
     result = subprocess.run(
-        ["npx", "--yes", "pyright@1.1.414", "--pythonpath", sys.executable],
+        # The full path: on Windows it's "npx.cmd", which isn't found by its name alone.
+        [
+            shutil.which("npx") or "npx",
+            "--yes",
+            "pyright@1.1.414",
+            "--pythonpath",
+            sys.executable,
+        ],
         cwd=REPO_DIR,
         capture_output=True,
         text=True,

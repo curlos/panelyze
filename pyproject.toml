@@ -1,7 +1,7 @@
 [tool.pyright]
 typeCheckingMode = "standard"
-# The copied code (Magi from Hugging Face, the comix.to downloader) and old experiments aren't checked. Setting "exclude" replaces Pyright's defaults, so the venvs, build folders and hidden folders are listed too.
-exclude = ["magi_model", "experiments", "comix_downloader", "venv", "venv-*", "dist", "build-assets", "**/node_modules", "**/__pycache__", "**/.*"]
+# The copied code (Magi from Hugging Face, the comix.to downloader), old experiments and the benchmark scripts (some use packages only installed to benchmark them, e.g. PaddleOCR) aren't checked. Setting "exclude" replaces Pyright's defaults, so the venvs, build folders and hidden folders are listed too.
+exclude = ["magi_model", "experiments", "comix_downloader", "venv", "venv-*", "dist", "build-assets", "benchmarks/scripts", "**/node_modules", "**/__pycache__", "**/.*"]
 extraPaths = ["comix_downloader"]
 
 [tool.ruff]
