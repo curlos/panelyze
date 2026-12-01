@@ -19,6 +19,7 @@ from download_from_internet_archive import get_item_identifier
 from utils import (
     get_error_text,
     DownloadCancelled,
+    open_picker,
     DownloadSummary,
     count_images,
     copy_from_library,
@@ -288,7 +289,7 @@ class MangaDexDownloaderView(ft.Container):
                     icon_color=Nord.TEXT,
                     style=Nord.icon_button_style(),
                     tooltip=Nord.tooltip("Pick a different output folder"),
-                    on_click=lambda e: self.pick_files_dialog.get_directory_path(),
+                    on_click=lambda e: open_picker(self.pick_files_dialog),
                     # Running from source, everything goes to the repo's own folder (see "can_pick_output_folders").
                     visible=can_pick_output_folders(),
                 ),

@@ -13,6 +13,7 @@ import sys
 import os
 import platform
 import threading
+from types import SimpleNamespace
 import zipfile
 import flet as ft
 import math
@@ -31,6 +32,49 @@ def open_directory(path):
         subprocess.run(["xdg-open", path])
     else:
         raise OSError(f"Unsupported operating system: {platform.system()}")
+
+
+def open_picker(picker, extensions=None):
+    """
+    Opens a Flet picker: a folder picker, or a file picker for files with one of "extensions". On a Mac it's the Mac's own instead (Flet 0.28's doesn't open there), and what's picked goes to the picker's "on_result" like Flet's result does.
+    """
+    if platform.system() != "Darwin":
+        if extensions is None:
+            picker.get_directory_path()
+        else:
+            picker.pick_files(
+                allow_multiple=True,
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=[extension.lstrip(".") for extension in extensions],
+            )
+        return
+
+    if extensions is None:
+        script = "POSIX path of (choose folder)"
+    else:
+        types = ", ".join(f'"{extension.lstrip(".")}"' for extension in extensions)
+        script = (
+            f"set picked to choose file of type {{{types}}} with multiple selections allowed\n"
+            'set paths to ""\n'
+            "repeat with picked_file in picked\n"
+            "set paths to paths & POSIX path of picked_file & linefeed\n"
+            "end repeat\n"
+            "return paths"
+        )
+    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    # Cancel makes osascript fail (error -128), and is passed on as nothing picked, like Flet does. A folder's path ends with "/".
+    paths = (
+        [path.rstrip("/") or "/" for path in result.stdout.split("\n") if path]
+        if result.returncode == 0
+        else []
+    )
+    if result.returncode != 0 and "-128" not in result.stderr:
+        print(f"ERROR: Couldn't open the Mac's picker: {result.stderr.strip()}")
+    if extensions is None:
+        event = SimpleNamespace(path=paths[0] if paths else None)
+    else:
+        event = SimpleNamespace(files=[SimpleNamespace(path=path) for path in paths])
+    picker.on_result(event)
 
 
 def add_line_to_terminal_output_list_view(

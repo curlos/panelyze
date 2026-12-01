@@ -108,7 +108,10 @@ def test_on_a_mac_the_tabs_go_in_the_title_bar_and_drag_the_window(
     gui = make_gui()
 
     assert gui.page.window.title_bar_hidden
-    assert isinstance(gui.title_bar, ft.WindowDragArea)
+    assert isinstance(gui.title_bar, ft.GestureDetector)
+    assert gui.title_bar.on_pan_start
+    # Listening for a double-click would make every click on a tab wait about 0.3 seconds.
+    assert not gui.title_bar.on_double_tap
     # Room for the red, yellow and green buttons.
     assert gui.app_bar.padding.left == 78
 
@@ -125,7 +128,7 @@ def test_elsewhere_the_window_keeps_its_title_bar(make_gui):
     gui = make_gui()
 
     assert not gui.page.window.title_bar_hidden
-    assert not isinstance(gui.title_bar, ft.WindowDragArea)
+    assert not isinstance(gui.title_bar, ft.GestureDetector)
 
 
 def test_the_tabs_wrap_onto_another_line_when_they_do_not_fit(make_gui):

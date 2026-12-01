@@ -315,8 +315,11 @@ class GUI:
             bgcolor=Nord.SURFACE,
         )
         if self.tabs_in_title_bar:
-            # Dragging it moves the window. Double-clicking it doesn't zoom the window: listening for a double-click would make every click on a tab wait about 0.3 seconds, to see if a second click comes.
-            self.title_bar = ft.WindowDragArea(self.title_bar, maximizable=False)
+            # Dragging it moves the window. Double-clicking it doesn't zoom the window: listening for a double-click would make every click on a tab wait about 0.3 seconds, to see if a second click comes. Flet 0.28's WindowDragArea always listens for one, so this is its drag part alone.
+            self.title_bar = ft.GestureDetector(
+                content=self.title_bar,
+                on_pan_start=lambda e: self.page.window.start_dragging(),
+            )
 
         self.content_container = ft.Container(
             content=self.view_slot, width=content_width
