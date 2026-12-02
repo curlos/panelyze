@@ -3571,7 +3571,7 @@ def test_translate_s_models_are_unloaded_when_a_translation_ends(make_gui, monke
         translate_view_module, "free_translate_models", lambda: freed.append(True)
     )
 
-    def fake_job(self, input_directory, output_directory):
+    def fake_job(self, input_directory, output_directory, only_folders=()):
         # Freed after each job, not before.
         freed_before_each_job.append(len(freed))
         self.settings = {**SETTINGS, "engine": next(engines)}

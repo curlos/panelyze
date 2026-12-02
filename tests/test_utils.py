@@ -1,10 +1,12 @@
 import pytest
 from types import SimpleNamespace
+import io
 import os
 import shutil
 import sys
 from typing import Any, cast
 
+from tests.fake_pages import TINY_IMAGE
 import utils
 from utils import (
     ProcessManager,
@@ -138,7 +140,7 @@ def test_list_images_is_in_natural_order_and_skips_other_files(tmp_path):
         "notes.txt",
         "._page_3.png",
     ]:
-        (tmp_path / name).write_bytes(b"")
+        (tmp_path / name).write_bytes(TINY_IMAGE)
 
     file_names = [os.path.basename(path) for path in utils.list_images(str(tmp_path))]
 
@@ -758,16 +760,16 @@ def test_a_picked_series_folder_says_how_many_chapters_and_pages_it_has(tmp_path
     make_chapter_folder(series / "Ch 1", 20)
     make_chapter_folder(series / "Ch 2", 22)
 
-    assert utils.get_input_summary(str(series)) == "2 chapters · 42 pages"
+    assert utils.get_input_summary(str(series)) == "2 folders · 42 images"
 
 
 def test_a_single_folder_of_images_only_says_how_many_pages(tmp_path):
     chapter = tmp_path / "Ch 1"
     make_chapter_folder(chapter, 1)
-    assert utils.get_input_summary(str(chapter)) == "1 page"
+    assert utils.get_input_summary(str(chapter)) == "1 image"
 
     make_chapter_folder(tmp_path / "Ch 2", 22)
-    assert utils.get_input_summary(str(tmp_path / "Ch 2")) == "22 pages"
+    assert utils.get_input_summary(str(tmp_path / "Ch 2")) == "22 images"
 
 
 def test_a_folder_without_images_gives_a_warning(tmp_path):
@@ -800,8 +802,8 @@ def test_picked_images_and_comic_files_are_counted(tmp_path):
     pdf = str(tmp_path / "Two.pdf")
     pages[0].save(pdf, save_all=True, append_images=pages[1:])
 
-    assert utils.get_input_summary(comic_paths=[cbz]) == "1 chapter · 2 pages"
-    assert utils.get_input_summary(comic_paths=[cbz, pdf]) == "2 chapters · 5 pages"
+    assert utils.get_input_summary(comic_paths=[cbz]) == "1 comic file · 2 images"
+    assert utils.get_input_summary(comic_paths=[cbz, pdf]) == "2 comic files · 5 images"
 
 
 def test_a_cbr_is_counted_as_a_chapter_without_its_pages(tmp_path):
@@ -809,7 +811,7 @@ def test_a_cbr_is_counted_as_a_chapter_without_its_pages(tmp_path):
     cbz = make_comic_file(tmp_path / "New.cbz", {"1.png": b"1"})
 
     # A .cbr's pages can't be counted without opening it, so no total is shown.
-    assert utils.get_input_summary(comic_paths=[cbr, cbz]) == "2 chapters"
+    assert utils.get_input_summary(comic_paths=[cbr, cbz]) == "2 comic files"
 
 
 def test_a_cancel_clicked_before_the_job_set_what_it_stops_stops_it_right_away():
@@ -1262,8 +1264,13 @@ def test_a_download_that_ends_early_is_an_error(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     "returncode, stdout, extensions, expected",
     [
-        (0, "/Users/me/Manga/\n", None, SimpleNamespace(path="/Users/me/Manga")),
-        (1, "/ignored\n", None, SimpleNamespace(path=None)),
+        (
+            0,
+            "/Users/me/Manga/\n",
+            None,
+            SimpleNamespace(path="/Users/me/Manga", paths=["/Users/me/Manga"]),
+        ),
+        (1, "/ignored\n", None, SimpleNamespace(path=None, paths=[])),
         (
             0,
             "/Users/me/a.jpg\n/Users/me/b.png\n",
@@ -1301,6 +1308,65 @@ def test_open_picker_uses_the_macs_own_picker(
         assert [file.path for file in results[0].files] == expected
 
 
+def test_the_macs_folder_picker_can_pick_several_folders(monkeypatch):
+    monkeypatch.setattr(utils.platform, "system", lambda: "Darwin")
+    scripts = []
+
+    def fake_run(command, **kwargs):
+        scripts.append(command[2])
+        return SimpleNamespace(
+            returncode=0, stdout="/Manga/Ch 27/\n/Manga/Ch 28/\n", stderr=""
+        )
+
+    monkeypatch.setattr(utils.subprocess, "run", fake_run)
+    results = []
+
+    utils.open_picker(SimpleNamespace(on_result=results.append), several_folders=True)
+
+    assert "choose folder with multiple selections allowed" in scripts[0]
+    assert results == [
+        SimpleNamespace(path="/Manga/Ch 27", paths=["/Manga/Ch 27", "/Manga/Ch 28"])
+    ]
+    # Without it (e.g. the output folder): just one.
+    utils.open_picker(SimpleNamespace(on_result=results.append))
+    assert "multiple" not in scripts[1]
+
+
+def test_several_folders_use_windows_own_picker_or_flets_if_it_fails(monkeypatch):
+    monkeypatch.setattr(utils.platform, "system", lambda: "Windows")
+    results, calls = [], []
+    picker = SimpleNamespace(
+        on_result=results.append,
+        get_directory_path=lambda: calls.append("Flet's folder picker"),
+    )
+    monkeypatch.setattr(
+        utils,
+        "pick_folders_on_windows",
+        lambda: ["C:\\Manga\\Ch 27", "C:\\Manga\\Ch 28"],
+    )
+
+    utils.open_picker(picker, several_folders=True)
+
+    assert results == [
+        SimpleNamespace(
+            path="C:\\Manga\\Ch 27", paths=["C:\\Manga\\Ch 27", "C:\\Manga\\Ch 28"]
+        )
+    ]
+    assert calls == []
+
+    # It can't be opened (e.g. an older Windows): one folder at a time, with Flet's.
+    def broken():
+        raise OSError("no picker")
+
+    monkeypatch.setattr(utils, "pick_folders_on_windows", broken)
+    utils.open_picker(picker, several_folders=True)
+    assert calls == ["Flet's folder picker"]
+    # Cancel: nothing picked.
+    monkeypatch.setattr(utils, "pick_folders_on_windows", lambda: [])
+    utils.open_picker(picker, several_folders=True)
+    assert results[-1] == SimpleNamespace(path=None, paths=[])
+
+
 def test_open_picker_uses_flets_picker_on_windows(monkeypatch):
     monkeypatch.setattr(utils.platform, "system", lambda: "Windows")
     calls = []
@@ -1313,3 +1379,228 @@ def test_open_picker_uses_flets_picker_on_windows(monkeypatch):
     utils.open_picker(picker, [".jpg", ".png"])
 
     assert calls == ["folder", ["jpg", "png"]]
+
+
+def open_preview(page):
+    """
+    The small copy of a page, opened with Pillow.
+    """
+    from PIL import Image
+
+    image_bytes = utils.get_preview_image(page)
+    assert image_bytes
+    return Image.open(io.BytesIO(image_bytes))
+
+
+def save_image(path, size, color="red"):
+    from PIL import Image
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", size, color).save(path)
+    return str(path)
+
+
+def test_the_preview_of_a_folder_of_chapters_is_the_first_chapter_s_pages(tmp_path):
+    series = tmp_path / "Dragon Ball"
+    make_chapter_folder(series / "Ch 1", 3)
+    make_chapter_folder(series / "Ch 2", 2)
+    make_chapter_folder(series / "Ch 3", 2)
+    # Not pages: never shown or counted.
+    (series / "Ch 1" / "notes.txt").write_text("hi")
+    (series / "Ch 1" / "clip.mp4").write_bytes(b"video")
+    (series / "Empty").mkdir()
+
+    pages, label, more_text = utils.get_input_preview(str(series))
+
+    assert pages == [str(series / "Ch 1" / f"{number}.png") for number in (1, 2, 3)]
+    assert (label, more_text) == ("Ch 1", "+2 folders")
+
+
+def test_the_preview_of_a_folder_with_images_and_subfolders_is_its_own_images(
+    tmp_path,
+):
+    folder = tmp_path / "Mixed"
+    make_chapter_folder(folder / "A extras", 2)
+    for number in (10, 2, 1):
+        (folder / f"page_{number}.png").write_bytes(b"image")
+
+    pages, label, more_text = utils.get_input_preview(str(folder))
+
+    # In reading order (page_2 before page_10), like the job.
+    assert [os.path.basename(str(page)) for page in pages] == [
+        "page_1.png",
+        "page_2.png",
+        "page_10.png",
+    ]
+    assert (label, more_text) == ("", "+1 folder")
+
+
+def test_the_preview_of_one_chapter_has_nothing_more(tmp_path):
+    make_chapter_folder(tmp_path / "Ch 1", 2)
+
+    assert utils.get_input_preview(str(tmp_path / "Ch 1"))[1:] == ("", "")
+    assert utils.get_input_preview(str(tmp_path / "Gone")) == ([], "", "")
+    assert utils.get_input_preview(str(tmp_path)) == (
+        [str(tmp_path / "Ch 1" / "1.png"), str(tmp_path / "Ch 1" / "2.png")],
+        "Ch 1",
+        "",
+    )
+
+
+def test_the_preview_of_picked_images_is_those_images():
+    assert utils.get_input_preview(image_paths=["/a/1.png", "/a/2.png"]) == (
+        ["/a/1.png", "/a/2.png"],
+        "",
+        "",
+    )
+
+
+def test_the_preview_of_comic_files_is_the_first_file_s_pages(tmp_path):
+    from PIL import Image
+
+    cbz = make_comic_file(
+        tmp_path / "One.cbz",
+        {
+            "p10.png": b"1",
+            "p2.png": b"2",
+            "ComicInfo.xml": b"x",
+            "__MACOSX/._1.png": b"m",
+        },
+    )
+    pages = [Image.new("RGB", (50, 80), "red") for _ in range(3)]
+    pdf = str(tmp_path / "Two.pdf")
+    pages[0].save(pdf, save_all=True, append_images=pages[1:])
+    cbr = make_comic_file(tmp_path / "Old.cbr", {"1.jpg": b"1"})
+
+    assert utils.get_input_preview(comic_paths=[cbz, pdf, cbr]) == (
+        [(cbz, "p2.png"), (cbz, "p10.png")],
+        "",
+        "+2 comic files",
+    )
+    assert utils.get_input_preview(comic_paths=[pdf]) == (
+        [(pdf, 0), (pdf, 1), (pdf, 2)],
+        "",
+        "",
+    )
+    # A .cbr is only opened when the job runs.
+    assert utils.get_input_preview(comic_paths=[cbr])[0] == []
+
+
+def test_small_copies_are_made_of_images_inside_comic_files(tmp_path):
+    import zipfile
+    from PIL import Image
+
+    page = io.BytesIO()
+    Image.new("RGB", (600, 900), "blue").save(page, "PNG")
+    cbz = str(tmp_path / "One.cbz")
+    with zipfile.ZipFile(cbz, "w") as comic_file:
+        comic_file.writestr("1.png", page.getvalue())
+    pdf = str(tmp_path / "Two.pdf")
+    Image.new("RGB", (600, 900), "red").save(pdf)
+
+    for page in ((cbz, "1.png"), (pdf, 0)):
+        with open_preview(page) as copy:
+            assert copy.height == utils.PREVIEW_IMAGE_HEIGHT
+            assert abs(copy.width - 160) <= 1
+        assert utils.get_page_size(page) in ((600, 900), (600.0, 900.0))
+
+
+def test_a_small_copy_is_kept_in_memory_and_made_again_when_the_page_changes(
+    tmp_path, monkeypatch
+):
+    page = save_image(tmp_path / "1.jpg", (1560, 2400))
+
+    with open_preview(page) as copy:
+        assert copy.size == (156, 240)
+    assert len(utils.preview_images) == 1
+    # Kept: not made again.
+    made = []
+    real_make_preview_image = utils.make_preview_image
+    monkeypatch.setattr(
+        utils, "make_preview_image", lambda page: made.append(page) or b""
+    )
+    utils.get_preview_image(page)
+    assert made == []
+    monkeypatch.setattr(utils, "make_preview_image", real_make_preview_image)
+
+    # Changed: a new copy.
+    save_image(tmp_path / "1.jpg", (2400, 1560), "green")
+    os.utime(page, (1, 1))
+    with open_preview(page) as copy:
+        assert copy.size == (369, 240)
+    assert len(utils.preview_images) == 2
+
+
+def test_only_the_newest_small_copies_are_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(utils, "PREVIEW_IMAGES_KEPT", 2)
+    pages = [save_image(tmp_path / f"{number}.png", (8, 8)) for number in range(3)]
+
+    for page in pages:
+        utils.get_preview_image(page)
+
+    assert [os.path.basename(key[0]) for key in utils.preview_images] == [
+        "1.png",
+        "2.png",
+    ]
+
+
+def test_a_webtoon_strip_s_small_copy_is_its_top_part_fading_out(tmp_path):
+
+    strip = save_image(tmp_path / "strip.png", (600, 17_600))
+
+    with open_preview(strip) as copy:
+        # 1:2, like the tallest tile.
+        assert copy.size == (120, 240)
+        assert copy.mode == "RGBA"
+        assert copy.getchannel("A").getpixel((60, 10)) == 255
+        assert cast(int, copy.getchannel("A").getpixel((60, 239))) < 20
+
+
+def test_a_wide_panorama_s_small_copy_is_shown_whole(tmp_path):
+
+    panorama = save_image(tmp_path / "wide.png", (4000, 1000))
+
+    with open_preview(panorama) as copy:
+        assert copy.size == (480, 120)
+
+
+def test_a_broken_image_has_no_small_copy(tmp_path):
+    broken = tmp_path / "broken.jpg"
+    broken.write_bytes(b"not an image")
+
+    assert utils.get_preview_image(str(broken)) is None
+    assert utils.get_preview_image(str(tmp_path / "gone.jpg")) is None
+    assert utils.get_page_size(str(broken)) is None
+
+
+def test_the_tiles_take_the_median_shape_of_the_pages_kept_between_1_2_and_2_1():
+    pages = [(1560, 2400), (1500, 2400), (3000, 2400)]
+    # The middle one: the wide double page doesn't change it.
+    assert utils.get_preview_tile_ratio(pages) == 1560 / 2400
+    assert utils.get_preview_tile_ratio([(1920, 1080)] * 3 + [None]) == 1920 / 1080
+    assert utils.get_preview_tile_ratio([(600, 17_600)]) == 0.5
+    assert utils.get_preview_tile_ratio([(8000, 100)]) == 2
+    assert utils.get_preview_tile_ratio([None]) == utils.DEFAULT_PREVIEW_RATIO
+
+
+def test_a_shortcut_back_up_the_folders_doesn_t_find_a_chapter_again(tmp_path):
+    make_chapter_folder(tmp_path / "Series" / "Ch 1", 1)
+    # A shortcut (symlink) inside the chapter, back to the series. Windows only lets an admin (or Developer Mode) make one.
+    try:
+        os.symlink(tmp_path / "Series", tmp_path / "Series" / "Ch 1" / "back")
+    except OSError:
+        pytest.skip("This computer doesn't allow making symlinks.")
+    # And two shortcuts to the same folder somewhere else.
+    make_chapter_folder(tmp_path / "Elsewhere" / "Extras", 1)
+    os.symlink(tmp_path / "Elsewhere" / "Extras", tmp_path / "Series" / "Extras A")
+    os.symlink(tmp_path / "Elsewhere" / "Extras", tmp_path / "Series" / "Extras B")
+
+    folders = [
+        os.path.relpath(folder, tmp_path)
+        for folder, _ in utils.get_image_folders(str(tmp_path / "Series"))
+    ]
+
+    assert folders == [
+        os.path.join("Series", "Ch 1"),
+        os.path.join("Series", "Extras A"),
+    ]

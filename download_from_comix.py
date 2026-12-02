@@ -16,6 +16,7 @@ from utils import (
     set_cancel_click,
     get_library_directory,
     is_download_intact,
+    natural_sort_key,
     pluralize,
     read_download_info,
     write_download_info,
@@ -396,6 +397,7 @@ def download_from_comix(
             return DownloadSummary(
                 f"Already downloaded: {manga.title} chapter {info.get('chapter_number')} · {pluralize(info['pages'], 'page')}",
                 folder,
+                [folder],
             )
     print(f"Found {manga.title}. Getting its chapter list (this can take a minute)...")
     report_progress(
@@ -446,6 +448,11 @@ def download_from_comix(
         chapters = chapters_to_download
 
     series_folder = os.path.join(output_directory, manga.get_safe_title())
+    # The chapters asked for that were already there count as what was downloaded too, so the later tabs get everything the link asked for.
+    already_there_folders = [
+        get_chapter_folder(output_directory, manga, chapter)
+        for chapter, _ in already_there
+    ]
     if not chapters:
         only_folder = (
             get_chapter_folder(output_directory, manga, already_there[0][0])
@@ -453,7 +460,9 @@ def download_from_comix(
             else series_folder
         )
         return DownloadSummary(
-            get_comix_summary(manga, [], 0, already_there), only_folder
+            get_comix_summary(manga, [], 0, already_there),
+            only_folder,
+            [folder for folder in already_there_folders if os.path.isdir(folder)],
         )
 
     print(f"Downloading {len(chapters)} chapter(s) of {manga.title}:")
@@ -565,4 +574,12 @@ def download_from_comix(
             manga, downloaded_chapters, page_count, already_there, failed
         ),
         downloaded_folder,
+        sorted(
+            {
+                folder
+                for folder in chapter_folders + already_there_folders
+                if os.path.isdir(folder)
+            },
+            key=natural_sort_key,
+        ),
     )

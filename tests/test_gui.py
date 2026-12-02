@@ -368,7 +368,7 @@ def test_picked_images_are_processed_like_a_folder_then_cleaned_up(make_gui, tmp
     directories = gui.MagiPanelByPanelView.pick_input_output_directories_container
     seen_during_job = {}
 
-    def fake_job(input_directory, output_directory):
+    def fake_job(input_directory, output_directory, only_folders):
         seen_during_job["input_directory"] = input_directory
         seen_during_job["images"] = sorted(os.listdir(input_directory))
 
@@ -401,7 +401,7 @@ def test_picked_comic_files_are_processed_like_a_folder_in_each_tab(make_gui, tm
     gui = make_gui()
     directories = gui.UpscaleImagesView.pick_input_output_directories_container
     seen_during_job = []
-    directories.on_submit = lambda input_directory, output_directory: (
+    directories.on_submit = lambda input_directory, output_directory, *_: (
         seen_during_job.append((input_directory, sorted(os.listdir(input_directory))))
     )
     directories.output_directory = str(tmp_path / "out")
@@ -651,7 +651,9 @@ def test_picking_new_images_during_a_job_never_deletes_them(make_gui, tmp_path):
     gui = make_gui()
     directories = gui.MagiPanelByPanelView.pick_input_output_directories_container
 
-    def job_while_the_user_picks_other_images(input_directory, output_directory):
+    def job_while_the_user_picks_other_images(
+        input_directory, output_directory, only_folders
+    ):
         directories.pick_input_images_result(
             fake_event(files=[SimpleNamespace(path=str(other_folder / "page_1.png"))])
         )
@@ -681,7 +683,7 @@ def test_a_picked_input_shows_what_was_found_in_it(make_gui, tmp_path):
 
     directories.pick_input_files_result(fake_event(path=str(series)))
     assert directories.input_directory_row_text.value == "One Piece"
-    assert directories.input_summary_text.value == "2 chapters · 5 pages"
+    assert directories.input_summary_text.value == "2 folders · 5 images"
     assert directories.selected_input_directory_row.visible
     assert not directories.pick_input_directory_column.visible
 
@@ -742,7 +744,7 @@ def test_a_job_tab_can_not_be_changed_while_its_job_runs(make_gui, tmp_path):
     (tmp_path / "Ch 1" / "1.png").write_bytes(b"image")
     directories.set_input_directory(str(tmp_path / "Ch 1"))
     locked_during_the_job = []
-    directories.on_submit = lambda input_directory, output_directory: (
+    directories.on_submit = lambda input_directory, output_directory, *_: (
         locked_during_the_job.append(
             [control.disabled for control in get_locked_controls(directories)]
         )
@@ -763,7 +765,7 @@ def test_a_job_tab_is_unlocked_again_when_its_job_fails(make_gui, tmp_path):
     (tmp_path / "Ch 1").mkdir()
     directories.set_input_directory(str(tmp_path / "Ch 1"))
 
-    def failing_job(input_directory, output_directory):
+    def failing_job(input_directory, output_directory, only_folders):
         raise RuntimeError("It broke.")
 
     directories.on_submit = failing_job
@@ -1180,3 +1182,251 @@ def test_settings_are_still_read_after_their_tab_is_left():
 
     assert settings.page is None
     assert page.client_storage.get("translate_engine") == "claude"
+
+
+def save_pages(folder, count, size=(60, 90)):
+    from PIL import Image
+
+    folder.mkdir(parents=True, exist_ok=True)
+    for number in range(1, count + 1):
+        Image.new("RGB", size, "white").save(folder / f"{number}.jpg")
+
+
+def get_preview(row):
+    """
+    What a row of thumbnails shows once its images are loaded: the label, how many tiles have their image, and the cards' text (the cards are what can be clicked).
+    """
+    if row.loading_thread:
+        row.loading_thread.join()
+    tiles = [tile for tile in row.tiles_row.controls if not tile.on_click]
+    cards = [tile for tile in row.tiles_row.controls if tile.on_click]
+    return (
+        row.label_text.value if row.label_text.visible else "",
+        sum(isinstance(tile.content, ft.Image) for tile in tiles),
+        [
+            " ".join(
+                str(text.value)
+                for text in get_all_controls(card)
+                if isinstance(text, ft.Text)
+            )
+            for card in cards
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    "view_name",
+    ["TranslateView", "MagiPanelByPanelView", "UpscaleImagesView", "ImagesToVideoView"],
+)
+def test_a_picked_folder_shows_its_first_images_and_the_rest_open_in_finder(
+    make_gui, tmp_path, monkeypatch, view_name
+):
+    from gui_classes import InputPreviewRow
+
+    gui = make_gui()
+    opened = []
+    monkeypatch.setattr(InputPreviewRow, "open_directory", opened.append)
+    directories = getattr(gui, view_name).pick_input_output_directories_container
+    save_pages(tmp_path / "Ch 1", 30)
+
+    directories.set_input_directory(str(tmp_path / "Ch 1"))
+
+    row = directories.input_preview
+    assert get_preview(row) == ("", 5, ["+25 images"])
+    assert row.visible and not row.warning_text.visible
+    # Every tile has the images' shape.
+    assert {tile.width for tile in row.tiles_row.controls} == {80}
+
+    row.tiles_row.controls[-1].on_click(fake_event())
+    assert opened == [str(tmp_path / "Ch 1")]
+
+    directories.handle_clear_input_directory(fake_event())
+    assert not row.visible
+    assert row.tiles_row.controls == []
+
+
+def test_a_series_shows_its_first_chapter_and_how_many_more(make_gui, tmp_path):
+    gui = make_gui()
+    directories = gui.MagiPanelByPanelView.pick_input_output_directories_container
+    # In number order: "Ch 2" is before "Ch 10", not after it.
+    for chapter in ("Ch 10", "Ch 2", "Ch 3"):
+        save_pages(tmp_path / "Series" / chapter, 3)
+
+    directories.set_input_directory(str(tmp_path / "Series"))
+
+    assert get_preview(directories.input_preview) == ("Ch 2", 3, ["+2 folders"])
+
+
+def test_picked_images_and_comic_files_show_their_pages(make_gui, tmp_path):
+    import zipfile
+
+    gui = make_gui()
+    directories = gui.TranslateView.pick_input_output_directories_container
+    save_pages(tmp_path / "Ch 1", 2)
+    (tmp_path / "Ch 1" / "broken.jpg").write_bytes(b"not an image")
+    images = [str(tmp_path / "Ch 1" / name) for name in ("1.jpg", "broken.jpg")]
+
+    directories.pick_input_images_result(
+        SimpleNamespace(files=[SimpleNamespace(path=path) for path in images])
+    )
+    # The broken image's tile says so, and so does the line under the row.
+    row = directories.input_preview
+    assert get_preview(row) == ("", 1, [])
+    assert row.tiles_row.controls[1].content.controls[1].value == "Can't be read"
+    assert row.warning_text.visible
+    assert row.warning_text.value == (
+        "1 image can't be read, so the job will skip it. broken.jpg is damaged or not really an image."
+    )
+
+    cbz = tmp_path / "One.cbz"
+    with zipfile.ZipFile(cbz, "w") as comic_file:
+        comic_file.write(tmp_path / "Ch 1" / "1.jpg", "1.jpg")
+    other_cbz = tmp_path / "Two.cbz"
+    other_cbz.write_bytes(cbz.read_bytes())
+    directories.pick_input_comic_files_result(
+        SimpleNamespace(
+            files=[SimpleNamespace(path=str(cbz)), SimpleNamespace(path=str(other_cbz))]
+        )
+    )
+    assert get_preview(directories.input_preview) == ("", 1, ["+1 comic file"])
+
+
+def test_the_pipeline_shows_the_picked_input_s_first_pages(make_gui, tmp_path):
+    gui = make_gui()
+    save_pages(tmp_path / "Ch 1", 7)
+
+    gui.PipelineView.handle_directory_picked(
+        SimpleNamespace(path=str(tmp_path / "Ch 1")), "input"
+    )
+
+    assert get_preview(gui.PipelineView.input_preview) == ("", 5, ["+2 images"])
+
+
+def test_a_new_input_never_shows_the_last_one_s_thumbnails(make_gui, tmp_path):
+    import threading
+    from gui_classes import InputPreviewRow
+
+    gui = make_gui()
+    directories = gui.TranslateView.pick_input_output_directories_container
+    save_pages(tmp_path / "Slow", 7)
+    save_pages(tmp_path / "Fast", 2)
+    row = directories.input_preview
+    real_get_input_preview = InputPreviewRow.get_input_preview
+    slow_can_finish = threading.Event()
+
+    def get_input_preview(input_directory, *args):
+        # The first folder is still being read when the second is picked.
+        if input_directory.endswith("Slow"):
+            slow_can_finish.wait(5)
+        return real_get_input_preview(input_directory, *args)
+
+    InputPreviewRow.get_input_preview = get_input_preview
+    try:
+        directories.set_input_directory(str(tmp_path / "Slow"))
+        slow_thread = row.loading_thread
+        directories.set_input_directory(str(tmp_path / "Fast"))
+        # The old thumbnails went at once.
+        assert get_preview(row) == ("", 2, [])
+        slow_can_finish.set()
+        slow_thread.join()
+    finally:
+        InputPreviewRow.get_input_preview = real_get_input_preview
+
+    assert get_preview(row) == ("", 2, [])
+    assert [os.path.basename(str(page)) for page in row.pages] == ["1.jpg", "2.jpg"]
+
+
+def test_picked_images_are_called_images_in_the_row(make_gui, tmp_path):
+    gui = make_gui()
+    directories = gui.UpscaleImagesView.pick_input_output_directories_container
+    save_pages(tmp_path / "Ch 1", 7)
+
+    directories.pick_input_images_result(
+        SimpleNamespace(
+            files=[
+                SimpleNamespace(path=str(tmp_path / "Ch 1" / f"{number}.jpg"))
+                for number in range(1, 8)
+            ]
+        )
+    )
+
+    assert get_preview(directories.input_preview) == ("", 5, ["+2 images"])
+
+
+def test_the_more_comic_files_card_opens_the_folder_they_are_in(
+    make_gui, tmp_path, monkeypatch
+):
+    import zipfile
+    from gui_classes import InputPreviewRow
+
+    gui = make_gui()
+    opened = []
+    monkeypatch.setattr(InputPreviewRow, "open_directory", opened.append)
+    directories = gui.TranslateView.pick_input_output_directories_container
+    save_pages(tmp_path / "Ch 1", 1)
+    paths = []
+    for name in ("One.cbz", "Two.cbz"):
+        with zipfile.ZipFile(tmp_path / name, "w") as comic_file:
+            comic_file.write(tmp_path / "Ch 1" / "1.jpg", "1.jpg")
+        paths.append(SimpleNamespace(path=str(tmp_path / name)))
+
+    directories.pick_input_comic_files_result(SimpleNamespace(files=paths))
+    assert get_preview(directories.input_preview)[2] == ["+1 comic file"]
+    directories.input_preview.tiles_row.controls[-1].on_click(fake_event())
+
+    assert opened == [str(tmp_path)]
+
+
+def test_a_broken_image_anywhere_in_a_folder_is_warned_about(make_gui, tmp_path):
+    gui = make_gui()
+    directories = gui.UpscaleImagesView.pick_input_output_directories_container
+    save_pages(tmp_path / "Series" / "Ch 1", 7)
+    save_pages(tmp_path / "Series" / "Ch 2", 2)
+    # Not among the images shown, but the job would still stop on it.
+    (tmp_path / "Series" / "Ch 2" / "9.jpg").write_bytes(b"not an image")
+
+    directories.set_input_directory(str(tmp_path / "Series"))
+
+    row = directories.input_preview
+    assert get_preview(row) == ("Ch 1", 5, ["+2 images", "+1 folder"])
+    assert row.warning_text.visible
+    assert row.warning_text.value == (
+        "1 image can't be read, so the job will skip it. 9.jpg is damaged or not really an image."
+    )
+
+
+def test_a_heic_photo_named_png_says_what_it_is(make_gui, tmp_path):
+    from gui_classes.InputPreviewRow import get_unreadable_warning
+
+    gui = make_gui()
+    directories = gui.UpscaleImagesView.pick_input_output_directories_container
+    save_pages(tmp_path / "Photos", 1)
+    # What an iPhone saves: a HEIC photo, here with a .png name.
+    for number in (2, 3, 4, 5):
+        (tmp_path / "Photos" / f"IMG_{number}.png").write_bytes(
+            b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"
+        )
+    (tmp_path / "Photos" / "empty.jpg").write_bytes(b"")
+
+    directories.set_input_directory(str(tmp_path / "Photos"))
+
+    row = directories.input_preview
+    get_preview(row)
+    # The 5 shown: 1.jpg, then the 4 photos (empty.jpg is 6th, behind "+1 image").
+    assert [
+        cast(Any, tile).content.controls[1].value
+        for tile in row.tiles_row.controls
+        if not cast(Any, tile).on_click
+        and isinstance(cast(Any, tile).content, ft.Column)
+    ] == ["HEIC photo"] * 4
+    assert row.warning_text.value == (
+        "5 images can't be read, so the job will skip them. "
+        "IMG_2.png, IMG_3.png, IMG_4.png and 1 more are HEIC photos (an iPhone format "
+        "Panelyze can't read, whatever the file's name says). Convert them to PNG or "
+        "JPEG to include them. empty.jpg is empty."
+    )
+    assert get_unreadable_warning([str(tmp_path / "Photos" / "IMG_2.png")]) == (
+        "1 image can't be read, so the job will skip it. IMG_2.png is a HEIC "
+        "photo (an iPhone format Panelyze can't read, whatever the file's name says). "
+        "Convert it to PNG or JPEG to include it."
+    )

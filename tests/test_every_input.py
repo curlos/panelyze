@@ -62,7 +62,7 @@ def get_input_tab(gui, view_name="UpscaleImagesView"):
     directories = getattr(gui, view_name).pick_input_output_directories_container
     directories.jobs = []
 
-    def fake_job(input_directory, output_directory):
+    def fake_job(input_directory, output_directory, only_folders):
         pages = sorted(
             os.path.relpath(os.path.join(directory, file_name), input_directory)
             for directory, _, file_names in os.walk(input_directory)
@@ -116,12 +116,12 @@ def test_every_comic_file_format_at_once_gives_a_chapter_folder_each(inputs):
 @pytest.mark.parametrize(
     "name, summary",
     [
-        ("sample.cbz", "1 chapter · 5 pages"),
-        ("sample.zip", "1 chapter · 5 pages"),
-        ("sample.epub", "1 chapter · 5 pages"),
-        ("sample.pdf", "1 chapter · 5 pages"),
+        ("sample.cbz", "1 comic file · 5 images"),
+        ("sample.zip", "1 comic file · 5 images"),
+        ("sample.epub", "1 comic file · 5 images"),
+        ("sample.pdf", "1 comic file · 5 images"),
         # A .cbr's pages can't be counted without opening it.
-        ("sample.cbr", "1 chapter"),
+        ("sample.cbr", "1 comic file"),
     ],
 )
 def test_every_comic_file_format_can_be_picked_in_a_tab_and_says_what_was_found(
@@ -186,9 +186,9 @@ def test_images_in_every_image_format_can_be_picked(make_gui, inputs, tmp_path):
 @pytest.mark.parametrize(
     "folder_name, summary",
     [
-        ("one chapter", "4 pages"),
-        ("series with 2 chapters", "2 chapters · 5 pages"),
-        ("natural order", "3 pages"),
+        ("one chapter", "4 images"),
+        ("series with 2 chapters", "2 folders · 5 images"),
+        ("natural order", "3 images"),
         ("no images", "No images found in this folder"),
     ],
 )

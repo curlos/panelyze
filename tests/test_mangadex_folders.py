@@ -423,18 +423,17 @@ def test_a_download_is_summed_up_in_one_line(tmp_path):
     # Nothing new yet.
     assert get_download_summary(str(tmp_path), before) is None
 
-    make_chapter(tmp_path, "Slam Dunk", "Vol. 1 Ch. 3 - Blood", 20)
-    assert (
-        get_download_summary(str(tmp_path), before)
-        == "Downloaded Slam Dunk Vol. 1 Ch. 3 - Blood · 20 pages"
-    )
+    chapter_3 = make_chapter(tmp_path, "Slam Dunk", "Vol. 1 Ch. 3 - Blood", 20)
+    summary = get_download_summary(str(tmp_path), before)
+    assert summary == "Downloaded Slam Dunk Vol. 1 Ch. 3 - Blood · 20 pages"
+    # What the later tabs work on.
+    assert summary and summary.folders == [chapter_3]
 
-    make_chapter(tmp_path, "Slam Dunk", "Vol. 1 Ch. 4", 1)
+    chapter_4 = make_chapter(tmp_path, "Slam Dunk", "Vol. 1 Ch. 4", 1)
     # Older downloads aren't counted, and the reading direction file isn't a page.
-    assert (
-        get_download_summary(str(tmp_path), before)
-        == "Downloaded Slam Dunk: 2 chapters · 21 pages"
-    )
+    summary = get_download_summary(str(tmp_path), before)
+    assert summary == "Downloaded Slam Dunk: 2 chapters · 21 pages"
+    assert summary and sorted(summary.folders) == [chapter_3, chapter_4]
     assert (
         get_download_summary(str(tmp_path), before, series_name="Slam Dunk!")
         == "Downloaded Slam Dunk!: 2 chapters · 21 pages"
@@ -579,3 +578,40 @@ def test_a_mangadex_download_that_stopped_partway_says_so(tmp_path, monkeypatch)
     assert isinstance(summary, DownloadSummary) and summary.folder == str(
         tmp_path / "Slam Dunk" / "Vol. 1 Ch. 3"
     )
+
+
+def test_a_mangadex_download_counts_the_chapters_already_there_as_downloaded(
+    tmp_path, monkeypatch
+):
+    series = tmp_path / "Slam Dunk"
+    for name in ("Vol. 1 Ch. 1", "Vol. 1 Ch. 1.5", "Vol. 1 Ch. 2"):
+        make_chapter(tmp_path, "Slam Dunk", name, 3)
+    series_line = f'[INFO] Download directory is set to "{series}"'
+
+    # Ch. 1.5 again: nothing new, but the later tabs get ch. 1.5, not the whole series.
+    again = run_fake_mangadex_download(
+        tmp_path,
+        monkeypatch,
+        make_chapter_folder=False,
+        lines=[
+            series_line,
+            "[INFO] 'Vol. 1 Ch. 1.5' is verified. no need to re-download",
+        ],
+    )
+    assert isinstance(again, DownloadSummary)
+    assert again.folders == [str(series / "Vol. 1 Ch. 1.5")]
+
+    # Ch. 1.5 (already there) and ch. 3 (new): both, in reading order.
+    mixed = run_fake_mangadex_download(
+        tmp_path,
+        monkeypatch,
+        lines=[
+            series_line,
+            "[INFO] 'Vol. 1 Ch. 1.5' is verified. no need to re-download",
+        ],
+    )
+    assert isinstance(mixed, DownloadSummary)
+    assert mixed.folders == [
+        str(series / "Vol. 1 Ch. 1.5"),
+        str(series / "Vol. 1 Ch. 3"),
+    ]

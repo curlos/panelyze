@@ -878,6 +878,12 @@ def test_only_the_chapters_of_a_series_that_are_missing_are_downloaded(
 
     # Chapter 2 only (the folders of 1 and 3 are fine).
     assert asked["downloaded"] == [11, 20, 30, 20]
+    # The later tabs get what the link asked for: the new chapter and the two already there.
+    assert isinstance(summary, DownloadSummary)
+    assert summary.folders == [
+        str(tmp_path / "Slam Dunk" / name)
+        for name in ("Chapter_1", "Chapter_2", "Chapter_3")
+    ]
     assert (
         summary
         == "Downloaded Slam Dunk chapter 2 · 3 pages · 2 more chapters already downloaded"
@@ -895,6 +901,8 @@ def test_a_series_that_is_all_downloaded_says_so_without_downloading(
     assert summary == "Already downloaded: Slam Dunk: 3 chapters · 9 pages"
     assert isinstance(summary, DownloadSummary)
     assert summary.folder == str(tmp_path / "Slam Dunk")
+    # Nothing new, but the later tabs still get the chapters the link asked for.
+    assert len(summary.folders) == 3
     assert asked["downloaded"] == [11, 20, 30]
 
 

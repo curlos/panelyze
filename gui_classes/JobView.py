@@ -8,23 +8,30 @@ from gui_classes.PickInputAndOutputDirectories import PickInputAndOutputDirector
 from utils import (
     get_error_text,
     DownloadCancelled,
-    get_image_folders,
+    get_named_image_folders,
     get_input_and_output_error,
     get_last_directory,
+    get_page_size,
+    get_relative_output_path,
     open_directory,
+    pluralize,
 )
 
 
-def fill_in_tab_input(parent_gui, view_name, input_directory, refresh_kept=False):
+def fill_in_tab_input(
+    parent_gui, view_name, input_directory, refresh_kept=False, only_folders=()
+):
     """
-    Fill in a later tab's input folder with what an earlier tab just made, unless the user picked a folder there themselves: that one is never replaced ("refresh_kept": its summary is updated, since it may have new chapters now).
+    Fill in a later tab's input folder with what an earlier tab just made (with "only_folders", only those folders inside it, see "get_image_folders"), unless the user picked a folder there themselves: that one is never replaced ("refresh_kept": its summary is updated, since it may have new chapters now).
     """
     picker = getattr(parent_gui, view_name).pick_input_output_directories_container
     if picker.input_directory and not picker.input_was_filled_in_by_app:
         if refresh_kept:
             picker.refresh_input_summary()
         return
-    picker.set_input_directory(input_directory, filled_in_by_app=True)
+    picker.set_input_directory(
+        input_directory, filled_in_by_app=True, only_folders=only_folders
+    )
 
 
 class JobView(ft.Container):
@@ -85,21 +92,42 @@ class JobView(ft.Container):
     def set_narrow(self, is_narrow):
         self.pick_input_output_directories_container.set_narrow(is_narrow)
 
-    def handle_submit(self, input_directory, output_directory):
-        if not self.start_job(input_directory, output_directory):
+    def handle_submit(self, input_directory, output_directory, only_folders=()):
+        if not self.start_job(input_directory, output_directory, only_folders):
             return
 
-        self.fill_in_next_tab_input(input_directory, output_directory)
+        self.fill_in_next_tab_input(input_directory, output_directory, only_folders)
 
         if self.open_output_directory_when_finished:
-            open_directory(self.get_folder_to_open(input_directory, output_directory))
+            open_directory(
+                self.get_folder_to_open(input_directory, output_directory, only_folders)
+            )
 
-    def get_folder_to_open(self, input_directory, output_directory):
+    def get_folder_to_open(self, input_directory, output_directory, only_folders=()):
         """
-        The folder with what this job made, to open when it's done: "<output>/<series>" (or "<output>/<chapter>" for one chapter), like the input. The whole output folder if it isn't there.
+        The folder with what this job made, to open when it's done: "<output>/<series>" (or "<output>/<chapter>" for one chapter), like the input. With "only_folders": the one chapter's, or the series' when they're all in one, or else the whole output folder (they can be from anywhere). The whole output folder if it isn't there.
         """
-        folder = os.path.join(output_directory, get_last_directory(input_directory))
+        if not only_folders:
+            relative_path = get_last_directory(input_directory)
+        else:
+            # Each one's results are "<the folder it's in>/<its name>" (see "get_named_image_folders").
+            parents = {os.path.dirname(os.path.normpath(f)) for f in only_folders}
+            if len(only_folders) == 1:
+                relative_path = get_relative_output_path(
+                    only_folders[0], os.path.dirname(os.path.normpath(only_folders[0]))
+                )
+            elif len(parents) == 1:
+                relative_path = get_last_directory(parents.pop())
+            else:
+                return output_directory
+        folder = self.get_output_folder(output_directory, relative_path)
         return folder if os.path.isdir(folder) else output_directory
+
+    def get_output_folder(self, output_directory, relative_path):
+        """
+        Where this job saves what it made from the folder at "relative_path" (see "get_relative_output_path").
+        """
+        return os.path.join(output_directory, relative_path)
 
     def get_next_tab_input_directory(
         self, input_directory, output_directory
@@ -109,11 +137,34 @@ class JobView(ft.Container):
         """
         return None
 
-    def fill_in_next_tab_input(self, input_directory, output_directory):
+    def fill_in_next_tab_input(
+        self, input_directory, output_directory, only_folders=()
+    ):
         next_input_directory = self.get_next_tab_input_directory(
             input_directory, output_directory
         )
-        if not (next_input_directory and os.path.isdir(next_input_directory)):
+        # The results of just those folders ("<output>/Shachou/Ch 8", see "get_named_image_folders"), in the folder they share.
+        next_only_folders = [
+            result
+            for result in (
+                self.get_output_folder(
+                    output_directory,
+                    get_relative_output_path(
+                        folder, os.path.dirname(os.path.normpath(folder))
+                    ),
+                )
+                for folder in only_folders
+                if next_input_directory
+            )
+            if os.path.isdir(result)
+        ]
+        if next_only_folders:
+            next_input_directory = os.path.commonpath(
+                [os.path.dirname(result) for result in next_only_folders]
+            )
+        if not (next_input_directory and os.path.isdir(next_input_directory)) or (
+            only_folders and not next_only_folders
+        ):
             # Nothing to pass on (e.g. panels grouped by page): a folder filled in earlier by the app (the downloaded pages) would be stale now, so it's cleared; one the user picked stays.
             for view_name in self.next_view_names:
                 picker = getattr(
@@ -123,27 +174,36 @@ class JobView(ft.Container):
                     picker.handle_clear_input_directory(None)
             return
         for view_name in self.next_view_names:
-            fill_in_tab_input(self.parent_gui, view_name, next_input_directory)
+            fill_in_tab_input(
+                self.parent_gui,
+                view_name,
+                next_input_directory,
+                only_folders=next_only_folders,
+            )
 
-    def start_job(self, input_directory, output_directory):
+    def start_job(self, input_directory, output_directory, only_folders=()):
         """
-        Run this tab's job. Returns True if it finished, False if it couldn't start or failed (the reason is shown in the terminal).
+        Run this tab's job, on every folder of images in "input_directory" (or in "only_folders" inside it, see "get_image_folders"). Returns True if it finished, False if it couldn't start or failed (the reason is shown in the terminal).
         """
         terminal_output = self.parent_gui.terminal_output
 
-        error = get_input_and_output_error(input_directory, output_directory)
+        error = get_input_and_output_error(
+            input_directory, output_directory, only_folders
+        )
         if error:
             terminal_output.update_terminal_with_error_message(error)
             return False
 
         terminal_output.show_loading_text(self.loading_text)
 
+        # Images that can't be opened at all (e.g. an iPhone's HEIC photo named .png) are certain to fail, so they're skipped, and said at the end (the input box warned about them too). Anything else that goes wrong still stops the job: it could be the computer (no space or memory left), and then every chapter after it would fail too.
+        skipped_images = []
         try:
             report_output_folder(output_directory)
             self.before_job()
-            image_folders = list(get_image_folders(input_directory))
+            image_folders = get_named_image_folders(input_directory, only_folders)
 
-            for chapter_number, (image_folder, images) in enumerate(
+            for chapter_number, (image_folder, images, naming_folder) in enumerate(
                 image_folders, start=1
             ):
                 self.raise_if_cancelled()
@@ -151,13 +211,24 @@ class JobView(ft.Container):
                     chapter=chapter_number,
                     chapters=len(image_folders),
                     group_label=self.group_label,
+                    group_name=os.path.basename(os.path.normpath(image_folder)),
                     pages_done=None,
                     pages_total=None,
                     detail=None,
                 )
-                self.process_image_folder(
-                    image_folder, images, input_directory, output_directory
-                )
+                readable_images = [
+                    image
+                    for image in images
+                    if get_page_size(os.path.join(image_folder, image["name"]))
+                    is not None
+                ]
+                skipped_images += [
+                    image["name"] for image in images if image not in readable_images
+                ]
+                if readable_images:
+                    self.process_image_folder(
+                        image_folder, readable_images, naming_folder, output_directory
+                    )
         except DownloadCancelled as cancelled:
             terminal_output.hide_loading_text(
                 str(cancelled), success=False, cancelled=True
@@ -173,7 +244,15 @@ class JobView(ft.Container):
             )
             return False
 
-        terminal_output.hide_loading_text(self.get_finished_text(len(image_folders)))
+        finished_text = self.get_finished_text(len(image_folders))
+        if skipped_images:
+            names = ", ".join(skipped_images[:3]) + (
+                f" and {len(skipped_images) - 3:,} more"
+                if len(skipped_images) > 3
+                else ""
+            )
+            finished_text += f" Skipped {pluralize(len(skipped_images), 'image')} that can't be read ({names})."
+        terminal_output.hide_loading_text(finished_text)
         return True
 
     def get_finished_text(self, chapter_count):

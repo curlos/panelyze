@@ -12,11 +12,16 @@ from gui_classes import Nord
 # The "ProgressPanel" that's currently shown, if any. Jobs report to it with "report_progress", so the code that does the work doesn't need to know about the GUI.
 current_progress_panel = None
 
+# How long a folder's name can be in the progress line before it's cut with "…".
+GROUP_NAME_LENGTH = 60
+
 PROGRESS_FIELDS = (
     "prefix",
     "chapter",
     "chapters",
     "group_label",
+    # The name of the folder (chapter) being worked on, shown instead of "Chapter 2 of 5" ("2 of 5: Vol. 2 Ch. 8 - Boss and The Patience"): it's often not a chapter, and with folders from different places the number alone doesn't say which.
+    "group_name",
     "pages_done",
     "pages_total",
     "unit",
@@ -311,6 +316,7 @@ class ProgressPanel(ft.Container):
         self.chapter = None
         self.chapters = None
         self.group_label = "Chapter"
+        self.group_name = None
         self.pages_done = None
         self.pages_total = None
         self.unit = "pages"
@@ -471,6 +477,7 @@ class ProgressPanel(ft.Container):
 
         # What was counted on the way ("1 of 1 image") means nothing once it failed.
         self.chapter = self.chapters = self.pages_done = self.pages_total = None
+        self.group_name = None
         self.detail = message
         self.error_message_shown = True
         self.render()
@@ -571,10 +578,21 @@ class ProgressPanel(ft.Container):
     def get_count_text(self):
         parts = []
 
+        # Long names are cut, so the line stays one line: at the last space that keeps most of it, so a word isn't cut in half ("…a Very Long…", not "…a Very Long Ti…").
+        name = self.group_name
+        if name and len(name) > GROUP_NAME_LENGTH:
+            name = name[: GROUP_NAME_LENGTH - 1]
+            last_space = name.rfind(" ")
+            if last_space > GROUP_NAME_LENGTH // 2:
+                name = name[:last_space]
+            name = name.rstrip(" -·,") + "…"
         # A single folder of images isn't worth calling "chapter 1 of 1".
         if self.chapter and self.chapters and self.chapters > 1:
             # With commas in the thousands: "Chapter 1,139 of 4,637".
-            parts.append(f"{self.group_label} {self.chapter:,} of {self.chapters:,}")
+            count = f"{self.chapter:,} of {self.chapters:,}"
+            parts.append(f"{count}: {name}" if name else f"{self.group_label} {count}")
+        elif name:
+            parts.append(name)
 
         if self.pages_total:
             unit = self.unit if self.pages_total != 1 else get_singular(self.unit)

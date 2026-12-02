@@ -11,6 +11,7 @@ from utils import (
     ProcessManager,
     is_image_file,
     is_running_as_packaged_app,
+    natural_sort_key,
     pluralize,
 )
 import flet as ft
@@ -310,10 +311,12 @@ def get_download_summary(
         return DownloadSummary(
             f"Downloaded {series_name} {chapter_name} · {pluralize(page_count, 'page')}",
             changed_folders[0],
+            changed_folders,
         )
     return DownloadSummary(
         f"Downloaded {series_name}: {pluralize(len(changed_folders), 'chapter')} · {pluralize(page_count, 'page')}",
         os.path.commonpath(changed_folders),
+        changed_folders,
     )
 
 
@@ -386,6 +389,19 @@ def download_from_mangadex(
         )
 
     summary = get_download_summary(output_directory, chapter_folders_before)
+    # The chapters asked for that were already there count as what was downloaded too, so the later tabs get everything the link asked for (e.g. ch. 1.5 again, not the whole series).
+    verified_folders = []
+    for name in verified_chapters:
+        for series in series_folders:
+            folder = os.path.join(series, name)
+            if os.path.isdir(folder) and folder not in verified_folders:
+                verified_folders.append(folder)
+                break
+    if summary:
+        # In reading order, new and already there mixed.
+        summary.folders = sorted(
+            set(summary.folders + verified_folders), key=natural_sort_key
+        )
     if summary is None and process and process.returncode != 0:
         raise RuntimeError(
             "MangaDex couldn't download anything from that link. Check the link, and see the Log for details."
@@ -395,6 +411,7 @@ def download_from_mangadex(
         return DownloadSummary(
             f"{summary} · stopped early, so the last chapter may be incomplete (see the Log)",
             summary.folder,
+            summary.folders,
         )
     if summary:
         return summary
@@ -409,5 +426,5 @@ def download_from_mangadex(
     folders += [series_folder] if series_folder else []
     folder = next((folder for folder in folders if os.path.isdir(folder)), None)
     return DownloadSummary(
-        "Nothing new to download: it's already in the folder.", folder
+        "Nothing new to download: it's already in the folder.", folder, verified_folders
     )

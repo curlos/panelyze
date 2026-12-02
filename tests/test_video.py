@@ -8,6 +8,7 @@ from PIL import Image
 from DrawBoxCoords import DrawBoxCoords
 from TextToSpeech import TextToSpeech
 from VideoCreatorFromImages import VideoCreatorFromImages
+from tests.fake_pages import TINY_IMAGE
 
 
 def test_creating_the_video_creator_makes_no_network_calls(monkeypatch):
@@ -172,7 +173,7 @@ def make_images(tmp_path, sizes=(10, 20)):
     images = tmp_path / "images"
     images.mkdir(exist_ok=True)
     for number, size in enumerate(sizes, start=1):
-        (images / f"panel_{number}.png").write_bytes(b"x" * size)
+        (images / f"panel_{number}.png").write_bytes(TINY_IMAGE + b"x" * size)
     return images
 
 
@@ -720,7 +721,7 @@ def test_a_saved_transcript_is_not_reused_for_other_images_or_another_reading_di
     images = tmp_path / "panels"
     images.mkdir()
     for number in (1, 2):
-        (images / f"panel_{number}.png").write_bytes(b"x" * (10 + number))
+        (images / f"panel_{number}.png").write_bytes(TINY_IMAGE + b"x" * (10 + number))
     video_creator = VideoCreatorFromImages({})
     video_creator.use_text_to_speech_azure = True
     magi_runs = []
@@ -778,7 +779,7 @@ def test_a_hand_edited_transcript_that_is_used_is_left_as_it_is(tmp_path, monkey
     images = tmp_path / "panels"
     images.mkdir()
     for number in (1, 2):
-        (images / f"panel_{number}.png").write_bytes(b"x" * (10 + number))
+        (images / f"panel_{number}.png").write_bytes(TINY_IMAGE + b"x" * (10 + number))
     video_creator = VideoCreatorFromImages({})
     video_creator.use_text_to_speech_azure = True
     monkeypatch.setattr(

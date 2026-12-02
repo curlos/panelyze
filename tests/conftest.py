@@ -74,6 +74,7 @@ def never_open_finder_windows(monkeypatch):
     import utils
     from gui_classes import (
         AppSettingsView,
+        InputPreviewRow,
         JobView,
         MangaDexDownloaderView,
         PipelineView,
@@ -82,6 +83,7 @@ def never_open_finder_windows(monkeypatch):
     for module in (
         utils,
         AppSettingsView,
+        InputPreviewRow,
         JobView,
         MangaDexDownloaderView,
         PipelineView,
@@ -189,3 +191,19 @@ def never_ask_for_the_translators_model_lists(monkeypatch):
     monkeypatch.setattr(ollama_setup, "open_ollama", never)
     monkeypatch.setattr(ollama_setup, "install_ollama", never)
     monkeypatch.setattr(ollama_setup, "open_ollama_uninstaller", never)
+
+
+@pytest.fixture(autouse=True)
+def wait_for_the_thumbnails():
+    """
+    The thumbnails under a picked input load in the background. Each test waits for its own, so none is still running in the next test. Each test starts with no small copies kept (see "preview_images").
+    """
+    import utils
+
+    utils.preview_images.clear()
+    yield
+    import threading
+
+    for thread in threading.enumerate():
+        if thread.name == "input-preview":
+            thread.join()

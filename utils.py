@@ -34,11 +34,133 @@ def open_directory(path):
         raise OSError(f"Unsupported operating system: {platform.system()}")
 
 
-def open_picker(picker, extensions=None):
+def pick_folders_on_windows():
     """
-    Opens a Flet picker: a folder picker, or a file picker for files with one of "extensions". On a Mac it's the Mac's own instead (Flet 0.28's doesn't open there), and what's picked goes to the picker's "on_result" like Flet's result does.
+    Windows' own folder picker, set to let several folders be picked at once (Ctrl- or Shift-click), which Flet's can't. Returns the paths picked ([] for Cancel). Raises an error if it can't be opened, so Flet's one-folder picker is used instead (see "open_picker").
+
+    It's opened through "ctypes" (no extra package): "IFileOpenDialog" with "FOS_PICKFOLDERS | FOS_ALLOWMULTISELECT". COM is set up in its own thread, so it doesn't matter how Flet's thread set it up.
+    """
+    import uuid
+
+    import ctypes as ctypes_module
+
+    # Only on Windows: looked up by name, so the code can still be checked on a Mac.
+    windows_only = vars(ctypes_module)
+    windll = windows_only["windll"]
+    winfunctype = windows_only["WINFUNCTYPE"]
+    hresult = windows_only["HRESULT"]
+    c_void_p = ctypes_module.c_void_p
+
+    class GUID(ctypes_module.Structure):
+        _fields_ = [
+            ("Data1", ctypes_module.c_ulong),
+            ("Data2", ctypes_module.c_ushort),
+            ("Data3", ctypes_module.c_ushort),
+            ("Data4", ctypes_module.c_ubyte * 8),
+        ]
+
+    def get_guid(text):
+        return GUID.from_buffer_copy(uuid.UUID(text).bytes_le)
+
+    def get_method(com_object, index, *argument_types):
+        # A COM object's methods are in a table at its start, in the order they're declared.
+        table = ctypes_module.cast(
+            com_object, ctypes_module.POINTER(ctypes_module.POINTER(c_void_p))
+        ).contents
+        method = winfunctype(hresult, c_void_p, *argument_types)(table[index])
+        return lambda *arguments: method(com_object, *arguments)
+
+    # Where each method is in the table (from Windows' shobjidl.h).
+    release, show, set_options, get_options, get_results = 2, 3, 9, 10, 27
+    get_count, get_item_at, get_display_name = 7, 8, 5
+    pick_folders, allow_several, file_system_only = 0x20, 0x200, 0x40
+    file_system_path = ctypes_module.c_int(0x80058000 - 0x100000000)
+    cancelled = 0x800704C7 - 0x100000000
+
+    result = {}
+
+    def run():
+        ole32 = windll.ole32
+        # Apartment-threaded, as dialogs need.
+        ole32.CoInitializeEx(None, 2)
+        dialog = c_void_p()
+        try:
+            ole32.CoCreateInstance(
+                ctypes_module.byref(get_guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")),
+                None,
+                1,
+                ctypes_module.byref(get_guid("D57C7288-D4AD-4768-BE02-9D969532D960")),
+                ctypes_module.byref(dialog),
+            )
+            if not dialog.value:
+                raise OSError("Couldn't make Windows' folder picker.")
+            options = ctypes_module.c_uint()
+            get_method(dialog, get_options, c_void_p)(ctypes_module.byref(options))
+            get_method(dialog, set_options, ctypes_module.c_uint)(
+                options.value | pick_folders | allow_several | file_system_only
+            )
+            try:
+                # On top of the app's window (the one that's in front when its button is clicked).
+                get_method(dialog, show, c_void_p)(windll.user32.GetForegroundWindow())
+            except OSError as error:
+                if getattr(error, "winerror", None) == cancelled:
+                    result["paths"] = []
+                    return
+                raise
+            items = c_void_p()
+            get_method(dialog, get_results, c_void_p)(ctypes_module.byref(items))
+            count = ctypes_module.c_uint()
+            get_method(items, get_count, c_void_p)(ctypes_module.byref(count))
+            paths = []
+            for number in range(count.value):
+                item = c_void_p()
+                get_method(items, get_item_at, ctypes_module.c_uint, c_void_p)(
+                    number, ctypes_module.byref(item)
+                )
+                name = ctypes_module.c_wchar_p()
+                get_method(item, get_display_name, ctypes_module.c_int, c_void_p)(
+                    file_system_path, ctypes_module.byref(name)
+                )
+                if name.value:
+                    paths.append(name.value)
+                ole32.CoTaskMemFree(name)
+                get_method(item, release)()
+            get_method(items, release)()
+            result["paths"] = paths
+        except Exception as error:
+            result["error"] = error
+        finally:
+            if dialog.value:
+                get_method(dialog, release)()
+            ole32.CoUninitialize()
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join()
+    if "error" in result:
+        raise result["error"]
+    return result.get("paths", [])
+
+
+def open_picker(picker, extensions=None, several_folders=False):
+    """
+    Opens a Flet picker: a folder picker, or a file picker for files with one of "extensions". On a Mac it's the Mac's own instead (Flet 0.28's doesn't open there), and what's picked goes to the picker's "on_result" like Flet's result does. With "several_folders", the Mac's folder picker lets several be picked at once (⌘- or ⇧-click), given as the result's "paths" too ("path" is the first). On Windows it's Windows' own picker then (see "pick_folders_on_windows"), as Flet's only picks one; Flet's is still used if it can't open.
     """
     if platform.system() != "Darwin":
+        if extensions is None and several_folders and platform.system() == "Windows":
+            try:
+                paths = [
+                    path.rstrip("\\") or path for path in pick_folders_on_windows()
+                ]
+                picker.on_result(
+                    SimpleNamespace(path=paths[0] if paths else None, paths=paths)
+                )
+                return
+            except Exception as error:
+                # Not tried on every Windows: if it can't open, Flet's picker still picks one folder.
+                print(
+                    f"Couldn't open Windows' own folder picker, so it's one folder at a time: {error}"
+                )
         if extensions is None:
             picker.get_directory_path()
         else:
@@ -50,17 +172,24 @@ def open_picker(picker, extensions=None):
         return
 
     if extensions is None:
-        script = "POSIX path of (choose folder)"
+        choose = (
+            "choose folder with multiple selections allowed"
+            if several_folders
+            else "choose folder"
+        )
     else:
         types = ", ".join(f'"{extension.lstrip(".")}"' for extension in extensions)
-        script = (
-            f"set picked to choose file of type {{{types}}} with multiple selections allowed\n"
-            'set paths to ""\n'
-            "repeat with picked_file in picked\n"
-            "set paths to paths & POSIX path of picked_file & linefeed\n"
-            "end repeat\n"
-            "return paths"
-        )
+        choose = f"choose file of type {{{types}}} with multiple selections allowed"
+    # One path a line. "choose folder" alone gives one item, not a list, so it's made one.
+    script = (
+        f"set picked to {choose}\n"
+        "if class of picked is not list then set picked to {picked}\n"
+        'set paths to ""\n'
+        "repeat with picked_item in picked\n"
+        "set paths to paths & POSIX path of picked_item & linefeed\n"
+        "end repeat\n"
+        "return paths"
+    )
     result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
     # Cancel makes osascript fail (error -128), and is passed on as nothing picked, like Flet does. A folder's path ends with "/".
     paths = (
@@ -71,7 +200,7 @@ def open_picker(picker, extensions=None):
     if result.returncode != 0 and "-128" not in result.stderr:
         print(f"ERROR: Couldn't open the Mac's picker: {result.stderr.strip()}")
     if extensions is None:
-        event = SimpleNamespace(path=paths[0] if paths else None)
+        event = SimpleNamespace(path=paths[0] if paths else None, paths=paths)
     else:
         event = SimpleNamespace(files=[SimpleNamespace(path=path) for path in paths])
     picker.on_result(event)
@@ -319,35 +448,45 @@ def count_comic_file_pages(comic_path):
             return None
 
         with zipfile.ZipFile(comic_path) as comic_file:
-            return sum(
-                1
-                for name in comic_file.namelist()
-                if not name.startswith("__MACOSX/")
-                and is_comic_page_file(os.path.basename(name))
-            )
+            return sum(1 for name in comic_file.namelist() if is_comic_page_entry(name))
     except Exception:
         return None
 
 
-def get_input_summary(input_directory="", image_paths=(), comic_paths=()):
+def is_comic_page_entry(name):
     """
-    A short description of what was picked, shown under it: "3 chapters · 87 pages", "12 images", or a warning when a folder has no images.
+    A page inside a comic file ("name" is its path inside it), not a folder or the Mac's "__MACOSX" copies.
+    """
+    return not name.startswith("__MACOSX/") and is_comic_page_file(
+        os.path.basename(name)
+    )
+
+
+def get_comic_page_order(name):
+    # Pages inside a comic file are in natural order of their paths.
+    return [natural_sort_key(part) for part in name.split("/")]
+
+
+def get_input_summary(
+    input_directory="", image_paths=(), comic_paths=(), only_folders=()
+):
+    """
+    A short description of what was picked, shown under it: "3 folders · 87 images", "12 images", or a warning when a folder has no images. "Images" and "folders", not "pages" and "chapters": they can be panels, screenshots or anything else. "only_folders": see "get_image_folders".
     """
     if image_paths:
         return pluralize(len(image_paths), "image")
 
     if comic_paths:
-        # Each comic file becomes a chapter.
-        summary = pluralize(len(comic_paths), "chapter")
+        summary = pluralize(len(comic_paths), "comic file")
         page_counts = [count_comic_file_pages(comic_path) for comic_path in comic_paths]
         if None not in page_counts:
             summary += (
-                f" · {pluralize(sum(count or 0 for count in page_counts), 'page')}"
+                f" · {pluralize(sum(count or 0 for count in page_counts), 'image')}"
             )
         return summary
 
     image_folders = (
-        list(get_image_folders(input_directory))
+        list(get_image_folders(input_directory, only_folders))
         if os.path.isdir(input_directory)
         else []
     )
@@ -355,12 +494,260 @@ def get_input_summary(input_directory="", image_paths=(), comic_paths=()):
 
     if not page_count:
         return "No images found in this folder"
-    # A single folder of images isn't worth calling "1 chapter".
+    # A single folder of images isn't worth calling "1 folder".
     if len(image_folders) == 1:
-        return pluralize(page_count, "page")
+        return pluralize(page_count, "image")
     return (
-        f"{pluralize(len(image_folders), 'chapter')} · {pluralize(page_count, 'page')}"
+        f"{pluralize(len(image_folders), 'folder')} · {pluralize(page_count, 'image')}"
     )
+
+
+# The small copies of the pages shown under a picked input are this tall (twice the tile's height, so they're sharp on a Retina screen), and at most twice as wide.
+PREVIEW_IMAGE_HEIGHT = 240
+# The shapes (width / height) a thumbnail's tile can have: from 1:2 (tall) to 2:1 (wide), so one odd image can't break the row. A manga page's shape when no page could be read.
+MIN_PREVIEW_RATIO = 0.5
+MAX_PREVIEW_RATIO = 2
+DEFAULT_PREVIEW_RATIO = 0.7
+
+
+def get_input_preview(
+    input_directory="", image_paths=(), comic_paths=(), only_folders=()
+):
+    """
+    What the thumbnails under a picked input show, as (pages, label, more_text): every page of its first chapter in reading order (an image's path, or (comic file, page) for a page inside one, see "get_comic_file_pages"), the name of that chapter when it's a folder inside the picked one ("" otherwise), and what else the job runs on ("+3 folders", "+2 comic files", or ""). "only_folders": see "get_image_folders".
+    """
+    if image_paths:
+        return list(image_paths), "", ""
+
+    if comic_paths:
+        others = len(comic_paths) - 1
+        more_text = f"+{pluralize(others, 'comic file')}" if others else ""
+        return get_comic_file_pages(comic_paths[0]), "", more_text
+
+    try:
+        image_folders = list(get_image_folders(input_directory, only_folders))
+    except OSError:
+        # E.g. the folder was moved or deleted meanwhile. The thumbnails are only a hint.
+        image_folders = []
+    if not image_folders:
+        return [], "", ""
+
+    # The picked folder's own images come first. Its subfolders aren't opened, but the job runs on them too.
+    own_images = [
+        images
+        for folder, images in image_folders
+        if os.path.normpath(folder) == os.path.normpath(input_directory)
+    ]
+    others = len(image_folders) - 1
+    if own_images:
+        pages = [
+            os.path.join(input_directory, image["name"]) for image in own_images[0]
+        ]
+        return pages, "", f"+{pluralize(others, 'folder')}" if others else ""
+
+    # Only folders (e.g. a series): the first chapter.
+    folder, images = image_folders[0]
+    pages = [os.path.join(folder, image["name"]) for image in images]
+    more_text = f"+{pluralize(others, 'folder')}" if others else ""
+    # Its path inside the picked folder ("Dragon Ball/Ch 1"), or just its name when only some folders are used: they can be from far apart, and the list of them says where each is.
+    label = (
+        get_last_directory(folder)
+        if only_folders
+        else os.path.relpath(folder, input_directory)
+    )
+    return pages, label, more_text
+
+
+def get_unreadable_images(input_directory, only_folders=()):
+    """
+    The images in a picked folder that can't be opened (e.g. a broken download), which would stop a job when it gets to them. Only each file's header is read, so it's fast (about 0.03 ms an image). A file that's only cut short partway isn't found.
+    """
+    try:
+        image_folders = list(get_image_folders(input_directory, only_folders))
+    except OSError:
+        return []
+    return [
+        os.path.join(folder, image["name"])
+        for folder, images in image_folders
+        for image in images
+        if get_page_size(os.path.join(folder, image["name"])) is None
+    ]
+
+
+# Why an image can't be read, from its first bytes (what it really is, whatever its name says): an iPhone's HEIC photo, an empty file, or anything else.
+HEIC_BRANDS = (
+    b"heic",
+    b"heix",
+    b"heim",
+    b"heis",
+    b"hevc",
+    b"hevm",
+    b"hevs",
+    b"mif1",
+    b"msf1",
+)
+
+
+def get_unreadable_reason(path):
+    """
+    "heic" (a HEIC photo, e.g. from an iPhone, even when it's named .png or .jpg: Pillow can't read them), "empty", or "damaged" (a broken download, or not really an image).
+    """
+    try:
+        with open(path, "rb") as image_file:
+            header = image_file.read(12)
+    except OSError:
+        return "damaged"
+    if not header:
+        return "empty"
+    if header[4:8] == b"ftyp" and header[8:12] in HEIC_BRANDS:
+        return "heic"
+    return "damaged"
+
+
+def get_comic_file_pages(comic_path):
+    """
+    The pages of a comic file in reading order, as (comic file, page number) for a PDF, or (comic file, path inside it). Nothing for a .cbr file (a RAR file, only opened when the job runs) or a file that can't be read.
+    """
+    try:
+        if comic_path.lower().endswith(".pdf"):
+            page_count = count_comic_file_pages(comic_path) or 0
+            return [(comic_path, number) for number in range(page_count)]
+        if comic_path.lower().endswith(".cbr"):
+            return []
+        with zipfile.ZipFile(comic_path) as comic_file:
+            names = [
+                name for name in comic_file.namelist() if is_comic_page_entry(name)
+            ]
+        return [(comic_path, name) for name in sorted(names, key=get_comic_page_order)]
+    except Exception:
+        return []
+
+
+def open_page(page, height=PREVIEW_IMAGE_HEIGHT):
+    """
+    A page from "get_input_preview" as a Pillow image. A PDF page is drawn only as big as its small copy needs ("height").
+    """
+    from PIL import Image
+
+    if isinstance(page, str):
+        return Image.open(page)
+    comic_path, page_in_file = page
+    if isinstance(page_in_file, int):
+        import pypdfium2
+
+        pdf = pypdfium2.PdfDocument(comic_path)
+        try:
+            pdf_page = pdf[page_in_file]
+            width, page_height = pdf_page.get_size()
+            scale = height / min(page_height, width / MIN_PREVIEW_RATIO)
+            return pdf_page.render(scale=scale).to_pil()  # pyright: ignore[reportArgumentType]
+        finally:
+            pdf.close()
+    with zipfile.ZipFile(comic_path) as comic_file:
+        return Image.open(io.BytesIO(comic_file.read(page_in_file)))
+
+
+def get_page_size(page):
+    """
+    The (width, height) of a page from "get_input_preview", reading as little of it as it can (only an image file's header), or None if it can't be read.
+    """
+    try:
+        if not isinstance(page, str) and isinstance(page[1], int):
+            import pypdfium2
+
+            pdf = pypdfium2.PdfDocument(page[0])
+            try:
+                return tuple(pdf[page[1]].get_size())
+            finally:
+                pdf.close()
+        with open_page(page) as image:
+            return image.size
+    except Exception:
+        return None
+
+
+def get_preview_tile_ratio(sizes):
+    """
+    The shape (width / height) of every tile in a row of thumbnails: the median shape of the pages' "sizes" (pages are rarely exactly the same size), from 1:2 to 2:1.
+    """
+    import statistics
+
+    ratios = [width / height for width, height in filter(None, sizes) if height]
+    if not ratios:
+        return DEFAULT_PREVIEW_RATIO
+    return min(max(statistics.median(ratios), MIN_PREVIEW_RATIO), MAX_PREVIEW_RATIO)
+
+
+def make_preview_image(page):
+    """
+    A small copy of a page from "get_input_preview", as PNG or JPEG bytes "PREVIEW_IMAGE_HEIGHT" tall. A page taller than 1:2 (a webtoon strip) is cut to its top part, which fades out at the bottom to show it goes on.
+    """
+    from PIL import Image
+    from janai import get_8_bit_rgb_image
+
+    with open_page(page) as image:
+        width, height = image.size
+        # A JPEG is read at 1/2, 1/4 or 1/8 of its size when that's still big enough, which is much faster.
+        scale = PREVIEW_IMAGE_HEIGHT / min(height, width / MIN_PREVIEW_RATIO)
+        if scale < 1:
+            image.draft("RGB", (round(width * scale), round(height * scale)))
+        image = get_8_bit_rgb_image(image)
+
+    width, height = image.size
+    is_cut = height > width / MIN_PREVIEW_RATIO
+    if is_cut:
+        image = image.crop((0, 0, width, round(width / MIN_PREVIEW_RATIO)))
+    image.thumbnail(
+        (round(PREVIEW_IMAGE_HEIGHT * MAX_PREVIEW_RATIO), PREVIEW_IMAGE_HEIGHT)
+    )
+
+    image_bytes = io.BytesIO()
+    if is_cut:
+        # The bottom quarter fades out (to the tile's color behind it).
+        fade_height = max(image.height // 4, 1)
+        fade = Image.linear_gradient("L").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        alpha = Image.new("L", image.size, 255)
+        alpha.paste(
+            fade.resize((image.width, fade_height)), (0, image.height - fade_height)
+        )
+        image.putalpha(alpha)
+        image.save(image_bytes, "PNG")
+    else:
+        image.save(image_bytes, "JPEG", quality=85)
+    return image_bytes.getvalue()
+
+
+# The small copies made so far, in memory only (never saved on disk, so nothing is left behind), by the page's path and date changed: the 4 tabs often show the same input after a download. At most "PREVIEW_IMAGES_KEPT" (about 17 KB each), the oldest dropped first.
+PREVIEW_IMAGES_KEPT = 500
+preview_images = {}
+preview_images_lock = threading.Lock()
+
+
+def get_preview_image(page):
+    """
+    "make_preview_image", kept in memory while the app is open (see "preview_images"). None if the page can't be read (it gets a "Can't be read" tile).
+    """
+    path = page if isinstance(page, str) else page[0]
+    try:
+        stat = os.stat(path)
+        key = (
+            os.path.abspath(path),
+            None if isinstance(page, str) else page[1],
+            stat.st_mtime_ns,
+            stat.st_size,
+        )
+        with preview_images_lock:
+            if key in preview_images:
+                return preview_images[key]
+        image_bytes = make_preview_image(page)
+    except Exception:
+        return None
+
+    with preview_images_lock:
+        preview_images[key] = image_bytes
+        while len(preview_images) > PREVIEW_IMAGES_KEPT:
+            del preview_images[next(iter(preview_images))]
+    return image_bytes
 
 
 def extract_comic_files_to_folder(comic_paths):
@@ -433,13 +820,8 @@ def save_pages_in_order(entries, folder):
     Save the images among "entries" ((path inside the comic file, function that reads it)) into "folder" as 001.jpg, 002.png, ... in natural order of their paths.
     """
     image_entries = sorted(
-        (
-            (name, read)
-            for name, read in entries
-            if not name.startswith("__MACOSX/")
-            and is_comic_page_file(os.path.basename(name))
-        ),
-        key=lambda entry: [natural_sort_key(part) for part in entry[0].split("/")],
+        ((name, read) for name, read in entries if is_comic_page_entry(name)),
+        key=lambda entry: get_comic_page_order(entry[0]),
     )
 
     # Only the page number and the extension are used as the file name, never the path inside the file, so a file can't write outside "folder" (e.g. an entry named "../../page.png").
@@ -524,13 +906,17 @@ def save_pdf_pages(pdf_path, folder):
 
 def list_images(directory):
     """
-    Full paths of the images directly inside "directory", in natural order (page_2 before page_10).
+    Full paths of the images directly inside "directory", in natural order (page_2 before page_10). Images that can't be opened at all (an iPhone's HEIC photo named .png, an empty or broken file, see "get_unreadable_reason") are left out: every tool would stop at them, so they're skipped instead (see "JobView.start_job").
     """
     image_file_names = sorted(
         (file_name for file_name in os.listdir(directory) if is_image_file(file_name)),
         key=natural_sort_key,
     )
-    return [os.path.join(directory, file_name) for file_name in image_file_names]
+    return [
+        os.path.join(directory, file_name)
+        for file_name in image_file_names
+        if get_page_size(os.path.join(directory, file_name)) is not None
+    ]
 
 
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
@@ -565,6 +951,9 @@ def is_comic_page_file(file_name):
 
 
 def construct_directory_structure(path):
+    # The real folders already looked in. A shortcut (symlink) to a folder is followed, but never into a folder that's already been looked in: one pointing back up (e.g. "Ch 1/back" → the series) would find the same chapter over and over (33 times on a Mac), and two shortcuts to one folder would do it twice.
+    looked_in = {os.path.realpath(path)}
+
     def traverse_directory(current_path):
         directory_content = {}
 
@@ -583,6 +972,9 @@ def construct_directory_structure(path):
                 continue
 
             if os.path.isdir(entry_path):
+                if os.path.realpath(entry_path) in looked_in:
+                    continue
+                looked_in.add(os.path.realpath(entry_path))
                 # Recursively traverse subdirectories
                 directory_content[entry] = traverse_directory(entry_path)
             # "isfile" also skips a shortcut (symlink) to an image that's gone.
@@ -596,8 +988,12 @@ def construct_directory_structure(path):
             images.sort(key=lambda x: natural_sort_key(x["name"]))
             directory_content["__images__"] = images
 
-        # Sort the keys of the current directory level
-        sorted_directory_content = dict(sorted(directory_content.items()))
+        # Sort the keys of the current directory level, numbers as numbers ("Vol. 8" before "Vol. 11", "Ch 2" before "Ch 10"), like the images.
+        sorted_directory_content = dict(
+            sorted(
+                directory_content.items(), key=lambda item: natural_sort_key(item[0])
+            )
+        )
         return sorted_directory_content
 
     # Start traversal from the given path
@@ -705,14 +1101,16 @@ def copy_from_library(folder, library_directory, output_directory, replace=False
 
 class DownloadSummary(str):
     """
-    What a download saved, in one line (it's a string, to show), and the folder it was saved in ("folder", to open it in Finder when it's done).
+    What a download saved, in one line (it's a string, to show), the folder it was saved in ("folder", to open it in Finder when it's done), and the chapter folders that are new or changed ("folders", what the later tabs then work on), if it knows them.
     """
 
     folder: str | None
+    folders: list[str]
 
-    def __new__(cls, text, folder=None):
+    def __new__(cls, text, folder=None, folders=()):
         summary = super().__new__(cls, text)
         summary.folder = folder
+        summary.folders = list(folders)
         return summary
 
 
@@ -1148,9 +1546,9 @@ def replace_extension(file_name: str, new_extension: str) -> str:
     return base_name + formatted_extension
 
 
-def get_input_and_output_error(input_directory, output_directory):
+def get_input_and_output_error(input_directory, output_directory, only_folders=()):
     """
-    What's wrong with the picked input and output directories, or None if they're fine.
+    What's wrong with the picked input and output directories, or None if they're fine. "only_folders": see "get_image_folders".
     """
     if not input_directory and not output_directory:
         return "ERROR: Please enter valid input and output directories."
@@ -1160,16 +1558,25 @@ def get_input_and_output_error(input_directory, output_directory):
         return "ERROR: Please enter a valid output directory."
     elif not os.path.isdir(input_directory):
         return f"ERROR: The input directory no longer exists: {input_directory}"
-    elif output_dir_would_overwrite_input(input_directory, output_directory):
+    elif output_dir_would_overwrite_input(
+        input_directory, output_directory, only_folders
+    ):
         return "ERROR: The output directory can't be inside the input directory or be its parent directory. Otherwise, the original images could be overwritten. Please pick a different output directory."
 
     return None
 
 
-def get_image_folders(input_directory):
+def get_image_folders(input_directory, only_folders=()):
     """
-    Every folder inside "input_directory" (including itself) that has images, as (folder path, list of its images), in natural order.
+    Every folder inside "input_directory" (including itself) that has images, as (folder path, list of its images), in natural order. With "only_folders" (folders inside it: the chapters just downloaded, or folders picked one by one), only the ones in those.
     """
+    if only_folders:
+        # A folder deleted since it was picked has nothing left to work on.
+        for folder in only_folders:
+            if os.path.isdir(folder):
+                yield from get_image_folders(folder)
+        return
+
     input_parent_directory = os.path.dirname(os.path.normpath(input_directory))
 
     def walk(level, relative_path):
@@ -1184,17 +1591,46 @@ def get_image_folders(input_directory):
     yield from walk(construct_directory_structure(input_directory), "")
 
 
-def output_dir_would_overwrite_input(input_directory, output_directory):
+def get_named_image_folders(input_directory, only_folders=()):
     """
-    Outputs are saved to "output_directory/<input folder name>/...". So, if the output directory is the input directory's parent, the output paths would be the exact same as the input paths and the original images would be overwritten. If the output directory is inside the input directory, then the outputs would get processed again the next time.
+    "get_image_folders", with the folder each one's results are named from (the "input_directory" that "get_relative_output_path" takes), as (folder, its images, naming folder).
+
+    A picked folder: itself, so "Shachou" gives "Shachou/Ch 1". "only_folders": each is named from the folder it's in, like a downloaded chapter ("Shachou/Ch 8"), however far apart they are: folders from different places never get the long path between them ("Documents/Panelyze/.../Shachou/Ch 8").
     """
-    input_directory = get_comparable_path(input_directory)
-    output_directory = get_comparable_path(output_directory)
+    if not only_folders:
+        return [
+            (folder, images, input_directory)
+            for folder, images in get_image_folders(input_directory)
+        ]
+    return [
+        (folder, images, os.path.dirname(os.path.normpath(picked_folder)))
+        for picked_folder in only_folders
+        if os.path.isdir(picked_folder)
+        for folder, images in get_image_folders(picked_folder)
+    ]
 
-    output_is_parent_of_input = output_directory == os.path.dirname(input_directory)
 
-    return output_is_parent_of_input or is_same_or_inside(
-        output_directory, input_directory
+def output_dir_would_overwrite_input(
+    input_directory, output_directory, only_folders=()
+):
+    """
+    Outputs are saved to "output_directory/<input folder name>/...". So, if the output directory is the input directory's parent, the output paths would be the exact same as the input paths and the original images would be overwritten. If the output directory is inside the input directory (or inside one of "only_folders", when only those are used), then the outputs would get processed again the next time.
+    """
+    output = get_comparable_path(output_directory)
+    # The folder each one's results are named from (see "get_named_image_folders"): a folder's results would land on it if the output is that folder's parent.
+    naming_folders = (
+        [os.path.dirname(os.path.normpath(folder)) for folder in only_folders]
+        if only_folders
+        else [input_directory]
+    )
+    output_is_parent_of_input = any(
+        output == os.path.dirname(get_comparable_path(folder))
+        for folder in naming_folders
+    )
+
+    return output_is_parent_of_input or any(
+        is_same_or_inside(output_directory, folder)
+        for folder in only_folders or [input_directory]
     )
 
 
