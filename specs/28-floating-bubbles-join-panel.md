@@ -2,11 +2,15 @@
 
 Related: [benchmarks/webtoons.md](../benchmarks/webtoons.md) · [benchmarks/panel-cropping.md](../benchmarks/panel-cropping.md) · [#02 untested checks](02-untested-checks.md) and [#19 release](19-github-release-app.md) (the bundled model file changes)
 
+**Built together with [spec 49](49-every-panel-and-line-once.md) and spec 35 part C in the `49-28-35c-panels-and-bubbles/` worktree (2026-12-01):** one plan, one review, one merge. Order: 28's model step first (add the speaker parts, check panels are unchanged), then 49, then the rest of 28, then 35 part C. The merges are measured with 49's check script (lines in no panel or in 2+).
+
 New item, not on the roadmap yet. This is a plan only: no app code was changed. Researched 2026-11-20.
 
 ## 1. Summary
 
 Webtoons put speech bubbles in the white space **between** panels. Magi boxes each one as its own "panel", so the reader sees the line on one swipe and the character saying it on the next (Eleceed's "MR. CAT!", many in Lookism).
+
+**The idea is the same for every format (the user's call, 2026-12-01):** a speech bubble is best shown together with the character saying it, as long as the image doesn't get too big. It's most common in webtoons, but it can happen in manga and comics too (rarer: a bubble sitting fully in the gap between panels). Spec 49's Log check (lines in no panel) shows whether the manga test chapters have it.
 
 Plan:
 - Split each bubble-only panel into **one piece per bubble**, never through text.
@@ -50,7 +54,7 @@ So a bubble-only panel can hold **several bubbles from different speakers**. Mov
    3. Else (webtoons) to the next panel below.
    4. Free text with no speaker, like "THIS IS BAD", stays with the nearest piece or as its own image.
 5. **Limits:** never cut text; the merged crop stays under about 1 phone screen (`PHONE_SCREEN_HEIGHT_RATIO`) and takes no more than `PANEL_GROWTH_LIMIT` of any other panel. If a piece doesn't fit, it stays its own image. Nothing is ever lost.
-6. **Webtoon mode first.** Manga already keeps bubbles with their panels through `get_grown_panels`.
+6. **Webtoon mode first, then manga and comics if the test chapters show it.** Manga already keeps most bubbles with their panels through `get_grown_panels`; a bubble in no panel at all would still need this.
 
 **Bonus, as a follow-up:** `is_this_text_a_dialogue` lets the speech-bubble rules in `get_grown_panels` skip sound effects and margin captions directly. That could replace some of today's geometry checks.
 
@@ -102,7 +106,7 @@ The old Lookism folders in `~/Documents/Panelyze/` are no longer kept (2026-11-2
 | Risk: wrong speaker links | A piece is only moved within the size limits; a wrong link can make an odd pairing but never loses text. Check accuracy by eye first. |
 | Risk: model file change | The app bundles `panels_fp16.safetensors`; a stale file would be missing the heads. The existing check of required parts in `load_panels_magi_model` turns that into a clear error, and the rebuild runs automatically from source. |
 | Open question | Also use `is_this_text_a_dialogue` to simplify the bubble rules in `get_grown_panels`? |
-| Open question | Do the same for manga pages too, or only webtoons? |
+| Decided (2026-12-01) | Same idea for manga and comics as for webtoons; built for webtoons first, and for manga too if spec 49's check finds bubbles in no panel there |
 
 ## 9. Sources
 

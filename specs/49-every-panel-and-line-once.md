@@ -2,6 +2,8 @@
 
 Written 2026-11-30 on the Windows PC, from the user's report on Shachou to Sake to Hoshi. Planning only: no app code was changed. Takes over part A of [spec 35](35-panels-without-repeats-and-closer-shots.md) ("every text box in exactly one panel"); the user doesn't plan to build 35 itself.
 
+**Built together with [spec 28](28-floating-bubbles-join-panel.md) and spec 35 part C in the `49-28-35c-panels-and-bubbles/` worktree (2026-12-01):** one plan, one review, one merge. Order: 28's model step first (add the speaker parts, check panels are unchanged), then 49, then the rest of 28, then 35 part C. 28's speaker links can help decide which panel a line belongs to (steps 3–4).
+
 ## 1. Summary
 Shachou's artist often draws characters across panel borders (ch. 1 and 3; Kishimoto across two panels in ch. 40 and 41). On those pages Pages to Panels can **lose a whole panel**, and the "Show full characters" setting "fixes" it by making another panel huge, which **cuts and repeats text**.
 
@@ -57,6 +59,10 @@ All the coordinates are already there: every candidate panel box with its score,
 
 **"Show full characters" stays (the user's call, 2026-11-30):** sometimes every bubble is shown but a character's head is cut, and the setting fixes that. With the boss panel back, her body belongs to her own panel, so the bottom panel shouldn't need to swallow the middle row anymore; check on the test pages that the setting now grows panels only a little and never cuts or repeats text (step 4).
 
+**Judged by eye (the user's call, 2026-12-01):** the rules above are a starting point; the user decides from the images. Their aim: every panel shows up **whole once**, and where two panels overlap, the overlapping part is cut from whichever image it fits worse in (not always the brought-back one), since it was already seen. A part in the middle of a panel can't be cut out of a rectangle, so it may show twice. After the build, give the user **before/after comparison images** of every changed page (page 04, the pages below, ch. 3, 40, 41), with the setting off and on; they'll prompt further from those. Also test:
+- Ch. 2 page 1: the boss runs from the top panel down the middle one. With the setting on, the top panel shouldn't swallow the middle row's bubbles whole (step 4 as written only catches text that's **cut**, not text taken in whole).
+- Ch. 40 page 1: Kishimoto's legs run into the bottom panel. With the setting on, the top panel shouldn't swallow the bottom panel and "OH, KISHIMOTO-KUN".
+
 Rejected: lowering the 50% overlap rule for everything (brings back the real duplicates, like the 0.34 middle + bottom box); raising "Show full characters" growth (that's what cuts and repeats text now).
 
 ## 4. Files to change
@@ -67,7 +73,7 @@ Rejected: lowering the 50% overlap rule for everything (brings back the real dup
 | `benchmarks/test-chapters.md` | The test chapters below |
 
 ## 5. Steps
-- [ ] 1. Download Shachou to Sake to Hoshi ch. 1, 3, 40 and 41 into the spec's folder; add them to `benchmarks/test-chapters.md`.
+- [ ] 1. Download Shachou to Sake to Hoshi ch. 1, 2, 3, 40 and 41 into the spec's folder; add them to `benchmarks/test-chapters.md`.
 - [ ] 2. A script (from the one used for section 2) that runs `find_panels` on a chapter with the setting off and on and prints, per page, lost / cut / twice text boxes. Run it before any change: the "before" numbers.
 - [ ] 3. Steps 1–3 (bring back the lost panel, trimmed); fixed-box tests.
 - [ ] 3b. Steps 2b–2d (bring back panels with lost art, not duplicates; clean edges); fixed-box tests with page 04's building.

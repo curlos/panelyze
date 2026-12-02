@@ -6,6 +6,8 @@ New item, not on the roadmap yet. **Draft from the user's ideas (2026-11-22), no
 
 **Part A moved to [spec 49](49-every-panel-and-line-once.md) (2026-11-30):** every panel and every line exactly once, with the lost-panel bug found on Shachou ch. 1. The user doesn't plan to build this spec itself.
 
+**Part C is built together with specs [49](49-every-panel-and-line-once.md) and [28](28-floating-bubbles-join-panel.md) in the `49-28-35c-panels-and-bubbles/` worktree (2026-12-01):** one plan, one review, one merge. Order: 28's model step first (add the speaker parts, check panels are unchanged), then 49, then the rest of 28, then 35 part C. Part B stays here for later.
+
 ## 1. Summary
 
 **Part A: no speech bubble in two panels.** Sometimes the same speech bubble ends up in two panel images. In a video that's awkward: the same bubble is shown twice, and (before spec 17) the voice said it twice. Every panel and every text box must still show up **at least once**, and nothing may be cut too much.
