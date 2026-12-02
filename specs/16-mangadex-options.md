@@ -58,7 +58,7 @@ Let the MangaDex Downloader tab use more of the downloader's options. The main o
 | `--use-compressed-image/-uci` | MangaDex "data saver" (smaller, lower-quality pages) | ❌ | **Maybe**: the downloads are smaller, but worse pages before upscaling |
 | `--cover/-c` original/512px/256px/none | Manga cover quality | ❌ | ✅ **Add as a checkbox, default "no cover"** (`--cover none`) |
 | `--login`, `--login-method/-username/-password/-api-id/-api-secret/-cache` | MangaDex account | ❌ | No (passwords in the app, and not needed for public chapters) |
-| `--save-as/-f` raw/pdf/cbz/cb7/epub (+volume/single) | Output format | ❌ (always raw) | No: Panel-By-Panel needs raw images, and Panelyze makes its own .cbz |
+| `--save-as/-f` raw/pdf/cbz/cb7/epub (+volume/single) | Output format | ❌ (always raw) | No: Pages to Panels needs raw images, and Panelyze makes its own .cbz |
 | `--proxy/-p`, `--proxy-env`, `--dns-over-https/-doh` | Network routing | ❌ | No |
 | `--force-https/-fh` | Port 443 only | ❌ | No (only for blocked networks) |
 | `--delay-requests/-dr` | Wait between requests | ❌ | No (rate limits aren't a problem, spec 03) |

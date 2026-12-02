@@ -1,6 +1,6 @@
 # Spec 48: Show the picked images, and only what was just downloaded
 
-Written 2026-11-30 on the Windows PC, from the user's ideas while reviewing specs. Planning only: no app code was changed. Three parts about the input box at the top of every tab (Panel-By-Panel, Upscale Images, Translate, …): what it **shows** (A), what the app **fills in** after a download (B), and picking **several folders** (C).
+Written 2026-11-30 on the Windows PC, from the user's ideas while reviewing specs. Planning only: no app code was changed. Three parts about the input box at the top of every tab (Pages to Panels, Upscale Images, Translate, …): what it **shows** (A), what the app **fills in** after a download (B), and picking **several folders** (C).
 
 ## 1. Summary
 
@@ -12,7 +12,7 @@ Written 2026-11-30 on the Windows PC, from the user's ideas while reviewing spec
 
 ## Decisions (2026-11-30, 2026-12-01)
 - **B2 is in.** Several chapters downloaded → exactly those chapters, never the whole series. The user's example: with 700 One Piece chapters already downloaded, downloading 3 more and then upscaling must upscale those 3, not all 703.
-- **Every tab that takes pages gets the "just downloaded" fill-in**, not only Panel-By-Panel: **Panel-By-Panel, Upscale Images, Translate and Images to Video**. The same rule everywhere: only when the user hasn't picked something there themselves (`input_was_filled_in_by_app`). (Checked 2026-12-01: this part is already done on `main`, see section 3.)
+- **Every tab that takes pages gets the "just downloaded" fill-in**, not only Pages to Panels: **Pages to Panels, Upscale Images, Translate and Images to Video**. The same rule everywhere: only when the user hasn't picked something there themselves (`input_was_filled_in_by_app`). (Checked 2026-12-01: this part is already done on `main`, see section 3.)
 - **Build order: A first, then B, then C** (2026-12-01).
 - **Thumbnails (2026-12-01):** a few pages, then a **"+N" card** in the same format. Clicking it shows the other pages **in the same row** (like a tweet with many images), not in Finder. The row **scrolls sideways inside its box**, so it fits a narrow window too. Count and size are tried by eye.
 - **C is in (2026-12-01).** Flet's folder dialog picks one folder only (`FilePicker.get_directory_path` has no `allow_multiple`, unlike `pick_files`), so it's an **"Add another folder"** button after the first pick.
@@ -27,7 +27,7 @@ Written 2026-11-30 on the Windows PC, from the user's ideas while reviewing spec
 | The input box | `gui_classes/PickInputAndOutputDirectories.py`: `set_input_directory` (folder), `pick_input_images_result` (images), `pick_input_comic_files_result` (.cbz/.zip), all end in `show_input` / `refresh_input_summary` | One place for every tab. Shows a name and a summary line (`utils.get_input_summary`), no images |
 | Narrow windows | `set_narrow` in the same file | The thumbnails must fit or hide there |
 | Clear | `handle_clear_input_directory` in the same file | The Clear button. (`clear_input` only resets the values, and runs at the start of every pick) |
-| Download → later tabs | `MangaDexDownloaderView.fill_in_later_tabs_input` | **Already fills all 4 tabs** (`LATER_TABS`: Translate, Panel-By-Panel, Upscale Images, Images To Video) through `JobView.fill_in_tab_input`, which keeps a folder the user picked (`input_was_filled_in_by_app`). But it climbs up to the **first folder under the Downloads folder** that the download is in (the series folder), or the newest subfolder |
+| Download → later tabs | `MangaDexDownloaderView.fill_in_later_tabs_input` | **Already fills all 4 tabs** (`LATER_TABS`: Translate, Pages to Panels, Upscale Images, Images To Video) through `JobView.fill_in_tab_input`, which keeps a folder the user picked (`input_was_filled_in_by_app`). But it climbs up to the **first folder under the Downloads folder** that the download is in (the series folder), or the newest subfolder |
 | What the download reports | `utils.DownloadSummary(text, folder)` | MangaDex, one chapter: `folder` = **that chapter's folder** (`download_from_mangadex.py:310`). Several: `os.path.commonpath` of the changed folders (the series folder). Nothing new: the folder it's in. comix.to: one new chapter → **that chapter's folder** too (`download_from_comix.py:555`), several → the series folder. Internet Archive and page URLs (`download_from_internet_archive` / `download_web_page` in `MangaDexDownloaderView.py`): always one folder |
 | Output paths | `utils.get_relative_output_path` | Relative to the input's **parent**: the series folder in → `Shachou/Ch 1`; the chapter folder in → just `Ch 1`. So running on a chapter folder loses the series name, and the already-split check doesn't find splits made from the series folder |
 | Already-split chapters are kept | `MagiPanelByPanelView.get_already_split_summary` | Picking the series folder doesn't redo old chapters ("1 of 2 chapters was already split (kept)"), but chapters downloaded earlier and never split **are** split too, and the box shows them all |
@@ -55,7 +55,7 @@ Written 2026-11-30 on the Windows PC, from the user's ideas while reviewing spec
 - The row **scrolls sideways inside the input box** (`ft.Row(scroll=...)`), so it's the same in a narrow window; no hiding.
 - **Any image size stays tidy (2026-12-01):** every thumbnail in a row is the **same tile** (the shape above) on a slightly darker background, with the image shrunk to fit inside it (`fit=CONTAIN`: never cropped or stretched). Manga pages nearly fill their tiles; panels (wide, tall, tiny) and any other images (screenshots, photos) get bars around them, so the row is always an even line of equal boxes. The "+N" card is the same tile. Not "same height, any width": one wide panel would fill the whole row.
 - **Very tall images (webtoon strips, e.g. 600 × 17,600, 2026-12-01):** anything taller than 1 : 2 shows its **top part**, cut to the tile's shape, with a soft fade at the bottom to show it goes on. (Whole, it would be about 4 px wide in a 120 px tile.) The top holds the title and the first panels, so it's still clear which chapter it is. Wider than 2 : 1 (a panorama) is shown whole with bars, which stays readable. Only the preview copy is cut, never the file.
-- **Where:** the 4 tabs with the shared input box (Translate, Panel-By-Panel, Upscale Images, Images to Video) and the **Pipeline**, which has its own input box (`PipelineView`, same three input kinds; nothing shown while its input is a link). So the row is one small reusable control used by both. Not Download (it only takes a link).
+- **Where:** the 4 tabs with the shared input box (Translate, Pages to Panels, Upscale Images, Images to Video) and the **Pipeline**, which has its own input box (`PipelineView`, same three input kinds; nothing shown while its input is a link). So the row is one small reusable control used by both. Not Download (it only takes a link).
 - Clicking a thumbnail: nothing at first (maybe "open the folder" later).
 
 ### B. Fill in only what was just downloaded
@@ -68,9 +68,9 @@ The user's rule: one chapter downloaded → just that chapter. Several → only 
 | Nothing new (already downloaded) | The chapter or series it's in, as today |
 | A MangaDex list of several series | The Downloads folder, as today |
 
-**Which tabs:** Panel-By-Panel, Upscale Images, Translate and Images to Video all get the download (B1 or B2), each only if its input wasn't picked by the user. `fill_in_later_tabs_input` already loops over those tabs; only the folder (or folders) it fills in changes. When a later job fills a tab too (e.g. Panel-By-Panel's output handed to Upscale), the newest one wins, as with any app-filled input.
+**Which tabs:** Pages to Panels, Upscale Images, Translate and Images to Video all get the download (B1 or B2), each only if its input wasn't picked by the user. `fill_in_later_tabs_input` already loops over those tabs; only the folder (or folders) it fills in changes. When a later job fills a tab too (e.g. Pages to Panels' output handed to Upscale), the newest one wins, as with any app-filled input.
 
-Checked: Panel-By-Panel run on a **single chapter folder** does **not** name its output the same way (`Ch 1`, not `Shachou/Ch 1`), so B1 includes keeping the series name in the output path (and with it the already-split check).
+Checked: Pages to Panels run on a **single chapter folder** does **not** name its output the same way (`Ch 1`, not `Shachou/Ch 1`), so B1 includes keeping the series name in the output path (and with it the already-split check).
 
 ### C. Pick several folders
 - After a folder is picked, the box shows an **"Add another folder"** button. Each pick is added to the list (the same "several folders" input as B2), and the box shows e.g. "3 folders" with their names, and the thumbnails of the first one.
@@ -98,15 +98,15 @@ Checked: Panel-By-Panel run on a **single chapter folder** does **not** name its
 - [ ] 6. Tests (`-m "not e2e"`, then `-m e2e`).
 
 ## 7. How to test it
-- Download one chapter of a series that already has other chapters downloaded → every later tab shows only that chapter, and its thumbnails; Panel-By-Panel's output lands in `<series>/<chapter>`.
+- Download one chapter of a series that already has other chapters downloaded → every later tab shows only that chapter, and its thumbnails; Pages to Panels' output lands in `<series>/<chapter>`.
 - Download 3 chapters → only those 3 (B2) or the series (fallback).
-- Pick a folder yourself in Panel-By-Panel, then download → your folder is kept.
+- Pick a folder yourself in Pages to Panels, then download → your folder is kept.
 - Every tab and the Pipeline: pick a folder, images, a .cbz, a folder of panels, and a few random desktop images of very different sizes; the thumbnails match and line up as equal tiles; a folder of 1920 × 1080 images gets widescreen tiles;
 - A folder with images and subfolders → its own images, "+N pages", "+M folders". A series folder of chapters → the first chapter's pages, its label, "+N chapters".
 - A webtoon chapter of tall strips (e.g. 600 × 17,600) → tall tiles showing the top of each strip, with the fade.
 - A folder with a video, a .txt and a PDF among its pages → only the pages are shown and counted. A broken .jpg → a grey tile.
 - A folder of 30 images: one "+25" click shows all 30. A folder of 10,000: 5, then 100, then "+9,900 · Open folder" opens it; "+N" shows the rest in the row; Clear removes them; a narrow window still fits (the row scrolls).
-- Download ch. 62 of a series with ch. 1–50 already there → Upscale, Translate and Panel-By-Panel show only ch. 62.
+- Download ch. 62 of a series with ch. 1–50 already there → Upscale, Translate and Pages to Panels show only ch. 62.
 - Pick 3 chapter folders with "Add another folder" → only those 3 are run, outputs under `<series>/<chapter>`.
 - A folder with 1,000+ pages opens without a noticeable wait.
 
@@ -114,6 +114,6 @@ Checked: Panel-By-Panel run on a **single chapter folder** does **not** name its
 | | |
 |---|---|
 | Size | A: small–medium (~100 lines + tests). B1: small (the output path). B2: medium. C: small once B2's input exists |
-| Value | Medium–High: fewer wrong-folder runs, a nicer-looking app, and the download → Panel-By-Panel handoff does what people expect |
+| Value | Medium–High: fewer wrong-folder runs, a nicer-looking app, and the download → Pages to Panels handoff does what people expect |
 | Risks | Slow tabs on big folders if thumbnails aren't small copies. B2 adds a fourth kind of input that every tab must handle |
 | Open questions | None: thumbnail count and size are tried by eye while building (step 2) |

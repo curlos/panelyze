@@ -86,7 +86,7 @@ _shared_magi = None
 
 def get_magi():
     """
-    The one Magi model the whole app shares (Panel-By-Panel, Images To Video and the Pipeline). It's big and slow to load, so it's only loaded the first time it's needed.
+    The one Magi model the whole app shares (Pages to Panels, Images to Video and the Pipeline). It's big and slow to load, so it's only loaded the first time it's needed.
     """
     global _shared_magi
 
@@ -192,7 +192,7 @@ def gpu_works(index):
         return False
 
 
-# Panel-By-Panel's stages, shown in the Status view (see "ProgressPanel.get_stages_text"). The text stages are Images To Video's too (see VideoCreatorFromImages.py).
+# Pages to Panels' stages, shown in the Status view (see "ProgressPanel.get_stages_text"). The text stages are Images to Video's too (see VideoCreatorFromImages.py).
 FINDING_PANELS_STAGE = "Finding the panels"
 SAVING_PANELS_STAGE = "Saving the panels"
 FINDING_TEXT_STAGE = "Finding the text"
@@ -293,7 +293,7 @@ def load_panels_magi_model():
     weights = {
         name: weights.float() for name, weights in load_file(PANELS_MODEL_FILE).items()
     }
-    # "strict=False" because the small model leaves out the parts Panel-By-Panel doesn't use (text reading, characters, etc.). But every panel-finding part must be there, or the panels would be garbage.
+    # "strict=False" because the small model leaves out the parts Pages to Panels doesn't use (text reading, characters, etc.). But every panel-finding part must be there, or the panels would be garbage.
     missing_weights = model.load_state_dict(weights, strict=False).missing_keys
     missing_panel_weights = [
         name for name in missing_weights if name.startswith(PANELS_MODEL_PARTS)
@@ -981,14 +981,14 @@ def apply_reading_direction(per_page_results, chapter_pages, reading_direction):
 
 
 class Magi:
-    # Panel-By-Panel's "Split very tall panels for phones" setting (see "split_tall_panel").
+    # Pages to Panels' "Split very tall panels for phones" setting (see "split_tall_panel").
     split_tall_panels = True
 
     def __init__(self):
         # Each model is only loaded the first time it's needed.
         self._panels_model = None
         self._full_model = None
-        # Panel-By-Panel's "Show full characters" setting: panels grow to fit the whole character, even if that takes a lot of another panel.
+        # Pages to Panels' "Show full characters" setting: panels grow to fit the whole character, even if that takes a lot of another panel.
         self.show_full_characters = False
 
     @property
@@ -1277,7 +1277,7 @@ class Magi:
         per_page_results = []
 
         with torch.no_grad():
-            # "stage" moves Images To Video's stages line on (see "VideoCreatorFromImages.create_video_from_images").
+            # "stage" moves Images to Video's stages line on (see "VideoCreatorFromImages.create_video_from_images").
             report_progress(
                 stage=FINDING_TEXT_STAGE,
                 pages_done=0,
@@ -1411,10 +1411,10 @@ class Magi:
         """
         "reading_direction" is "auto" (from the MangaDex download, or else guessed from the images: see "get_saved_reading_direction"), "rtl" (manga, right to left), "ltr" (comics, left to right), "4koma" (strips, top to bottom, right strip first) or "webtoon" (vertical scroll: the chapter is joined into one strip, see "find_webtoon_panels").
         "group_by_page" saves each page's panels in their own "page_x" folder. Otherwise, all of the chapter's panels are saved together, numbered in reading order.
-        "read_text" also reads the dialogue on the pages and saves it next to the panels (see "save_panel_text"), so Images To Video doesn't have to read the text on every panel later.
+        "read_text" also reads the dialogue on the pages and saves it next to the panels (see "save_panel_text"), so Images to Video doesn't have to read the text on every panel later.
         "selected_input_directory" is the top-level directory the user picked. The output path keeps the whole path from that directory down (e.g. "One Piece/Vol 1/Ch 1") so different series don't overwrite each other.
         """
-        print(f"Starting panel-by-panel conversion for: {input_directory}")
+        print(f"Splitting into panels: {input_directory}")
 
         series_and_chapter_name_directory = get_relative_output_path(
             input_directory, selected_input_directory
@@ -1423,7 +1423,7 @@ class Magi:
             input_directory
         )
 
-        @time_it(custom_execution_time_name="Magi AI Model Convert to Panel-by-Panel")
+        @time_it(custom_execution_time_name="Magi AI Model Split into Panels")
         def get_panels():
             self.get_panels_using_local_cpu(
                 chapter_pages_image_numpy_array,
@@ -1477,7 +1477,7 @@ class Magi:
 
         from gui_classes.ProgressPanel import report_progress
 
-        # The stages shown in the Status view, like Images To Video's. The text is only read here for a Pipeline that also makes a video (see "save_panel_text").
+        # The stages shown in the Status view, like Images to Video's. The text is only read here for a Pipeline that also makes a video (see "save_panel_text").
         reads_text = read_text and not group_by_page and reading_direction != "webtoon"
         report_progress(
             stages=(
@@ -1553,7 +1553,7 @@ class Magi:
             if not group_by_page:
                 copy_panels_to_one_level_directory(pages_dir, panels_output_dir)
 
-            # A direction saved by the MangaDex download goes along with the panels, so Images To Video (on "Automatic") reads their text in the same order.
+            # A direction saved by the MangaDex download goes along with the panels, so Images to Video (on "Automatic") reads their text in the same order.
             if is_automatic and not nothing_saved:
                 os.makedirs(panels_output_dir, exist_ok=True)
                 with open(
@@ -1566,7 +1566,7 @@ class Magi:
             if not group_by_page:
                 shutil.rmtree(pages_dir, ignore_errors=True)
 
-        # Only for panels saved together. That's the folder Images To Video reads. A webtoon strip is far too tall for Magi to read its text in one go, so Images To Video reads it from the panels instead.
+        # Only for panels saved together. That's the folder Images to Video reads. A webtoon strip is far too tall for Magi to read its text in one go, so Images to Video reads it from the panels instead.
         if read_text and not group_by_page and reading_direction != "webtoon":
             self.save_panel_text(
                 chapter_pages_image_numpy_array,
@@ -1585,7 +1585,7 @@ class Magi:
         """
         from gui_classes.ProgressPanel import report_progress
 
-        print("Reading the text on the pages for Images To Video...")
+        print("Reading the text on the pages for Images to Video...")
         report_progress(
             pages_done=None, pages_total=None, detail="Reading the text on the pages..."
         )

@@ -6,7 +6,7 @@ New item, not on the roadmap yet. This is a plan only: no app code was changed. 
 
 ## 1. Summary
 
-Panel-By-Panel was tested on 25 manga chapters, 10 webtoons and Bleach ch. 336. A few formats and steps were never tested. This spec is **testing and measuring only**. App code changes only if a test finds a real problem, and then only after the user agrees.
+Pages to Panels was tested on 25 manga chapters, 10 webtoons and Bleach ch. 336. A few formats and steps were never tested. This spec is **testing and measuring only**. App code changes only if a test finds a real problem, and then only after the user agrees.
 
 | # | Item | Question |
 |---|---|---|
@@ -14,7 +14,7 @@ Panel-By-Panel was tested on 25 manga chapters, 10 webtoons and Bleach ch. 336. 
 | B | Western comics (left to right) | No test chapter yet: is the panel order right? |
 | C | More 4-koma | Only Bocchi ch. 2 was tested |
 | D | Upscaling a webtoon | How long do "Best" and "fast" take on an all-color webtoon chapter? |
-| E | Webtoon videos | How much slower is reading the text for Images To Video on a webtoon? |
+| E | Webtoon videos | How much slower is reading the text for Images to Video on a webtoon? |
 
 ## 2. Is it doable?
 
@@ -27,7 +27,7 @@ Yes, all of it is running existing features on new chapters.
 | Spreads appear in the tests | Chainsaw Man and Gachiakuta had up to 3 two-page spreads per chapter (wide pages) | ✅ |
 | Magi splits panels on a spread | Expected: a spread is just a wide page to Magi. Not checked by eye. | ⚠️ |
 | Left-to-right order exists | `reorder_page_result_left_to_right` in `magi.py`, with tests on fake pages | ✅ (no real comic tested) |
-| Webtoon text for video | Panel-By-Panel doesn't save `panel-text.json` for webtoons (the strip is too tall to read in one go), so Images To Video reads the text from each panel instead | ✅ (not timed) |
+| Webtoon text for video | Pages to Panels doesn't save `panel-text.json` for webtoons (the strip is too tall to read in one go), so Images to Video reads the text from each panel instead | ✅ (not timed) |
 | "Best" color upscaling is slow | IllustrationJaNai runs on the GPU, not the Neural Engine: about 1.5 s per panel on One Piece | ✅ |
 
 ## 4. Recommended approach + rejected alternatives
@@ -38,7 +38,7 @@ Yes, all of it is running existing features on new chapters.
 | B. Western comics | Find a left-to-right comic that downloads from MangaDex (original language `en`, or a flipped release), run it with "Left to right", and check the order on 3–4 pages by eye |
 | C. 4-koma | Another Bocchi chapter plus one more 4-koma series (Japanese, and a non-Japanese one if [#27](27-reading-direction-from-mangadex.md) is done) |
 | D. Upscaling a webtoon | Time fast and Best on one webtoon chapter's panels (e.g. Eleceed ch. 2, 140 panels), in a fresh process each; add a row to `benchmarks/upscaling.md` |
-| E. Webtoon videos | Time Images To Video's text reading on Eleceed ch. 2 vs a manga chapter of similar length. If it's much slower, a follow-up could read the text from the same windows used for panels (not in this spec). |
+| E. Webtoon videos | Time Images to Video's text reading on Eleceed ch. 2 vs a manga chapter of similar length. If it's much slower, a follow-up could read the text from the same windows used for panels (not in this spec). |
 
 **Rejected:** changing any code "just in case". Measure first.
 

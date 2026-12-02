@@ -58,6 +58,13 @@ PHONE_WINDOW_WIDTH = 560
 # Everything (the tabs at the top, the tab's content and the terminal) is no wider than this (a bit wider than Bootstrap's largest container, 1320, and narrower than Tailwind's, 1536). A wider window only gets more margin on its sides, so on an ultra-wide screen the margins keep growing. A narrower window is filled completely.
 MAX_CONTENT_WIDTH = 1400
 
+# Tabs' old names (saved as the start tab before they were renamed) and their new names.
+OLD_TAB_NAMES = {
+    "MangaDex Downloader": "Download",
+    "Panel-By-Panel": "Pages to Panels",
+    "Images To Video": "Images to Video",
+}
+
 
 def get_content_width(window_width):
     return min(window_width, MAX_CONTENT_WIDTH)
@@ -127,11 +134,10 @@ class GUI:
         self.set_views_narrow()
 
     def get_start_tab(self):
-        # The tab picked in Settings. The default tab if it isn't one of the tabs (e.g. a tab that was renamed).
+        # The tab picked in Settings. The default tab if it isn't one of the tabs (e.g. a tab that no longer exists).
         start_tab = self.page.client_storage.get("start_tab")
-        # The Download tab's old name, saved before it was renamed.
-        if start_tab == "MangaDex Downloader":
-            return "Download"
+        # Tabs' old names, saved before they were renamed.
+        start_tab = OLD_TAB_NAMES.get(start_tab or "", start_tab)
         return start_tab if start_tab in TAB_NAMES else DEFAULT_SETTINGS["start_tab"]
 
     def get_is_narrow(self):
@@ -355,9 +361,9 @@ class GUI:
         return {
             "Download": self.MangaDexDownloaderView,
             "Translate": self.TranslateView,
-            "Panel-By-Panel": self.MagiPanelByPanelView,
+            "Pages to Panels": self.MagiPanelByPanelView,
             "Upscale Images": self.UpscaleImagesView,
-            "Images To Video": self.ImagesToVideoView,
+            "Images to Video": self.ImagesToVideoView,
             "Pipeline": self.PipelineView,
             "Settings": self.AppSettingsView,
         }[self.current_view]

@@ -82,7 +82,7 @@ It works, but it's a workaround with moving parts. `flet build` makes a Flutter 
 | Dock | One Panelyze icon; a pinned icon opens the app; the menu bar says Panelyze |
 | Start time | About as fast as the `flet pack` app (1.7 s to the window) |
 | Size | About the same as today (~381 MB zip) |
-| Every tab once | Download (MangaDex and comix.to), Panel-By-Panel, Upscale (Fast and Best), a video, the Pipeline, Settings → Storage |
+| Every tab once | Download (MangaDex and comix.to), Pages to Panels, Upscale (Fast and Best), a video, the Pipeline, Settings → Storage |
 | Saved settings | Still there after switching (Flet's settings are kept by the app's bundle ID) |
 
 ## 8. Size, value, risks, open questions

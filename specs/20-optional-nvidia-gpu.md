@@ -3,7 +3,7 @@
 Researched 2026-11-19. Planning only: no app code was changed.
 
 ## 1. Summary
-Give the user an **optional**, **free** way to run the heavy AI steps (Magi Panel-By-Panel + text reading, "Best" upscaling) on an NVIDIA GPU, for big jobs like whole-series runs (#3). The **default stays the same**: the app runs locally on the M1 (GPU/Neural Engine/CPU). Recommended: **one notebook file** in the repo that runs on **Kaggle** (or Google Colab). You upload a zip of chapter folders, it runs the app's *existing* Python functions with no window, and gives back a zip. No changes to the GUI.
+Give the user an **optional**, **free** way to run the heavy AI steps (Magi Pages to Panels + text reading, "Best" upscaling) on an NVIDIA GPU, for big jobs like whole-series runs (#3). The **default stays the same**: the app runs locally on the M1 (GPU/Neural Engine/CPU). Recommended: **one notebook file** in the repo that runs on **Kaggle** (or Google Colab). You upload a zip of chapter folders, it runs the app's *existing* Python functions with no window, and gives back a zip. No changes to the GUI.
 
 ## 2. Is it doable?
 **Yes.** The heavy code already runs with no window, and already uses an NVIDIA GPU when there is one.
@@ -23,7 +23,7 @@ Give the user an **optional**, **free** way to run the heavy AI steps (Magi Pane
 | "CUDA works out of the box with PyTorch on a local NVIDIA PC" | ✅ | Pinned torch 2.5.1 has CUDA 12.1/12.4 wheels for Windows + Linux. `get_device()` picks it, `run_with_cpu_fallback` covers out-of-memory |
 | "waifu2x works on NVIDIA via Vulkan" | ✅ on a normal PC (NVIDIA drivers ship Vulkan). ⚠️ unverified on Colab/Kaggle |
 | DEVELOPING.md: "Both Magi models run on the GPU when there is one (the Mac GPU or an NVIDIA GPU)" | ✅ matches `magi.py` |
-| "Panel-By-Panel takes about 15–20 s per chapter on the M1 GPU" (ROADMAP #3) | ⚠️ estimate, not measured per chapter here |
+| "Pages to Panels takes about 15–20 s per chapter on the M1 GPU" (ROADMAP #3) | ⚠️ estimate, not measured per chapter here |
 
 **Free options (late 2026):**
 
@@ -83,7 +83,7 @@ Notebook cells:
 
 ## 7. How to test it
 - Kaggle: run all cells on Dragon Ball ch. 93; `--self-test` passes; the log says "Magi will read the text on the NVIDIA GPU."; no "Running it on the CPU instead" line.
-- Unzip the result on the Mac and open it in Images To Video: the panels and text should look like a local run.
+- Unzip the result on the Mac and open it in Images to Video: the panels and text should look like a local run.
 - Local test suite is unaffected (no app code changes): `pytest` still passes.
 
 ## 8. Size, value, risks, open questions

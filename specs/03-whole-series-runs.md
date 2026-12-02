@@ -33,15 +33,15 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 | "About 278 chapters" | ✅ | 278 |
 | "About 20 pages per chapter, about 5,600 pages" | ✅ | 19.8 per chapter, 5,497 pages |
 | Download: about 5 s per chapter, about 25 min | ✅ roughly | Measured on Dragon Ball ch. 93: **5.7 s for 16 pages** (0.36 s a page). That's about **33 min** for the series. |
-| Panel-By-Panel: 15–20 s per chapter, 1–1.5 h | ⚠️ too high | benchmarks/magi.md: 9.2 s for 27 pages (0.34 s a page). That's about **7 s per chapter, ~31 min** in total, plus saving the files. |
+| Pages to Panels: 15–20 s per chapter, 1–1.5 h | ⚠️ too high | benchmarks/magi.md: 9.2 s for 27 pages (0.34 s a page). That's about **7 s per chapter, ~31 min** in total, plus saving the files. |
 | Upscale Fast: about 25 s per chapter, about 2 h | ✅ | 31 s for 97 panels (0.32 s a panel). At ~3.6 panels a page (Shachou's ratio, an estimate for Slam Dunk), that's about **1.8 h**. |
 | Upscale Best: 45–60 s per chapter, about 4 h | ✅ | About 0.7 s per B&W panel on the Neural Engine, so about **~4 h** |
-| Small comic files: "a few seconds" per chapter, about 15 min | ⚠️ **far too low** | Measured now: **0.53 s per panel** (10 upscaled panels). That's about 51 s per 97-panel chapter, **~2.9 h for the series**, and twice that, because a comic file is made after Panel-By-Panel *and* after Upscale. |
+| Small comic files: "a few seconds" per chapter, about 15 min | ⚠️ **far too low** | Measured now: **0.53 s per panel** (10 upscaled panels). That's about 51 s per 97-panel chapter, **~2.9 h for the series**, and twice that, because a comic file is made after Pages to Panels *and* after Upscale. |
 | Disk: upscaled PNGs about 2.4 MB a panel, "200+ GB" for the series | ⚠️ too high | About 2.0–2.4 MB a panel × ~19,800 panels = **40–48 GB** |
 | Small comic files about 6 GB | ✅ | 0.25 MB a panel, so about **5 GB** |
 | Check rate limits | ✅ not a problem | API: about **5 requests/s per IP**; `/at-home/server`: **40 a minute**. A run needs 1 feed call plus 1 at-home call per chapter (278), spread over ~33 min, so roughly 8 a minute. The downloader also waits and retries by itself on a 429 (`network.py`: waits `x-ratelimit-retry-after`, or 120 s). |
 | Check missing pages | ✅ handled by the downloader | It skips chapters with 0 pages, retries failed requests 5 times, and checks every page's hash (SHA-256). Running it again re-downloads only missing or broken pages. |
-| Upscale skips images it already upscaled | ❌ **No** (checked 2026-11-26) | The Upscale tab deletes the chapter's upscaled images from the last run and does them all again (`process_image_folder` in `UpscaleImagesView.py`; on purpose, so a file left from an old run is never taken for a new one). Clicking Upscale twice on the same image redid it (9 s, "0 B" because the new file replaced the old one). Download and Panel-By-Panel do skip (see the next row and `panels-info.json`). |
+| Upscale skips images it already upscaled | ❌ **No** (checked 2026-11-26) | The Upscale tab deletes the chapter's upscaled images from the last run and does them all again (`process_image_folder` in `UpscaleImagesView.py`; on purpose, so a file left from an old run is never taken for a new one). Clicking Upscale twice on the same image redid it (9 s, "0 B" because the new file replaced the old one). Download and Pages to Panels do skip (see the next row and `panels-info.json`). |
 | Resuming: skip chapters already done | ⚠️ only half true | **The downloader** resumes: tested with a 2nd run, which took **1.0 s** ("is verified. no need to re-download"). **The Pipeline** deletes every step's folder at the start of each run (`PipelineView.run_pipeline`, `shutil.rmtree(step_output_directory)`), so nothing can be resumed. |
 
 **New problems found:**
@@ -50,7 +50,7 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 |---|---|
 | ⚠️ **Free disk space is only 26 GB** | `df` on this Mac. Peak space for the series with the current settings: downloads 3.8 GB + panels 8.3 GB + upscaled PNG 40–48 GB + 2 sets of comic files 10 GB = **~65 GB**. **It doesn't fit.** With WebP from spec 08 and comic files after Upscale only, it's about 3.8 + 8.3 + 6.5 + 5 = **~24 GB**. That's tight, so run it in batches by volume (spec 16). |
 | ⚠️ **Renaming folders breaks the downloader's resume** | `tidy_chapter_folder_names` renames `"Vol. 1 Ch. 3 - "` to `"Vol. 1 Ch. 3"`, but the downloader's `download.db` remembers the old name. I tested this by renaming a folder: the next run re-downloaded all 16 pages into a new folder. It only affects chapters without a title (Slam Dunk has none), so it's a known limit, not a blocker. |
-| ⚠️ **The manga cover may become a fake "chapter"** | A manga URL saves `cover.jpg` in the manga folder (`mangadex_downloader/main.py`), and `get_image_folders` treats any folder with images as a chapter. Panel-By-Panel would then run on a "chapter" that's just the cover. Not tested yet; spec 16 adds `--cover none`. |
+| ⚠️ **The manga cover may become a fake "chapter"** | A manga URL saves `cover.jpg` in the manga folder (`mangadex_downloader/main.py`), and `get_image_folders` treats any folder with images as a chapter. Pages to Panels would then run on a "chapter" that's just the cover. Not tested yet; spec 16 adds `--cover none`. |
 
 ## 4. Recommended approach
 
@@ -63,13 +63,13 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 | E. Keep the done-list in app settings instead of a file | ❌ It would go stale if the user deletes folders. A file next to the output stays correct. |
 
 ### Upscale: skip chapters already upscaled (added 2026-11-26)
-Panel-By-Panel already does this well, so Upscale copies it:
+Pages to Panels already does this well, so Upscale copies it:
 - After a chapter is upscaled, save an **`upscale-info.json`** in its upscaled folder: the input images (names and sizes) and every setting that changes the result: `upscale_model`, `upscale_ratio`, `noise_level`, `image_format`, `limit_upscale_to_4k`, the custom height (`use_custom_panel_image_height`, `custom_panel_image_height`) and the max width (`use_max_image_width`, `max_image_width`). It's like `get_panels_info` and `read_panels_info` in `MagiPanelByPanelView.py`.
-- Next time, if the file matches (and the upscaled images are still there), the chapter is **kept** instead of done again ("Already upscaled (kept)", and "2 of 5 chapters were already upscaled (kept)" at the end, like Panel-By-Panel).
-- A checkbox **"Upscale again even if already upscaled"** (setting `upscale_again`, off by default), like Panel-By-Panel's "Split into panels again even if already split".
+- Next time, if the file matches (and the upscaled images are still there), the chapter is **kept** instead of done again ("Already upscaled (kept)", and "2 of 5 chapters were already upscaled (kept)" at the end, like Pages to Panels).
+- A checkbox **"Upscale again even if already upscaled"** (setting `upscale_again`, off by default), like Pages to Panels' "Split into panels again even if already split".
 - The file is only written once the whole chapter is done, so a chapter stopped half-way (cancelled, crashed) is done again.
 
-This works in the Upscale tab on its own, and in the Pipeline once its folders aren't wiped (option A). With it, option A's done-list is only needed for the tabs that don't have their own check yet (Images To Video).
+This works in the Upscale tab on its own, and in the Pipeline once its folders aren't wiped (option A). With it, option A's done-list is only needed for the tabs that don't have their own check yet (Images to Video).
 
 ## 5. Files to change
 | File | Change | Reuse |
@@ -113,7 +113,7 @@ This works in the Upscale tab on its own, and in the Pipeline once its folders a
 
 **Open questions for you:**
 1. Should the resume checkbox be **on by default**? It's safer off, since it keeps the current "start fresh" behaviour.
-2. Should resume also apply to the **single tabs**, or only the Pipeline? Pipeline only is simpler. (Panel-By-Panel already skips chapters on its own, and the Upscale skip above would too.)
+2. Should resume also apply to the **single tabs**, or only the Pipeline? Pipeline only is simpler. (Pages to Panels already skips chapters on its own, and the Upscale skip above would too.)
 3. For the series, do you want comic files after **Upscale only**? The Pipeline currently makes them after both steps, which doubles the time and space.
 4. Is running in batches of volumes (e.g. 5 volumes at a time) OK, or do you want a single click for all 31 volumes?
 

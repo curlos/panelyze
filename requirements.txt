@@ -36,7 +36,7 @@ mangadex-downloader==3.1.4
 # Newer versions make "requests" print a warning on every download.
 chardet==5.2.0
 
-# Images To Video (video, text-to-speech, highlighted text boxes)
+# Images to Video (video, text-to-speech, highlighted text boxes)
 moviepy==2.2.1
 imageio-ffmpeg==0.6.0
 matplotlib==3.10.0

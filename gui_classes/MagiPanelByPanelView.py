@@ -22,17 +22,17 @@ from utils import (
 
 
 class MagiPanelByPanelView(JobView):
-    submit_text = "Split Into Panels"
-    loading_text = "Converting to Panel-By-Panel..."
-    finished_text = "Panel-By-Panel conversion finished!"
-    failed_text = "Panel-By-Panel conversion failed."
+    submit_text = "Split into Panels"
+    loading_text = "Splitting into panels..."
+    finished_text = "Splitting into panels finished!"
+    failed_text = "Splitting into panels failed."
     cancel_message = "Cancelling after the chapter being split into panels..."
     open_output_directory_when_finished = True
     next_view_names = ("UpscaleImagesView", "ImagesToVideoView")
 
     def __init__(self, parent_gui):
         storage = parent_gui.page.client_storage
-        # The Pipeline's next steps need all of the panels together, so it turns this off for its Panel-By-Panel step.
+        # The Pipeline's next steps need all of the panels together, so it turns this off for its Pages to Panels step.
         self.ignore_group_by_page = False
         # The Pipeline turns this on when it will also make a video, so the text is read from the pages here.
         self.read_text_for_video = False

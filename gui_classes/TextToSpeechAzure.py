@@ -39,7 +39,7 @@ class TextToSpeechAzure(SettingsBase):
         )
 
         self.radio_use_text_to_speech_azure = ft.Radio(
-            label="Use Text-To-Speech (needs internet)",
+            label="Use Text-to-Speech (needs internet)",
             value="use_text_to_speech_azure",
         )
 
@@ -122,7 +122,7 @@ class TextToSpeechAzure(SettingsBase):
         )
 
         self.tts_engine_dropdown = DropdownTextOptions(
-            label="Text-To-Speech Engine",
+            label="Text-to-Speech Engine",
             options=[
                 ft.dropdown.Option(key=engine, text=engine_label)
                 for engine, engine_label in TTS_ENGINE_OPTIONS.items()
@@ -215,7 +215,7 @@ class TextToSpeechAzure(SettingsBase):
             return self.tts.locale_voice_mapping
         except Exception as error:
             # Offline (or the voice list couldn't be fetched). Still show the default voice so the app opens.
-            print(f"Could not fetch the Text-To-Speech voice list: {error}")
+            print(f"Could not fetch the Text-to-Speech voice list: {error}")
             return {DEFAULT_VOICE_LOCALE: {DEFAULT_VOICE_NAME: {}}}
 
     def get_voice_names(self, locale):
