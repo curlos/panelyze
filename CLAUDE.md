@@ -32,14 +32,22 @@ Worktrees are local only. GitHub only sees `main`. Each one is about 5 MB becaus
    cp ../panelyze-main/.envrc .
    ```
 
-   Use `./venv/bin/python` (it works through the symlink). Run the fast tests (`python -m pytest`) to check the setup. If the worktree already exists and is old, run `git merge main` in it first.
+   **On Windows**, Git Bash's `ln -s` quietly makes full copies instead (about 5 GB a worktree), since real symlinks need Developer Mode or admin. Use these instead, which need neither (a junction for each folder, a hard link for the file), and check afterwards that `ls -la venv` shows `->`:
+
+   ```bash
+   cmd //c "mklink /J venv ..\panelyze-main\venv"
+   cmd //c "mklink /H magi_model\panels_fp16.safetensors ..\panelyze-main\magi_model\panels_fp16.safetensors"
+   cmd //c "mklink /J test-chapter-cache ..\panelyze-main\test-chapter-cache"
+   ```
+
+   Use `./venv/bin/python` (`./venv/Scripts/python` on Windows; it works through the link). Run the fast tests (`python -m pytest`) to check the setup. If the worktree already exists and is old, run `git merge main` in it first.
 2. **Work on it** in its own VS Code window, following the spec's steps and the rules below. Tick off the steps in the spec file as they're done.
 3. **Test it.** Run from source, the app saves everything to `~/Documents/Panelyze/<worktree-folder-name>/` (for example `~/Documents/Panelyze/27-reading-direction-from-mangadex/`) on its own (`get_dev_output_folder` in `default_settings.py`), for every tab including the Pipeline, and the output folders can't be changed there. Only the packaged Mac app uses the normal `~/Documents/Panelyze` and lets you pick folders. If a test or script writes somewhere else, change it to use the spec's folder. The app's saved settings are still shared by every worktree. Don't run two worktrees' end-to-end tests at the same time. Download or import test chapters into the spec's folder too (never reuse old ones from the default folders), and add a row for each new one to `benchmarks/test-chapters.md`: manga, chapter, source with its link (MangaDex, comix.to, Internet Archive, page URL or an imported file), pages, date, and what it was used for.
 4. **Review.** I review the changes in the Source Control panel and test them. Don't commit or push before I say the spec is finished.
 5. **Finish** when I say it's finished (e.g. "we're done, merge it to main"). Do all of this in one go, without asking again:
    1. In the spec's worktree: run the fast tests, then commit everything (staged and unstaged) with a short message that says what the spec added.
    2. In `panelyze-main/` (with `git -C ../panelyze-main`): `git merge <branch>`, run the fast tests there, then `git push`.
-   3. Clean up: `git worktree remove ../<folder>`, `git branch -d <branch>`, and delete the spec's output folder in `~/Documents/Panelyze/`.
+   3. Clean up: first remove the links on their own (`rm ../<folder>/venv ../<folder>/test-chapter-cache ../<folder>/magi_model/panels_fp16.safetensors`, no trailing `/` and no `-r`, which removes only the links), then `git worktree remove ../<folder>`, `git branch -d <branch>`, and delete the spec's output folder in `~/Documents/Panelyze/`.
    4. **Update the others:** in each other worktree, `git merge main` and re-run its tests.
    Stop and tell me instead of forcing anything if a merge has conflicts, tests fail, or a push is rejected. Never commit directly on `main` (only the merge), and never force-push. Commits show only me as the author: never add a "Co-Authored-By: Claude" line or any other Claude attribution to commit messages or pull requests.
 6. Merge specs one at a time.
