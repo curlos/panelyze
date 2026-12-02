@@ -119,6 +119,21 @@ Panels made by Pages to Panels from the same 10 pages of each chapter, upscaled 
 
 Best is the fastest on this PC at every level measured (here, and at 1440p and 4K above), about 1.7x faster than Fast and 3x faster than Better. On the M1 Mac it's the other way around (Fast about 4x faster than Best). waifu2x seems slow on the RX 6700 XT (46 panels at 2x: 60 s, about the M1's time for a whole chapter); to look into later.
 
+## Smoothing (waifu2x's noise level) compared (spec 13, Windows PC, 2026-12-02)
+
+Each image is one panel upscaled to 1440p: the original only stretched, then Standard (waifu2x Fast) and the old Better (cunet) at every noise level (-1 to 3, now Off / Light / Medium / Strong / Strongest), and Best, as crops at 100%. One Piece ch. 784 is small color JPEGs (780 × 1,200 pages), Shachou ch. 3 black and white with screentone.
+
+- On the small color JPEGs, Off and Light enlarge the download's blockiness (crinkly skin, jagged edges); Medium and Strong clean it up; Strongest starts losing thin lines.
+- On black and white, Fast at Strong and Strongest wipes out the dot shading; Better kept it at every level.
+- Text barely changes. Best is the cleanest on color and turns gray shading into crisp black dots on black and white.
+- So Light (0) stays the default, and Smoothing is hidden for Best (its models have no such setting).
+
+![One Piece, Doflamingo](images/smoothing/1-color-one-piece-doflamingo.webp)
+![One Piece, Luffy](images/smoothing/2-color-one-piece-luffy.webp)
+![One Piece, text](images/smoothing/3-color-one-piece-text.webp)
+![Shachou, a face and a bubble](images/smoothing/4-bw-shachou-face.webp)
+![Shachou, text](images/smoothing/5-bw-shachou-text.webp)
+
 ## Sharpness on real panels (spec 13, Windows PC, 2026-12-01)
 
 The 10 Shachou ch. 3 pages above, cut by Pages to Panels into 46 panels (longest side 336–1,410 px, middle 634 px), upscaled by the app. "Before" is the old default (2× for every panel; Fast saved waifu2x's lossless WebP, Best WebP 95); "now" is the Sharpness setting with WebP 85.
