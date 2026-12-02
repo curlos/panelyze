@@ -93,10 +93,10 @@ class TranslateView(JobView):
         )
         return f"Translation finished, but {pluralize(len(self.skipped_pages), 'page')} couldn't be translated and {'was kept as it was' if len(self.skipped_pages) == 1 else 'were kept as they were'} ({listed}): Translate again to retry them. The reason is in the Log.{used}"
 
-    def start_job(self, input_directory, output_directory):
+    def start_job(self, input_directory, output_directory, only_folders=()):
         # The cloud translator's tokens are counted from zero for each job.
         reset_cloud_usage()
-        finished = super().start_job(input_directory, output_directory)
+        finished = super().start_job(input_directory, output_directory, only_folders)
         # The memory Translate's own models took is freed as soon as the job ends (finished, failed or cancelled), and Ollama's model too, not 5 minutes later.
         free_translate_models()
         # The settings of this job, or the last one's if it stopped before reading them. Not there at all before the first job.

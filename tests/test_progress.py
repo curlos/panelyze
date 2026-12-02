@@ -11,6 +11,7 @@ from download_from_mangadex import (
 from gui_classes import Nord
 from gui_classes.ProgressPanel import ProgressPanel, report_progress
 from tests.fake_gui import get_all_controls, get_shown_text
+from tests.fake_pages import TINY_IMAGE
 
 
 # Real lines from mangadex-downloader.
@@ -282,7 +283,7 @@ def test_a_job_reports_each_chapter(make_gui, tmp_path):
     for chapter_name in ["Ch 1", "Ch 2", "Ch 3"]:
         chapter = tmp_path / "Manga" / chapter_name
         chapter.mkdir(parents=True)
-        (chapter / "page_1.png").write_bytes(b"")
+        (chapter / "page_1.png").write_bytes(TINY_IMAGE)
     gui = make_gui()
     panel = gui.terminal_output.progress_panel
     seen = []
@@ -298,7 +299,8 @@ def test_a_job_reports_each_chapter(make_gui, tmp_path):
     )
 
     assert finished is True
-    assert seen == ["Chapter 1 of 3", "Chapter 2 of 3", "Chapter 3 of 3"]
+    # Each by its name: "Chapter 2" alone doesn't say which (and it's often not a chapter).
+    assert seen == ["1 of 3: Ch 1", "2 of 3: Ch 2", "3 of 3: Ch 3"]
     assert panel.title_text.value == "Splitting into panels finished!"
     assert panel.progress_bar.value == 1
 
@@ -376,7 +378,7 @@ def test_the_upscale_job_reports_folders_and_images(make_gui, tmp_path, monkeypa
     for folder_name in ["Set 1", "Set 2"]:
         folder = tmp_path / "Images" / folder_name
         folder.mkdir(parents=True)
-        (folder / "a.png").write_bytes(b"")
+        (folder / "a.png").write_bytes(TINY_IMAGE)
     gui = make_gui()
     panel = gui.terminal_output.progress_panel
     seen = []
@@ -385,7 +387,7 @@ def test_the_upscale_job_reports_folders_and_images(make_gui, tmp_path, monkeypa
 
     view.start_job(str(tmp_path / "Images"), str(tmp_path / "out"))
 
-    assert seen == ["Folder 1 of 2", "Folder 2 of 2"]
+    assert seen == ["1 of 2: Set 1", "2 of 2: Set 2"]
 
 
 def test_an_error_before_anything_ran_shows_in_the_status_view_and_the_raw_output(
@@ -1041,3 +1043,39 @@ def test_the_count_and_the_line_under_the_steps_are_separate():
 
     assert panel.count_text.value == "1 of 3 pages"
     assert panel.status_text.value == "Opening the page..."
+
+
+def test_the_folder_being_worked_on_is_named():
+    panel = ProgressPanel()
+
+    report_progress(
+        chapter=1,
+        chapters=4,
+        group_name="Vol. 2 Ch. 8 - Boss and The Patience",
+        pages_done=16,
+        pages_total=25,
+    )
+    assert (
+        panel.get_count_text()
+        == "1 of 4: Vol. 2 Ch. 8 - Boss and The Patience · 16 of 25 pages"
+    )
+
+    # Just one folder: nothing to count, but still its name.
+    report_progress(chapter=1, chapters=1, group_name="PG Tallgeese")
+    assert panel.get_count_text() == "PG Tallgeese · 16 of 25 pages"
+
+    # A long name is cut at a space, so the line stays one line and no word is cut in half.
+    report_progress(
+        chapters=4,
+        group_name="Vol. 2 Ch. 8 - Boss and The Patience of a Very Long Title Here",
+    )
+    assert panel.get_count_text() == (
+        "1 of 4: Vol. 2 Ch. 8 - Boss and The Patience of a Very Long Title… · 16 of 25 pages"
+    )
+    # One long word: cut where it has to be.
+    report_progress(group_name="A" * 100)
+    assert panel.get_count_text() == f"1 of 4: {'A' * 59}… · 16 of 25 pages"
+
+    # Without a name (e.g. a download): as before.
+    report_progress(group_name=None)
+    assert panel.get_count_text() == "Chapter 1 of 4 · 16 of 25 pages"

@@ -10,7 +10,7 @@ from gui_classes import Nord
 from gui_classes.ReadingDirectionSetting import get_reading_direction_dropdown
 from utils import (
     PANELS_INFO_FILE_NAME,
-    get_image_folders,
+    get_named_image_folders,
     get_last_directory,
     get_panels_folder,
     get_relative_output_path,
@@ -112,7 +112,9 @@ class MagiPanelByPanelView(JobView):
                     control.on_change, directories.refresh_input_summary
                 )
 
-    def get_already_split_summary(self, input_directory, output_directory):
+    def get_already_split_summary(
+        self, input_directory, output_directory, only_folders=()
+    ):
         """
         What will really be split, for the line under the picked folder: "only 1 new chapter to split" when the others are already split (and kept, see "process_image_folder"). "" when none are.
         """
@@ -125,14 +127,14 @@ class MagiPanelByPanelView(JobView):
             return ""
         group_by_page = bool(storage.get("group_panels_by_page"))
         try:
-            image_folders = list(get_image_folders(input_directory))
+            image_folders = get_named_image_folders(input_directory, only_folders)
             kept = sum(
                 1
-                for image_folder, images in image_folders
+                for image_folder, images, naming_folder in image_folders
                 if read_panels_info(
                     get_panels_folder(
                         output_directory,
-                        get_relative_output_path(image_folder, input_directory),
+                        get_relative_output_path(image_folder, naming_folder),
                         group_by_page,
                     )
                 )
@@ -167,14 +169,11 @@ class MagiPanelByPanelView(JobView):
         verb = "was" if len(self.kept_chapters) == 1 else "were"
         return f"{self.finished_text} {len(self.kept_chapters)} of {pluralize(chapter_count, 'chapter')} {verb} already split (kept)."
 
-    def get_folder_to_open(self, input_directory, output_directory):
+    def get_output_folder(self, output_directory, relative_path):
         group_by_page = bool(
             self.parent_gui.page.client_storage.get("group_panels_by_page")
         )
-        folder = get_panels_folder(
-            output_directory, get_last_directory(input_directory), group_by_page
-        )
-        return folder if os.path.isdir(folder) else output_directory
+        return get_panels_folder(output_directory, relative_path, group_by_page)
 
     def get_next_tab_input_directory(self, input_directory, output_directory):
         # Panels grouped by page have a folder for each page, which is not what the next tab expects.

@@ -4,6 +4,7 @@ import time
 import flet as ft
 from gui_classes import Nord
 from gui_classes.AppBar import TAB_ICONS
+from gui_classes.InputPreviewRow import InputPreviewRow
 from gui_classes.ReadingDirectionSetting import READING_DIRECTIONS
 from gui_classes.WrappingCheckbox import WrappingCheckbox
 from default_settings import can_pick_output_folders, get_output_directory
@@ -350,11 +351,14 @@ class PipelineView(ft.Container):
                 self.input_directory_text,
             ],
         )
+        # Small thumbnails of the picked input's first pages, like in the tabs. They're on the page itself here, not in a box, so the tiles are lighter than it.
+        self.input_preview = InputPreviewRow(tile_color=Nord.SURFACE)
         # Links are downloaded with the Download step instead.
         self.input_column = ft.Column(
             controls=[
                 self.input_directory_row,
                 ft.Text(COMIC_FILES_HELP_TEXT, color=Nord.TEXT_MUTED, size=12),
+                self.input_preview,
             ],
             spacing=6,
         )
@@ -560,6 +564,7 @@ class PipelineView(ft.Container):
             self.input_directory = e.path
             self.input_directory_text.value = e.path
             self.input_directory_text.color = PATH_COLOR
+            self.input_preview.show(self.input_directory)
         else:
             self.set_output_directory(e.path)
             return
@@ -591,6 +596,9 @@ class PipelineView(ft.Container):
             f"{len(self.input_image_paths)} image(s) from {self.input_directory}"
         )
         self.input_directory_text.color = PATH_COLOR
+        self.input_preview.show(
+            self.input_directory, image_paths=self.input_image_paths
+        )
 
         self.refresh_review()
         self.update()
@@ -615,6 +623,7 @@ class PipelineView(ft.Container):
             f"{len(comic_paths)} comic file(s) from {self.input_directory}"
         )
         self.input_directory_text.color = PATH_COLOR
+        self.input_preview.show(self.input_directory, comic_paths=comic_paths)
 
         self.refresh_review()
         self.update()

@@ -218,6 +218,30 @@ def get_downloader(url):
     raise ValueError(f"Not a web link (it should start with https://): {url}")
 
 
+def get_downloaded_chapters(manga_directory, downloaded_folders):
+    """
+    The folders of "downloaded_folders" inside "manga_directory", for the later tabs to work on. Nothing (the whole manga) when that's every chapter in it anyway, or there are none.
+    """
+    if not manga_directory:
+        return []
+    chapters = [
+        folder
+        for folder in downloaded_folders
+        if is_inside(folder, manga_directory) and os.path.isdir(folder)
+    ]
+    # A cover.jpg in the series folder isn't a chapter.
+    all_chapters = [
+        folder
+        for folder, _ in get_image_folders(manga_directory)
+        if os.path.normpath(folder) != os.path.normpath(manga_directory)
+    ]
+    if {os.path.normpath(folder) for folder in all_chapters} <= {
+        os.path.normpath(folder) for folder in chapters
+    }:
+        return []
+    return chapters
+
+
 # The tabs that work on downloaded pages, in order: each gets the downloaded manga after a download.
 LATER_TABS = (
     "TranslateView",
@@ -360,9 +384,11 @@ class MangaDexDownloaderView(ft.Container):
         )
         self.output_directory_text.update()
 
-    def fill_in_later_tabs_input(self, output_directory, downloaded_folder=None):
+    def fill_in_later_tabs_input(
+        self, output_directory, downloaded_folder=None, downloaded_folders=()
+    ):
         """
-        Every later tab (Translate, Pages to Panels, Upscale Images, Images to Video) starts with the manga that was just downloaded, unless the user picked a folder there themselves. That's the folder inside the output folder that "downloaded_folder" is in or, when it isn't known, the newest one.
+        Every later tab (Translate, Pages to Panels, Upscale Images, Images to Video) starts with the manga that was just downloaded, unless the user picked a folder there themselves. That's the folder inside the output folder that "downloaded_folder" is in or, when it isn't known, the newest one. Only its chapters in "downloaded_folders" (the ones that are new or changed) are used, so ch. 62 downloaded a week after ch. 1-50 isn't run again on all 51.
         """
         if downloaded_folder and is_inside(downloaded_folder, output_directory):
             downloaded_manga_directory = os.path.join(
@@ -371,6 +397,9 @@ class MangaDexDownloaderView(ft.Container):
             )
         else:
             downloaded_manga_directory = get_newest_subfolder(output_directory)
+        only_folders = get_downloaded_chapters(
+            downloaded_manga_directory, downloaded_folders
+        )
         for view_name in LATER_TABS:
             if downloaded_manga_directory:
                 # A folder the user picked there is kept, but it may have new chapters now.
@@ -379,6 +408,7 @@ class MangaDexDownloaderView(ft.Container):
                     view_name,
                     downloaded_manga_directory,
                     refresh_kept=True,
+                    only_folders=only_folders,
                 )
             else:
                 getattr(
@@ -472,7 +502,9 @@ class MangaDexDownloaderView(ft.Container):
             terminal_output.hide_loading_text(
                 summary or f"Download from {source} ended."
             )
-            self.fill_in_later_tabs_input(output_directory, downloaded_folder)
+            self.fill_in_later_tabs_input(
+                output_directory, downloaded_folder, getattr(summary, "folders", ())
+            )
             # Show the files, whatever the link was. (Not for a download that was cancelled or failed.)
             if downloaded_folder and os.path.isdir(downloaded_folder):
                 open_directory(downloaded_folder)

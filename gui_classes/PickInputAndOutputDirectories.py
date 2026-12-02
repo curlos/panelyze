@@ -15,11 +15,15 @@ from utils import (
     get_input_summary,
     get_last_directory,
     is_comic_file,
+    is_same_or_inside,
     open_directory,
+    natural_sort_key,
     open_picker,
+    pluralize,
     reset_cancel_button,
     set_cancel_click,
 )
+from gui_classes.InputPreviewRow import InputPreviewRow
 from gui_classes.ResponsiveColumns import ResponsiveColumns
 
 # The open-input button's tooltip, named like the computer's own file manager.
@@ -33,6 +37,10 @@ COMIC_FILES_HELP_TEXT = (
 NO_OUTPUT_FOLDER_TEXT = "No output folder picked"
 # The Clear and main buttons don't stretch with a wide window. On a narrow one, they share its width instead (see "set_narrow").
 ACTION_BUTTON_WIDTH = 170
+# Each folder in the list of several folders: its name and the folder it's in.
+INPUT_FOLDER_ROW_HEIGHT = 48
+# The list shows the first 10 folders, then "and 9,990 more folders": a row is built for each one shown, so thousands would make the app slow.
+INPUT_FOLDER_ROWS_SHOWN = 10
 
 
 def save_input_to_temporary_folder(comic_paths=(), image_paths=()):
@@ -45,6 +53,24 @@ def save_input_to_temporary_folder(comic_paths=(), image_paths=()):
     if image_paths:
         return copy_picked_images_to_folder(image_paths)
     return None
+
+
+def get_input_folders_label(input_directory, only_folders=()):
+    """
+    The name shown for a picked folder, or for some folders inside it: "Shachou: Ch 61, Ch 62, Ch 63" when they're all right in it (e.g. chapters of one series), or just their names when they're from different places ("Ch 8, Scans, PG Tallgeese").
+    """
+    # The top of a drive ("/", "C:\\") has no name of its own.
+    name = get_last_directory(input_directory) or input_directory
+    if not only_folders:
+        return name
+    folder_names = [get_last_directory(folder) for folder in only_folders]
+    more = f" and {len(folder_names) - 3:,} more" if len(folder_names) > 3 else ""
+    names = f"{', '.join(folder_names[:3])}{more}"
+    all_right_in_it = all(
+        os.path.dirname(os.path.normpath(folder)) == os.path.normpath(input_directory)
+        for folder in only_folders
+    )
+    return f"{name}: {names}" if all_right_in_it else names
 
 
 class PickInputAndOutputDirectories(ft.Container):
@@ -63,14 +89,16 @@ class PickInputAndOutputDirectories(ft.Container):
         self.input_image_paths = []
         # Set when comic files (.cbz, .pdf, ...) were picked instead of a folder.
         self.input_comic_paths = []
+        # Set when the job only runs on some folders inside the input folder (e.g. the chapters just downloaded, see "get_image_folders"). Their outputs are named as if the whole input folder was picked ("<series>/<chapter>").
+        self.input_folders = []
         # True when the input folder was filled in by the app (the result of the step before) instead of picked by the user.
         self.input_was_filled_in_by_app = False
         # The output folder is saved under this setting, and starts as its default folder. Without one, the user has to pick it.
         self.output_setting_key = output_setting_key
         self.on_submit = on_submit
-        # Something the tab adds to the line under a picked folder (e.g. "2 already split (kept)"), or "" (see "refresh_input_summary").
-        self.get_extra_input_summary: Callable[[str, str], str] = (
-            lambda input_directory, output_directory: ""
+        # Something the tab adds to the line under a picked folder (e.g. "2 already split (kept)"), or "" (see "refresh_input_summary"). It's given the input folder, the output folder and "input_folders".
+        self.get_extra_input_summary: Callable[[str, str, list[str]], str] = (
+            lambda input_directory, output_directory, only_folders: ""
         )
 
         self.parent_gui = parent_gui
@@ -92,6 +120,11 @@ class PickInputAndOutputDirectories(ft.Container):
         self.pick_input_comic_files_dialog = ft.FilePicker(
             on_result=self.pick_input_comic_files_result
         )
+        # The folder dialog picks one folder, so more are added one at a time.
+        self.pick_another_input_folder_dialog = ft.FilePicker(
+            on_result=self.pick_another_input_folder_result
+        )
+        self.page.overlay.append(self.pick_another_input_folder_dialog)
         self.page.overlay.append(self.pick_input_files_dialog)
         self.page.overlay.append(self.pick_input_comic_files_dialog)
         self.page.overlay.append(self.pick_input_images_dialog)
@@ -160,38 +193,74 @@ class PickInputAndOutputDirectories(ft.Container):
             self.input_directory, color=Nord.TEXT, size=14
         )
         self.input_summary_text = ft.Text("", color=Nord.TEXT_MUTED, size=12)
+        # Small thumbnails of the first pages under it, so it's clear right away that it's the right chapter.
+        self.input_preview = InputPreviewRow()
+        # Its "+3 chapters" card opens the list of several folders.
+        self.input_preview.on_show_folders = self.open_input_folders_list
+        # Runs the job on a few folders (e.g. 3 chapters among 50) without picking the folder they're all in. Only for folders.
+        self.add_input_folder_button = ft.TextButton(
+            text="Add more folders",
+            icon=ft.Icons.CREATE_NEW_FOLDER_OUTLINED,
+            style=ft.ButtonStyle(color=Nord.TEXT, shape=Nord.SQUARE),
+            on_click=lambda e: open_picker(
+                self.pick_another_input_folder_dialog, several_folders=True
+            ),
+        )
+        # With several folders, the list of them (folded at first), each with a button that takes it out.
+        self.show_input_folders_button = ft.TextButton(
+            style=ft.ButtonStyle(color=Nord.TEXT, shape=Nord.SQUARE),
+            on_click=self.handle_show_input_folders,
+        )
+        # As tall as it needs: the tab already scrolls, and a second scrollbar inside it would only be in the way.
+        self.input_folders_list = ft.Column(spacing=0)
+        self.input_folders_more_text = ft.Text("", color=Nord.TEXT_MUTED, size=12)
+        self.input_folders_list_open = False
         self.selected_input_directory_row = self.get_card(
-            ft.Row(
+            ft.Column(
                 controls=[
-                    ft.Icon(ft.Icons.FILE_OPEN, color=Nord.TEXT),
-                    ft.Column(
+                    ft.Row(
                         controls=[
-                            self.input_directory_row_text,
-                            self.input_summary_text,
+                            ft.Icon(ft.Icons.FILE_OPEN, color=Nord.TEXT),
+                            ft.Column(
+                                controls=[
+                                    self.input_directory_row_text,
+                                    self.input_summary_text,
+                                ],
+                                spacing=2,
+                                expand=True,
+                            ),
+                            ft.IconButton(
+                                ft.Icons.FOLDER_OPEN,
+                                icon_color=Nord.TEXT,
+                                style=Nord.icon_button_style(),
+                                tooltip=Nord.tooltip(
+                                    OPEN_INPUT_TOOLTIPS.get(
+                                        platform.system(), "Open the folder"
+                                    )
+                                ),
+                                on_click=self.handle_open_input_directory,
+                            ),
+                            ft.IconButton(
+                                ft.Icons.CLOSE,
+                                icon_color=Nord.TEXT,
+                                style=Nord.icon_button_style(),
+                                tooltip=Nord.tooltip("Clear the input"),
+                                on_click=self.handle_clear_input_directory,
+                            ),
                         ],
-                        spacing=2,
-                        expand=True,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
-                    ft.IconButton(
-                        ft.Icons.FOLDER_OPEN,
-                        icon_color=Nord.TEXT,
-                        style=Nord.icon_button_style(),
-                        tooltip=Nord.tooltip(
-                            OPEN_INPUT_TOOLTIPS.get(
-                                platform.system(), "Open the folder"
-                            )
-                        ),
-                        on_click=self.handle_open_input_directory,
+                    self.input_preview,
+                    ft.Row(
+                        controls=[
+                            self.add_input_folder_button,
+                            self.show_input_folders_button,
+                        ],
+                        wrap=True,
                     ),
-                    ft.IconButton(
-                        ft.Icons.CLOSE,
-                        icon_color=Nord.TEXT,
-                        style=Nord.icon_button_style(),
-                        tooltip=Nord.tooltip("Clear the input"),
-                        on_click=self.handle_clear_input_directory,
-                    ),
+                    self.input_folders_list,
+                    self.input_folders_more_text,
                 ],
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             )
         )
         self.selected_input_directory_row.visible = False
@@ -318,7 +387,7 @@ class PickInputAndOutputDirectories(ft.Container):
             pass
 
     def open_input_files_picker_dialog(self, e):
-        open_picker(self.pick_input_files_dialog)
+        open_picker(self.pick_input_files_dialog, several_folders=True)
 
     def open_output_files_picker_dialog(self, e):
         open_picker(self.pick_output_files_dialog)
@@ -339,6 +408,7 @@ class PickInputAndOutputDirectories(ft.Container):
 
         # What was picked when the main button was clicked.
         input_directory = self.input_directory
+        input_folders = list(self.input_folders)
         input_comic_paths = list(self.input_comic_paths)
         input_image_paths = list(self.input_image_paths)
         output_directory = self.output_directory
@@ -370,7 +440,7 @@ class PickInputAndOutputDirectories(ft.Container):
             if temporary_input_folder:
                 input_directory = temporary_input_folder
 
-            self.on_submit(input_directory, output_directory)
+            self.on_submit(input_directory, output_directory, input_folders)
         except Exception as error:
             # e.g. a comic file that couldn't be opened, or no space left to unpack it.
             self.parent_gui.terminal_output.update_terminal_with_error_message(
@@ -404,17 +474,35 @@ class PickInputAndOutputDirectories(ft.Container):
         if not e.path:
             return
 
-        self.set_input_directory(e.path)
+        # Several at once on a Mac (see "open_picker"): the same as picking one, then adding the others.
+        folders = getattr(e, "paths", None) or [e.path]
+        self.set_input_directory(folders[0])
+        if len(folders) > 1:
+            self.add_input_folders(folders[1:])
 
-    def set_input_directory(self, input_directory, filled_in_by_app=False):
+    def set_input_directory(
+        self, input_directory, filled_in_by_app=False, only_folders=()
+    ):
+        """
+        "only_folders": only these folders inside "input_directory" are used (see "input_folders").
+        """
         self.clear_input()
         self.input_directory = input_directory
+        # In number order (Vol. 1 Ch. 6 before Vol. 11 Ch. 134), however they were picked: the order the job runs them in, and how the box lists them.
+        self.input_folders = sorted(only_folders, key=natural_sort_key)
         self.input_was_filled_in_by_app = filled_in_by_app
 
         self.pick_input_directory_column.visible = False
         self.selected_input_directory_row.visible = True
-        self.input_directory_row_text.value = get_last_directory(self.input_directory)
+        self.input_directory_row_text.value = get_input_folders_label(
+            self.input_directory, self.input_folders
+        )
+        self.add_input_folder_button.visible = True
+        # A new input starts with its list of folders folded.
+        self.input_folders_list_open = False
+        self.refresh_input_folders_list()
         self.refresh_input_summary(update=False)
+        self.input_preview.show(self.input_directory, only_folders=self.input_folders)
 
         # This tab might not be on screen right now (the step before it can fill this in from another tab). It shows the new folder the next time it's opened.
         for control in (
@@ -434,9 +522,11 @@ class PickInputAndOutputDirectories(ft.Container):
         """
         if not self.input_directory or self.input_image_paths or self.input_comic_paths:
             return
-        summary = get_input_summary(self.input_directory)
+        summary = get_input_summary(
+            self.input_directory, only_folders=self.input_folders
+        )
         extra = self.get_extra_input_summary(
-            self.input_directory, self.output_directory
+            self.input_directory, self.output_directory, self.input_folders
         )
         self.input_summary_text.value = f"{summary} · {extra}" if extra else summary
         if update:
@@ -445,6 +535,155 @@ class PickInputAndOutputDirectories(ft.Container):
                 self.input_summary_text.update()
             except Exception:
                 pass
+
+    def pick_another_input_folder_result(self, e):
+        # The user cancelled the dialog.
+        if not e.path:
+            return
+
+        self.add_input_folders(getattr(e, "paths", None) or [e.path])
+
+    def add_input_folders(self, new_folders):
+        """
+        Add folders to the picked one(s). The job runs on just those, each named after the folder they're all in ("<series>/<chapter>" for chapters of one series). A folder inside another one picked is already in it.
+        """
+        folders = []
+        for picked_folder in [
+            *(self.input_folders or [self.input_directory]),
+            *new_folders,
+        ]:
+            if not any(is_same_or_inside(picked_folder, other) for other in folders):
+                folders = [
+                    other
+                    for other in folders
+                    if not is_same_or_inside(other, picked_folder)
+                ] + [picked_folder]
+        try:
+            common_folder = os.path.commonpath(folders)
+        except ValueError:
+            self.parent_gui.terminal_output.update_terminal_with_error_message(
+                "ERROR: Folders on different drives can't be used together. Please pick folders on the same drive."
+            )
+            return
+
+        if len(folders) == 1:
+            self.set_input_directory(folders[0])
+        else:
+            self.set_input_directory(common_folder, only_folders=folders)
+
+    def refresh_input_folders_list(self):
+        """
+        "Show all N folders" and the list of them, for several folders. Each is named inside the folder they're all in ("Ch 5", "Desktop/Scans").
+        """
+        several = len(self.input_folders) > 1
+        if not several:
+            self.input_folders_list_open = False
+        self.show_input_folders_button.visible = several
+        self.show_input_folders_button.text = (
+            "Hide folders"
+            if self.input_folders_list_open
+            else f"Show all {len(self.input_folders):,} folders"
+        )
+        self.show_input_folders_button.icon = (
+            ft.Icons.EXPAND_LESS
+            if self.input_folders_list_open
+            else ft.Icons.EXPAND_MORE
+        )
+        self.input_folders_list.visible = self.input_folders_list_open
+        more_count = len(self.input_folders) - INPUT_FOLDER_ROWS_SHOWN
+        self.input_folders_more_text.value = (
+            f"and {pluralize(more_count, 'more folder')}" if more_count > 0 else ""
+        )
+        self.input_folders_more_text.visible = (
+            self.input_folders_list_open and more_count > 0
+        )
+        self.input_folders_list.controls = [
+            ft.Row(
+                controls=[
+                    ft.Icon(ft.Icons.FOLDER, color=Nord.TEXT_MUTED, size=18),
+                    # Its name, and the folder it's in (two folders can both be "Ch 1"). The full path when hovered.
+                    ft.Container(
+                        content=ft.Column(
+                            controls=[
+                                ft.Text(
+                                    get_last_directory(folder),
+                                    color=Nord.TEXT,
+                                    size=13,
+                                    no_wrap=True,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                ),
+                                ft.Text(
+                                    "in "
+                                    + get_last_directory(
+                                        os.path.dirname(os.path.normpath(folder))
+                                    ),
+                                    color=Nord.TEXT_MUTED,
+                                    size=11,
+                                    no_wrap=True,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                ),
+                            ],
+                            spacing=0,
+                        ),
+                        tooltip=Nord.tooltip(folder),
+                        expand=True,
+                    ),
+                    ft.IconButton(
+                        ft.Icons.FOLDER_OPEN,
+                        icon_color=Nord.TEXT,
+                        icon_size=18,
+                        style=Nord.icon_button_style(),
+                        tooltip=Nord.tooltip(
+                            OPEN_INPUT_TOOLTIPS.get(
+                                platform.system(), "Open the folder"
+                            )
+                        ),
+                        on_click=lambda e, folder=folder: open_directory(folder),
+                    ),
+                    ft.IconButton(
+                        ft.Icons.CLOSE,
+                        icon_color=Nord.TEXT,
+                        icon_size=18,
+                        style=Nord.icon_button_style(),
+                        tooltip=Nord.tooltip("Remove this folder"),
+                        on_click=lambda e, folder=folder: self.remove_input_folder(
+                            folder
+                        ),
+                    ),
+                ],
+                height=INPUT_FOLDER_ROW_HEIGHT,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            # Only made when the list is open: a download can fill in hundreds of chapters.
+            for folder in (
+                self.input_folders[:INPUT_FOLDER_ROWS_SHOWN]
+                if self.input_folders_list_open
+                else []
+            )
+        ]
+
+    def open_input_folders_list(self):
+        if not self.input_folders_list_open:
+            self.handle_show_input_folders(None)
+
+    def handle_show_input_folders(self, e):
+        self.input_folders_list_open = not self.input_folders_list_open
+        self.refresh_input_folders_list()
+        self.selected_input_directory_row.update()
+
+    def remove_input_folder(self, folder):
+        """
+        Take one of several folders out. The others keep their output names, even the last one left ("<series>/<chapter>", like a downloaded chapter), and it now counts as picked by the user, so a download doesn't replace it.
+        """
+        list_was_open = self.input_folders_list_open
+        self.set_input_directory(
+            self.input_directory,
+            only_folders=[other for other in self.input_folders if other != folder],
+        )
+        if list_was_open and len(self.input_folders) > 1:
+            self.input_folders_list_open = True
+            self.refresh_input_folders_list()
+            self.selected_input_directory_row.update()
 
     def pick_input_images_result(self, e):
         # The user cancelled the dialog.
@@ -493,6 +732,7 @@ class PickInputAndOutputDirectories(ft.Container):
         self.input_directory = ""
         self.input_image_paths = []
         self.input_comic_paths = []
+        self.input_folders = []
         self.input_was_filled_in_by_app = False
 
     def show_input(self, label, summary=""):
@@ -500,6 +740,11 @@ class PickInputAndOutputDirectories(ft.Container):
         self.selected_input_directory_row.visible = True
         self.input_directory_row_text.value = label
         self.input_summary_text.value = summary
+        self.add_input_folder_button.visible = False
+        self.refresh_input_folders_list()
+        self.input_preview.show(
+            self.input_directory, self.input_image_paths, self.input_comic_paths
+        )
 
         self.pick_input_directory_column.update()
         self.selected_input_directory_row.update()
@@ -537,15 +782,22 @@ class PickInputAndOutputDirectories(ft.Container):
         """
         Opens the input in Finder or File Explorer: the picked folder, or the folder the picked images or comic files are in.
         """
-        if not os.path.isdir(self.input_directory):
+        # Just one chapter of the folder: that chapter.
+        folder = (
+            self.input_folders[0]
+            if len(self.input_folders) == 1
+            else self.input_directory
+        )
+        if not os.path.isdir(folder):
             self.parent_gui.terminal_output.update_terminal_with_error_message(
-                f"ERROR: Couldn't find {self.input_directory}. It may have been moved or deleted."
+                f"ERROR: Couldn't find {folder}. It may have been moved or deleted."
             )
             return
-        open_directory(self.input_directory)
+        open_directory(folder)
 
     def handle_clear_input_directory(self, e):
         self.clear_input()
+        self.input_preview.clear()
 
         self.selected_input_directory_row.visible = False
         self.pick_input_directory_column.visible = True

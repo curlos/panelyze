@@ -7,6 +7,7 @@ import pytest
 from tests.fake_pages import drawn_page
 from magi import Magi
 from tests.fake_gui import fake_event
+from tests.fake_pages import TINY_IMAGE
 
 TWO_PANELS = {"panels": [[0, 0, 50, 50], [50, 50, 100, 100]]}
 ONE_PANEL = {"panels": [[0, 0, 100, 100]]}
@@ -129,7 +130,7 @@ def test_the_pipeline_always_saves_panels_together(make_gui, tmp_path, monkeypat
     )
     chapter = tmp_path / "Manga" / "Ch 1"
     chapter.mkdir(parents=True)
-    (chapter / "page_1.png").write_bytes(b"")
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
 
     # Its own tab uses the checkbox. The Pipeline turns it off for its step.
     view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
@@ -165,7 +166,7 @@ def test_panels_grouped_by_page_are_also_saved_as_a_comic_file(
     )
     chapter = tmp_path / "Manga" / "Ch 1"
     chapter.mkdir(parents=True)
-    (chapter / "page_1.png").write_bytes(b"")
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
 
     gui.MagiPanelByPanelView.process_image_folder(
         str(chapter), [], str(tmp_path / "Manga"), str(tmp_path / "out")
@@ -207,7 +208,7 @@ def test_panel_by_panel_also_saves_a_comic_file_when_turned_on(
     )
     chapter = tmp_path / "Manga" / "Ch 1"
     chapter.mkdir(parents=True)
-    (chapter / "page_1.png").write_bytes(b"")
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
 
     gui.MagiPanelByPanelView.process_image_folder(
         str(chapter), [], str(tmp_path / "Manga"), str(tmp_path / "out")
@@ -268,7 +269,7 @@ def test_show_full_characters_is_off_by_default_and_is_passed_to_magi(
     monkeypatch.setattr(magi_module, "get_magi", lambda: fake_magi)
     chapter = tmp_path / "Manga" / "Ch 1"
     chapter.mkdir(parents=True)
-    (chapter / "page_1.png").write_bytes(b"")
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
 
     assert checkbox.value is False
     view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
@@ -299,7 +300,7 @@ def test_split_tall_panels_is_on_by_default_and_its_checkbox_is_passed_to_magi(
     monkeypatch.setattr(magi_module, "get_magi", lambda: fake_magi)
     chapter = tmp_path / "Manga" / "Ch 1"
     chapter.mkdir(parents=True)
-    (chapter / "page_1.png").write_bytes(b"")
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
 
     assert checkbox.value is True and checkbox.on_change is not None
     view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
@@ -413,7 +414,9 @@ def test_the_result_line_says_when_chapters_were_already_split(
 
     def add_chapter(chapter):
         (tmp_path / "Manga" / chapter).mkdir(parents=True)
-        (tmp_path / "Manga" / chapter / "01.png").write_bytes(chapter.encode())
+        (tmp_path / "Manga" / chapter / "01.png").write_bytes(
+            TINY_IMAGE + chapter.encode()
+        )
 
     add_chapter("Ch 1")
     results = []
@@ -465,7 +468,9 @@ def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
 
     def add_chapter(chapter):
         (tmp_path / "Manga" / chapter).mkdir(parents=True)
-        (tmp_path / "Manga" / chapter / "01.png").write_bytes(chapter.encode())
+        (tmp_path / "Manga" / chapter / "01.png").write_bytes(
+            TINY_IMAGE + chapter.encode()
+        )
 
     def get_summary():
         directories.set_input_directory(str(tmp_path / "Manga"))
@@ -473,18 +478,18 @@ def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
 
     add_chapter("Ch 1")
     add_chapter("Ch 2")
-    assert get_summary() == "2 chapters · 2 pages"
+    assert get_summary() == "2 folders · 2 images"
 
     # Through the button: the line is up to date right after the run.
     directories.set_input_directory(str(tmp_path / "Manga"))
     directories.handle_submit(fake_event())
     assert (
         directories.input_summary_text.value
-        == "2 chapters · 2 pages · already split, nothing new to split"
+        == "2 folders · 2 images · already split, nothing new to split"
     )
 
     add_chapter("Ch 3")
-    assert get_summary() == "3 chapters · 3 pages · only 1 new chapter to split"
+    assert get_summary() == "3 folders · 3 images · only 1 new chapter to split"
 
     # A setting that changes the panels: every chapter will be split again, and the line says so right away.
     checkbox = next(
@@ -497,11 +502,11 @@ def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
     checkbox.checkbox.value = True
     assert checkbox.checkbox.on_change is not None
     checkbox.checkbox.on_change(fake_event(data="true"))
-    assert directories.input_summary_text.value == "3 chapters · 3 pages"
+    assert directories.input_summary_text.value == "3 folders · 3 images"
     checkbox.handle_label_click(None)
     assert (
         directories.input_summary_text.value
-        == "3 chapters · 3 pages · only 1 new chapter to split"
+        == "3 folders · 3 images · only 1 new chapter to split"
     )
 
     # The reading direction, "Split into panels again" and another output folder.
@@ -511,14 +516,14 @@ def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
         if getattr(control, "label", None) == "Reading Direction"
     )
     dropdown.on_change(fake_event(data="ltr"))
-    assert directories.input_summary_text.value == "3 chapters · 3 pages"
+    assert directories.input_summary_text.value == "3 folders · 3 images"
     dropdown.on_change(fake_event(data="auto"))
     gui.page.client_storage.set("split_panels_again", True)
     directories.refresh_input_summary()
-    assert directories.input_summary_text.value == "3 chapters · 3 pages"
+    assert directories.input_summary_text.value == "3 folders · 3 images"
     gui.page.client_storage.set("split_panels_again", False)
     directories.show_output_directory(str(tmp_path / "other"))
-    assert directories.input_summary_text.value == "3 chapters · 3 pages"
+    assert directories.input_summary_text.value == "3 folders · 3 images"
 
 
 def test_panel_by_panel_shows_its_stages_finding_then_saving_the_panels(

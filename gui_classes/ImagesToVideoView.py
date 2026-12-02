@@ -2,7 +2,7 @@ import os
 from gui_classes.JobView import JobView
 from gui_classes.SettingsImagesToVideo import SettingsImagesToVideo
 from VideoCreatorFromImages import VideoCreatorFromImages, VIDEO_CODECS_BY_EXTENSION
-from utils import get_relative_output_path, is_image_file
+from utils import get_last_directory, get_relative_output_path, is_image_file
 
 
 class ImagesToVideoView(JobView):
@@ -23,13 +23,23 @@ class ImagesToVideoView(JobView):
             flet_page_client_storage=self.parent_gui.page.client_storage,
         )
 
-    def get_folder_to_open(self, input_directory, output_directory):
+    def get_folder_to_open(self, input_directory, output_directory, only_folders=()):
         # One chapter (its images are right in the input folder) is saved as "<output>/Ch 1.mp4". The "Ch 1" folder next to it only has its transcript and audio.
-        if os.path.isdir(input_directory) and any(
-            is_image_file(name) for name in os.listdir(input_directory)
+        if not only_folders and (
+            os.path.isdir(input_directory)
+            and any(is_image_file(name) for name in os.listdir(input_directory))
         ):
             return output_directory
-        return super().get_folder_to_open(input_directory, output_directory)
+        # Just one chapter of a series: its video is in the series' folder ("<output>/Shachou/Ch 62.mp4", see "get_named_image_folders").
+        if len(only_folders) == 1:
+            folder = os.path.join(
+                output_directory,
+                get_last_directory(os.path.dirname(os.path.normpath(only_folders[0]))),
+            )
+            return folder if os.path.isdir(folder) else output_directory
+        return super().get_folder_to_open(
+            input_directory, output_directory, only_folders
+        )
 
     def before_job(self):
         # Use the latest settings.
