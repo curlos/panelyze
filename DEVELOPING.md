@@ -33,7 +33,7 @@ pip install -r requirements.txt        # or, for the exact tested versions of ev
 
 The first time you use Pages to Panels, the small panels-only Magi model is built from the full model (2.06 GB, downloaded from Hugging Face once). See `magi_model/README.md`.
 
-**For the "Upscale Images" tab:** waifu2x-ncnn-vulkan is downloaded the first time you upscale with "Fast" or "Better" ("Best" only needs it for an image that's already 4K) (54 MB on a Mac, 36 MB on Windows once unzipped, without the photo model it doesn't use, into `~/Library/Application Support/Panelyze/waifu2x`, from its [GitHub releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)), like the "Best" models. A copy already installed on your computer (e.g. on your PATH) isn't used, so everyone runs the same version and Settings → Storage can manage it. The downloadable app already includes it.
+**For the "Upscale Images" tab:** waifu2x-ncnn-vulkan is downloaded the first time you upscale with "Standard" ("Best" only needs it for an image that's already as sharp as the "Sharpness" setting) (54 MB on a Mac, 36 MB on Windows once unzipped, without the photo model it doesn't use, into `~/Library/Application Support/Panelyze/waifu2x`, from its [GitHub releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)), like the "Best" models. A copy already installed on your computer (e.g. on your PATH) isn't used, so everyone runs the same version and Settings → Storage can manage it. The downloadable app already includes it.
 
 **For the "Translate" tab:** install [Ollama](https://ollama.com) and download the default model (TranslateGemma 12B, 8.1 GB) under **Manage Ollama models** in the Translate settings, or with `ollama pull translategemma:12b`. Or use Gemini, ChatGPT or Claude with an API key, typed in the Translate settings or saved in a `.env` file as `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Hayai OCR and the manga LaMa (about 800 MB) download from Hugging Face the first time.
 
@@ -146,11 +146,10 @@ Each chapter gets a `translation.json` (every box, its text and its translation)
 
 ## Upscale models
 
-The "Upscale Model" setting picks one of three:
+The "Upscale Model" setting picks one of two (the old "Better", waifu2x `cunet`, was removed on 2026-12-02; it's still used for images that are only cleaned up):
 
-- **Fast** (default): waifu2x `upconv_7_anime_style_art_rgb`. About 2x faster than cunet and nearly the same on manga.
-- **Better**: waifu2x `cunet`. Slightly cleaner screentone (gray shading).
-- **Best**: [MangaJaNai](https://github.com/the-database/MangaJaNai) for black and white images, IllustrationJaNai for color ones (`janai.py`). By far the best on manga: it restores clean halftone dots. MangaJaNai turns color into black and white dots, so color images are detected and sent to IllustrationJaNai.
+- **Standard** (saved as `fast`): waifu2x `upconv_7_anime_style_art_rgb`.
+- **Best** (default): [MangaJaNai](https://github.com/the-database/MangaJaNai) for black and white images, IllustrationJaNai for color ones (`janai.py`). By far the best on manga: it restores clean halftone dots. MangaJaNai turns color into black and white dots, so color images are detected and sent to IllustrationJaNai.
   - MangaJaNai has a model for each common page height (1200p to 2048p), and the closest one restores the dots at the right size. Pages to Panels saves each panel's page height in its PNG file for this.
   - On Apple Silicon Macs they run with Core ML: MangaJaNai on the Neural Engine (about 0.44 s a panel, 3.6x faster than the GPU with PyTorch) and IllustrationJaNai on the GPU (Apple's Neural Engine compiler gets stuck on it). Each model is converted to Core ML the first time it's used. Elsewhere they run with PyTorch.
   - The models are downloaded the first time (only their 2x models, 252 MB once unzipped, taken straight out of the zips on GitHub: the whole zips are 592 MB) to `~/Library/Application Support/Panelyze/upscale-models`.

@@ -11,14 +11,14 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 3 | [Whole-series runs](03-whole-series-runs.md) | ⬜ | |
 | [ ] | 4 | [Magi on the Neural Engine](04-magi-neural-engine.md) | ⬜ | |
 | [ ] | 5 | [Faster "Best" for color](05-faster-best-color.md) | ⬜ | |
-| [ ] | 6 | [Upscale to video size](06-upscale-to-video-size.md) | ⬜ | |
+| [ ] | 6 | [Upscale to video size](06-upscale-to-video-size.md) | ⚪ dropped (2026-12-01) | |
 | [ ] | 7 | [Highlight text boxes on the fast path](07-page-reading-highlight-boxes.md) | ⬜ | |
-| [ ] | 8 | [Smaller files](08-smaller-files.md) | ⬜ | |
+| [ ] | 8 | [Smaller files](08-smaller-files.md) (WebP part, with 13) | 🔨 | |
 | [ ] | 9 | [Blurry scans](09-blurry-scan-upscaling.md) | ⬜ | |
 | [x] | 10 | [AMD gaming PC](10-amd-gaming-pc.md) | ✅ | 2026-11-24 |
 | [ ] | 11 | [Smaller ideas](11-smaller-ideas.md) | ⬜ | |
 | [ ] | 12 | [Project name](12-project-name.md) | ⬜ | |
-| [ ] | 13 | [Upscale to a size](13-fit-small-panels-to-screen.md) (with 06) | ⬜ | |
+| [ ] | 13 | ["Sharpness" instead of "Upscale Ratio"](13-fit-small-panels-to-screen.md) | 🔨 | |
 | [ ] | 14 | [Folder structure](14-folder-structure.md) | ⬜ | |
 | [ ] | 15 | [Format, lint, CI](15-format-lint-ci.md) | ⬜ | |
 | [ ] | 16 | [More MangaDex options](16-mangadex-options.md) | ⬜ | |
@@ -55,5 +55,6 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 47 | [Koharu's text detector](47-koharu-text-detector.md) | ⬜ | |
 | [ ] | 48 | [Show the picked images, and only what was just downloaded](48-input-previews-and-just-downloaded.md) | ⬜ | |
 | [ ] | 49 | [Every panel and every line shown exactly once](49-every-panel-and-line-once.md) | 🔨 | |
+| [ ] | 50 | [Split upscaled webtoon strips into pieces](50-split-webtoon-strips.md) | ⬜ | |
 
 Number 34 isn't used yet.

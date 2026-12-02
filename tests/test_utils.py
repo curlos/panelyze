@@ -164,47 +164,81 @@ def test_folder_scan_sorts_images_naturally(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "width, height, upscale_ratio, expected_ratio",
+    "width, height, sharpness, expected_ratio",
     [
-        (1000, 800, 16, 4),  # 4000px, shrunk to 3840px afterwards
-        (8000, 6000, 16, 1),  # already bigger than 4K: not upscaled
-        (3840, 2000, 2, 1),  # exactly 4K: not upscaled
-        (500, 700, 2, 2),  # the chosen ratio is the limit: 1400px
-        (300, 200, 32, 16),  # 300 * 16 = 4800px is the first to reach 4K
-        (1920, 1080, 4, 2),  # 3840px exactly
+        (1000, 800, 3840, 4),  # 4000px, shrunk to 3840px afterwards
+        (8000, 6000, 3840, 1),  # already sharper than 4K: not upscaled
+        (3840, 2000, 3840, 1),  # exactly 4K: not upscaled
+        (1920, 1080, 3840, 2),  # 3840px exactly
+        (2000, 1400, 3840, 2),  # 4000px; a page always gets at least one pass
+        (350, 458, 3840, 8),  # 16x would be 7328px; 8x is 3664px, a bit short of 4K
+        (500, 1000, 3840, 4),  # 2x (2000px) would be 1.9x short of 4K, too much
+        (320, 160, 3840, 8),  # 8x is 2560px, exactly 1.5x short of 4K: still allowed
+        (300, 200, 3840, 16),  # 8x (2400px) would be 1.6x short of 4K, too much
+        (1500, 600, 3840, 2),  # wide: 3000px, a bit short of 4K
+        (
+            1500,
+            300,
+            3840,
+            2,
+        ),  # very wide (not a strip, those are tall): by its longest side
+        (50, 50, 3840, 32),  # at most 32x (waifu2x's limit); a resize does the rest
+        (300, 400, 7680, 16),  # 8K on a small image: no limit, 6400px
+        (500, 700, 1920, 2),  # 1080p: 1400px, a bit short of 1920px
+        # Strips (webtoons) are measured by their width, against the short side of the screen (2160px for 4K, 4320px for 8K).
+        (800, 17600, 3840, 2),  # 1600px wide
+        (800, 17600, 7680, 4),  # 3200px wide
+        (3000, 17600, 3840, 1),  # already wider than 2160px
+        # A long, thin strip at 8K: 32x would be 921 megapixels, more than an image can have, so 16x.
+        (100, 9000, 7680, 16),
+        # A comically long strip: 4x would be 480 megapixels, so 2x, at any sharpness.
+        (600, 50000, 3840, 2),
+        # Already 120 megapixels: even 2x would be too many, so it's only cleaned up.
+        (600, 200000, 3840, 1),
+        # A small tall panel isn't a strip (it's not taller than 4K yet): measured by its height.
+        (126, 400, 3840, 8),
     ],
 )
-def test_capped_upscale_ratio(width, height, upscale_ratio, expected_ratio):
-    assert (
-        utils.get_capped_upscale_ratio(width, height, upscale_ratio) == expected_ratio
-    )
+def test_upscale_ratio_for_a_sharpness(width, height, sharpness, expected_ratio):
+    assert utils.get_upscale_ratio(width, height, sharpness) == expected_ratio
 
 
 @pytest.mark.parametrize(
-    "width, height, upscale_ratio, expected_ratio",
+    "width, height, sharpness, expected_size",
     [
-        (350, 429, 32, 8),  # 16x would be 6864px; 8x is 3432px, 1.12x short of 4K
-        (
-            500,
-            1000,
-            32,
-            4,
-        ),  # 4x is 4000px, only a bit past 4K; 2x (2000px) would be 1.9x short of 4K, too much
-        (1325, 2035, 32, 2),  # "Best" always does at least one pass
-        (600, 700, 2, 2),  # the chosen ratio is the limit, as before
-        (320, 160, 32, 8),  # 8x is 2560px, exactly 1.5x short of 4K: still allowed
-        (
-            300,
-            200,
-            32,
-            16,
-        ),  # 16x is 4800px; 8x (2400px) would be 1.6x short of 4K, too much
+        (4000, 3200, 3840, (3840, 3072)),  # shrunk to 4K
+        (2700, 3600, 3840, (2880, 3840)),  # stretched to 4K
+        (3000, 1200, 1920, (1920, 768)),  # wide
+        (12000, 2400, 3840, (3840, 768)),  # very wide: not a strip, so it's resized too
+        (126, 400, 3840, (1210, 3840)),  # small and tall: not a strip either
+        (1600, 35200, 3840, (2160, 47520)),  # a strip: its width, for 4K 2,160 px
+        # A very long strip at 8K: 4,320 px wide would be more pixels than an image can have.
+        (690, 22400, 7680, (2876, 93351)),
+        # A comically long strip: shrunk to the most pixels an image can have, even at 4K.
+        (600, 50000, 3840, (1795, 149565)),
     ],
 )
-def test_best_upscale_ratio_stops_short_of_4k_when_the_last_pass_would_go_far_past_it(
-    width, height, upscale_ratio, expected_ratio
-):
-    assert utils.get_best_upscale_ratio(width, height, upscale_ratio) == expected_ratio
+def test_sharpness_size(width, height, sharpness, expected_size):
+    assert utils.get_sharpness_size(width, height, sharpness) == expected_size
+
+
+def is_lossy_webp(path):
+    # A WebP file's first chunk says how it's compressed: "VP8 " is lossy, "VP8L" lossless.
+    with open(path, "rb") as file:
+        return file.read(16)[12:16] == b"VP8 "
+
+
+def test_save_image_saves_webp_lossy_and_png_as_it_is(tmp_path):
+    from PIL import Image
+
+    image = Image.linear_gradient("L").convert("RGB")
+
+    utils.save_image(image, str(tmp_path / "image.webp"))
+    utils.save_image(image, str(tmp_path / "image.png"))
+
+    assert is_lossy_webp(tmp_path / "image.webp")
+    with Image.open(tmp_path / "image.png") as png:
+        assert list(png.getdata()) == list(image.getdata())
 
 
 def test_picked_images_are_copied_into_a_folder_named_after_them(tmp_path):
@@ -383,6 +417,8 @@ def test_the_upscale_tab_downloads_waifu2x_and_then_upscales(
     # The real download (with the fake internet above), not the stand-in every other test uses.
     monkeypatch.setattr(UpscaleImagesView, "download_waifu2x", waifu2x.download_waifu2x)
     gui = make_gui()
+    # Standard uses waifu2x (Best only needs it for some images).
+    gui.page.client_storage.set("upscale_model", "fast")
 
     gui.UpscaleImagesView.before_job()
 
@@ -426,7 +462,8 @@ def test_a_failed_waifu2x_download_leaves_nothing_behind(tmp_path, monkeypatch):
 def test_mangadex_downloader_command_in_the_packaged_app(monkeypatch):
     from download_from_mangadex import get_mangadex_downloader_command
 
-    assert get_mangadex_downloader_command()[1:] == ["-m", "mangadex_downloader"]
+    # From source: run_mangadex.py, which names chapter folders without a lone dash.
+    assert get_mangadex_downloader_command()[1].endswith("run_mangadex.py")
 
     monkeypatch.setattr(utils.sys, "frozen", True, raising=False)
 

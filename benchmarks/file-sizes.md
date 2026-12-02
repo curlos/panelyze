@@ -38,3 +38,18 @@ Barely. The big saving is WebP itself. All 97 upscaled panels of each chapter, W
 | One Piece ch. 567 (color) | 144 MB | 13.7 MB | 12.1 MB | 12%, but it would lose the color, so the app never does this |
 
 Color detection found 96 of 97 One Piece panels to be color (the other is a black-and-white credits panel), and 5 of 97 Shachou panels (its color cover).
+
+## What the Upscale tab saves: formats and qualities (specs 08 and 13, Windows PC, 2026-12-01)
+
+10 pages each of Shachou ch. 3 (B&W, 2,254 × 3,200 px after 2×) and Dragon Ball ch. 93 (Official Colored, 3,120 × 4,800 px after 2×), upscaled 2× with each model, then saved each way with Pillow. Sizes are for a **whole chapter of about 20 pages** (the 10 pages doubled). "Looks" is PSNR against the exact PNG (about 40 dB or more can't be told apart by eye). Full tables, the comparison images and sources: [spec 08](../specs/08-smaller-files.md).
+
+| Saved as | B&W: Fast / Better / Best | Color: Fast / Better / Best | Looks |
+|---|---|---|---|
+| Before (Fast/Better: waifu2x's lossless WebP; Best: WebP 95) | 104 / 92 / 37 MB | 161 / 128 / 31 MB | exact / 44–49 dB |
+| PNG | 165 / 154 / 53 MB | 222 / 188 / 182 MB | exact |
+| **WebP 85 (what the app saves now)** | **22 / ~21 / 27 MB** | **20 / ~19 / 19 MB** | 41–42 dB |
+| WebP 80 | 19 / 18 / 24 MB | 17 / 16 / 16 MB | 39–40 dB |
+| WebP 70 | 16 / – / 21 MB | 14 / – / 13 MB | 37–39 dB |
+| JPEG 90 | 34 / 33 / 40 MB | 42 / 41 / 41 MB | 41 dB |
+
+By eye (faces, screentone, lettering side by side): PNG, 90, 85 and 80 look the same; at 70 and below screentone dots and light gray shading soften. waifu2x takes about the same time to save PNG as its lossless WebP (81 s vs 84 s for these 10 pages, Fast).

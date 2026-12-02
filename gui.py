@@ -14,9 +14,9 @@ multiprocessing.freeze_support()
 
 # The packaged app starts a second copy of itself with "--run-mangadex" to run the MangaDex Downloader (a packaged app has no separate Python to run it with). That copy only runs the downloader, never the window.
 if len(sys.argv) > 1 and sys.argv[1] == "--run-mangadex":
-    from mangadex_downloader.cli import main
+    from run_mangadex import run_mangadex
 
-    main(sys.argv[2:])
+    run_mangadex(sys.argv[2:])
     sys.exit(0)
 
 # Checks that everything the app needs works, with no window (see "self_test.py").

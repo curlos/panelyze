@@ -339,20 +339,24 @@ def test_the_settings_review_changes_as_the_link_is_typed(make_gui):
     assert not any("language" in text for text in texts)
 
 
-@pytest.mark.parametrize("limit_to_4k", [True, False])
-def test_the_settings_review_says_when_upscaling_stops_at_4k(limit_to_4k):
-    storage = {
-        "upscale_ratio": 32,
-        "noise_level": 0,
-        "image_format": "webp",
-        "upscale_model": "best",
-        "limit_upscale_to_4k": limit_to_4k,
-    }
+@pytest.mark.parametrize(
+    "sharpness, shown", [(3840, "4K"), ("7680", "8K"), (None, "1440p")]
+)
+def test_the_settings_review_shows_the_sharpness(sharpness, shown):
+    # The dropdown saves it as text; a missing one is the default.
+    storage = {"sharpness": sharpness, "noise_level": 0, "upscale_model": "best"}
 
     details = dict(get_settings_review(storage, ["Upscale Images"]))["Upscale Images"]
 
-    assert details.startswith("32x, noise level 0, webp, best model")
-    assert ("at most 4K" in details) == limit_to_4k
+    assert details == f"{shown} sharpness, best model"
+
+
+def test_the_settings_review_shows_the_smoothing_only_for_standard():
+    storage = {"sharpness": 2560, "noise_level": "2", "upscale_model": "fast"}
+
+    details = dict(get_settings_review(storage, ["Upscale Images"]))["Upscale Images"]
+
+    assert details == "1440p sharpness, strong smoothing, standard model"
 
 
 def test_ticking_download_shows_the_link_box_instead_of_the_input_folder(make_gui):
@@ -499,21 +503,21 @@ def test_the_review_says_when_panel_by_panel_reads_the_text():
 def test_upscaling_keeps_the_text_panel_by_panel_read_with_the_images(
     make_gui, tmp_path, monkeypatch
 ):
-    import shutil
-
     import gui_classes.UpscaleImagesView as upscale_module
 
     gui = make_gui()
-    # The fake waifu2x below copies the PNG panels as they are, so the output is PNG too.
-    gui.page.client_storage.set("image_format", "png")
-    # A fake waifu2x that "upscales" a whole folder by copying its images.
-    monkeypatch.setattr(
-        upscale_module,
-        "upscale_with_waifu2x",
-        lambda input_image, output_image, **kwargs: shutil.copytree(
-            input_image, output_image, dirs_exist_ok=True
-        ),
-    )
+
+    def fake_waifu2x(input_image, output_image, image_format, **kwargs):
+        # "Upscales" a whole folder by saving its images as they are, in the output format.
+        for file_name in os.listdir(input_image):
+            with Image.open(os.path.join(input_image, file_name)) as image:
+                image.save(
+                    os.path.join(
+                        output_image, f"{os.path.splitext(file_name)[0]}.{image_format}"
+                    )
+                )
+
+    monkeypatch.setattr(upscale_module, "upscale_with_waifu2x", fake_waifu2x)
     monkeypatch.setattr(
         upscale_module,
         "ProcessManager",
@@ -534,7 +538,7 @@ def test_upscaling_keeps_the_text_panel_by_panel_read_with_the_images(
         )
 
     upscale()
-    assert (upscaled_chapter / "panel_1.png").exists()
+    assert (upscaled_chapter / "panel_1.webp").exists()
     assert (upscaled_chapter / "panel-text.json").read_text() == '[["Hello."]]'
     assert (upscaled_chapter / "reading-direction.txt").read_text() == "ltr"
 

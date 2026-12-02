@@ -187,7 +187,7 @@ class AppSettingsView(ft.Container):
                 ),
                 self.device_text,
                 ft.Text(
-                    '"Fast" and "Better" upscales use waifu2x, which picks a GPU itself.',
+                    '"Standard" upscales use waifu2x, which picks a GPU itself.',
                     size=12,
                     color=Nord.TEXT_MUTED,
                 ),

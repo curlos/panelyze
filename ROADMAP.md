@@ -17,14 +17,14 @@ Every item has a detailed plan in [specs/](specs/README.md) (Nov 2026). The spec
 | 3 | [Whole-series runs (e.g. all of Slam Dunk)](#3-whole-series-runs) | 🔵 needs #8 first | Small–Medium | High | [03](specs/03-whole-series-runs.md) |
 | 4 | [Magi on the Neural Engine](#4-magi-on-the-neural-engine) | 🔵 worth it for whole-series runs | Small–Medium | Low–Medium | [04](specs/04-magi-neural-engine.md) |
 | 5 | [Faster "Best" upscaling for color](#5-faster-best-upscaling-for-color) | 🔵 | Small | Medium–High | [05](specs/05-faster-best-color.md) |
-| 6 | [Upscale only as much as the video needs](#6-upscale-only-as-much-as-the-video-needs) | ⚪ only helps at 4× | Small | Low | [06](specs/06-upscale-to-video-size.md) |
+| 6 | [Upscale only as much as the video needs](#6-upscale-only-as-much-as-the-video-needs) | ⚪ dropped: images should match the picked sharpness | Small | Low | [06](specs/06-upscale-to-video-size.md) |
 | 7 | [Page reading with "highlight text boxes"](#7-page-reading-with-highlight-text-boxes) | 🔵 | Small–Medium | Medium | [07](specs/07-page-reading-highlight-boxes.md) |
 | 8 | [Smaller files by default](#8-smaller-files-by-default) | 🔵 | Small | Medium–High | [08](specs/08-smaller-files.md) |
 | 9 | [Better upscaling for blurry scans](#9-better-upscaling-for-blurry-scans) | 🔵 | Small | Low | [09](specs/09-blurry-scan-upscaling.md) |
 | 10 | [Run on the AMD gaming PC](#10-run-on-the-amd-gaming-pc) | 🟡 user's choice | Small (+ setup) | Low–Medium | [10](specs/10-amd-gaming-pc.md) |
 | 11 | [Smaller ideas](#11-smaller-ideas) | 🔵 | Small | Low | [11](specs/11-smaller-ideas.md) |
 | 12 | [Is "Panelyze" still the right name?](#12-the-name) | 🟡 keep it (recommended) | — | — | [12](specs/12-project-name.md) |
-| 13 | [Upscale every panel to fit the screen](#13-upscale-every-panel-to-fit-the-screen) | 🟡 | Small–Medium | Medium | [13](specs/13-fit-small-panels-to-screen.md) |
+| 13 | [A "Sharpness" setting instead of "Upscale Ratio"](#13-a-sharpness-setting-instead-of-upscale-ratio) | 🔨 being built | Small–Medium | Medium | [13](specs/13-fit-small-panels-to-screen.md) |
 | 14 | [Organize the Python files into folders](#14-organize-the-python-files-into-folders) | 🔵 | Medium | Medium | [14](specs/14-folder-structure.md) |
 | 15 | [Auto format, lint, type check and tests + CI](#15-auto-format-lint-type-check-and-ci) | 🟢 | Small | High | [15](specs/15-format-lint-ci.md) |
 | 16 | [More MangaDex options (chapter ranges, etc.)](#16-more-mangadex-options) | 🟢 | Small | Medium–High | [16](specs/16-mangadex-options.md) |
@@ -105,6 +105,8 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 
 **Idea:** when the Pipeline also makes a video, cap the upscale at the video's resolution (now a dropdown: 360p–4K). The existing 4K-cap function (`get_capped_upscale_ratio`) can take a different limit. Test first how much time it saves: Shachou's panels are small, so most still need 2×.
 
+**Dropped (2026-12-01):** with #13's Sharpness setting, the user picks how sharp the images are; quietly upscaling less in the Pipeline would be confusing.
+
 ## 7. Page reading with "highlight text boxes"
 **Why:** the Pipeline's fast path (reading text from whole pages) is turned off when the video highlights text boxes, because highlighting needs each box's position on each panel. The video step then reads every panel again, which is much slower.
 
@@ -149,8 +151,8 @@ Small fixes it needed: `.cbr` files open with Windows' own `tar.exe`, the comix.
 ## 12. The name
 **Question:** the app grew from panel-by-panel into a general manga helper. Is "Panelyze" still right? **Recommendation:** keep it and add a tagline. No clashes in manga or comics; the GitHub repo is already `curlos/panelyze`.
 
-## 13. Upscale every panel to fit the screen
-**Why:** small panels look obviously smaller when reading. **Idea:** give each panel the smallest upscale (1×, 2×, 4×) that fills a target box (iPad size by default), then resize it to fit exactly. Costs about 5× the upscale time if it goes up to 4×.
+## 13. A "Sharpness" setting instead of "Upscale Ratio"
+**Why:** every image gets the same ratio today, so small panels end up much less sharp than big pages, and "2×, 4×" means little to most people. **Idea:** one "Sharpness" dropdown (1080p / 1440p / 4K / 8K, like a video's quality menu) replaces "Upscale Ratio" and "Don't upscale past 4K"; Panelyze picks each image's ratio itself. Small panels get more AI upscaling, so it's slower on them.
 
 ## 14. Organize the Python files into folders
 **Why:** all the main Python files are in the repo root. **Idea:** a `panelyze/` package with `core/`, `tools/` and `gui/`, moved in one `git mv` step; `gui.py` stays in the root so `flet run` and the build barely change.

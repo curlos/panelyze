@@ -11,14 +11,14 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 3 | [Whole-series runs](03-whole-series-runs.md) | Yes | Small–Medium | High | "Skip chapters already done" checkbox; batches by volume; needs #8 first (only 26 GB free) |
 | 4 | [Magi on the Neural Engine](04-magi-neural-engine.md) | Partly | Small–Medium | Low alone, Medium with #3 | One fixed 1333×800 padded model (not one per page shape: 140 shapes found); try plain padding on the GPU first |
 | 5 | [Faster "Best" for color](05-faster-best-color.md) | Yes | Small | Medium–High | Switch to IllustrationJaNai V3 SPAN: runs on the Neural Engine, about 12× faster per tile |
-| 6 | [Upscale to video size](06-upscale-to-video-size.md) | Yes | Small | None at 2×, Medium at 4× | Fit the real video frame; only worth it for 4× upscales |
+| 6 | [Upscale to video size](06-upscale-to-video-size.md) | Yes | Small | None at 2×, Medium at 4× | Dropped (2026-12-01): the images should match the picked sharpness |
 | 7 | [Highlight text boxes on the fast path](07-page-reading-highlight-boxes.md) | Yes | Small–Medium | Medium | Save each text box as fractions of its panel in `panel-text.json` |
-| 8 | [Smaller files](08-smaller-files.md) | Yes | Small | Medium–High | Lossy WebP q90 (waifu2x's "webp" is lossless) + "keep only comic files" option |
+| 8 | [Smaller files](08-smaller-files.md) | Yes | Small | Medium–High | Every upscaled image as lossy WebP 85, no Image Format choice (built with 13); "keep only comic files" later |
 | 9 | [Blurry scans](09-blurry-scan-upscaling.md) | Partly | Small | Low | No blurry manga found; an optional "shrink if nothing is lost" check, only after a test |
 | 10 | [AMD gaming PC](10-amd-gaming-pc.md) | Probably | Small code, 1–2 h setup | Low–Medium | Windows + AMD TheRock nightly (now lists gfx1031 as tested) |
 | 11 | [Smaller ideas](11-smaller-ideas.md) | Yes | Small | Low | 2 fps video without highlighting; launcher script; per-chapter timing line; close the GPU outlier |
 | 12 | [Project name](12-project-name.md) | — | — | — | Keep "Panelyze", add a tagline; no clashes in manga |
-| 13 | [Upscale to a size](13-fit-small-panels-to-screen.md) | Yes | Small–Medium | Medium | A "Size" dropdown (1080p / 1440p / 4K / 8K) replaces "Upscale Ratio" and the 4K checkbox; each image gets its own ratio, then fits the size exactly. Built with 06 |
+| 13 | ["Sharpness" instead of "Upscale Ratio"](13-fit-small-panels-to-screen.md) | Yes | Small–Medium | Medium | A "Sharpness" dropdown (1080p / 1440p / 4K / 8K) replaces "Upscale Ratio" and the 4K checkbox; each image gets its own ratio |
 | 14 | [Folder structure](14-folder-structure.md) | Yes | Medium (mechanical) | Medium | `panelyze/` package with core / tools / gui; `gui.py` stays in the root |
 | 15 | [Format, lint, CI](15-format-lint-ci.md) | Yes | Small | High | Ruff + Pyright + pre-commit + GitHub Actions |
 | 16 | [More MangaDex options](16-mangadex-options.md) | Yes | Small | Medium–High | "Chapters" box (`1-5, 7-10`), Volumes box, cover option |
@@ -53,6 +53,7 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 47 | [Koharu's text detector](47-koharu-text-detector.md) | Probably | Medium–Large | Medium–High | Koharu's RF-DETR detector for Translate's text boxes and sound effects (Magi keeps panels), run without `rfdetr` (it needs transformers 5); erase only the letters, LaMa at page size |
 | 48 | [Show the picked images, and only what was just downloaded](48-input-previews-and-just-downloaded.md) | Yes | Medium | Medium–High | (A) a row of small thumbnails in every tab's input box; (B) after a download, Pages to Panels, Upscale, Translate and Images to Video get only the chapters just downloaded, not the whole series; (C) pick several folders at once |
 | 49 | [Every panel and every line shown exactly once](49-every-panel-and-line-once.md) | Yes | Medium | High | Magi finds a panel drawn across another (Shachou ch. 1 p. 4: the boss) but its own 50%-overlap filter drops it, losing 2 lines; "Show full characters" then cuts and repeats text. Bring back dropped panels that hold lost text or art (not duplicates), trimmed; growing never cuts text; a lost/twice count in the Log. Takes over 35 part A |
+| 50 | [Split upscaled webtoon strips into pieces](50-split-webtoon-strips.md) | Yes | Small–Medium | Low–Medium | After upscaling, cut a long strip into pieces of at most 16,000 px and save them as WebP 85, instead of one huge PNG (about 100 MB a strip); simple cuts, as webtoon readers show the pieces as one scroll |
 
 ## Suggested order
 Top to bottom. The spec numbers are IDs, not the order, so they never change.

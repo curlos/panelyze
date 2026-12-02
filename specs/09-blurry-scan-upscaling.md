@@ -50,7 +50,7 @@ So for manga the shrink step would almost never trigger; for some webtoons it wo
 **How the shrink works (simple version):**
 1. For each image, shrink a copy to 50%, enlarge back, measure PSNR. If ≥ 40 dB, use 50%. Else try 75%. Else leave it.
 2. Shrink the image to that size (Lanczos) in the temporary folder, and raise its upscale ratio so the final size is the same (75% → still 2× upscale + a final Lanczos to the old size; 50% → 4× instead of 2×).
-3. The 4K cap and custom height still apply afterwards, as today.
+3. The resize to the picked Sharpness (spec 13) still applies afterwards, as today.
 
 Keeping only 50% would be simpler (power of 2 = no extra resize). Recommend **50% only** for the first version.
 
@@ -63,7 +63,7 @@ Keeping only 50% would be simpler (power of 2 = no extra resize). Recommend **50
 | `default_settings.py` | `"shrink_blurry_images": False`. |
 | `tests/test_utils.py`, `tests/test_upscale.py` | A blurred test image returns 0.5; a sharp checkerboard returns 1.0; the image gets twice the ratio. |
 
-Reuse: `get_capped_upscale_ratio` (the 4K cap still works on the shrunk size), `link_or_copy_file` / the temporary group folder in `upscale_all_images`, the existing final resize loop.
+Reuse: `get_upscale_ratio` (the sharpness still works on the shrunk size), `link_or_copy_file` / the temporary group folder in `upscale_all_images`, the existing final resize loop.
 
 ## 6. Steps
 - [ ] 1. Ask the user for a chapter that looks blurry to them (or use Oemo Jisangjuui, already downloaded).

@@ -34,7 +34,7 @@ For reference (what people work with): manga pages 2–5 MP, 4K 8 MP, phone phot
 | Best picks the right model for a color icon | ⚠️ risk | `is_color_image` also works on `convert("RGB")`. Transparent pixels (black underneath) count as "not colorful". An icon that's mostly transparent with under 2% colorful pixels would be called black and white → MangaJaNai → saved as **grayscale**. Most icons are well over 2%, but check each one. |
 | Black and white icons in Best | ⚠️ | Saved as grayscale (`result.convert("L")`): fine for gray icons, but alpha is lost too. |
 | The resize steps keep transparency | ✅ | The 4K cap, custom height and max width use Pillow `thumbnail`/`resize` + `save`, which keep RGBA in PNG/WebP. |
-| JPG output | ⚠️ | JPG can't store transparency. Use **png** (the default, `"image_format": "png"`) or webp for this test. |
+| JPG output | ⚠️ | JPG can't store transparency. Upscaled images are always WebP now (spec 08), which keeps it. |
 | Small comic files | ⚠️ (not needed here) | `get_small_comic_file_image` does `convert("RGB")`: transparency becomes black. Turn the .cbz setting off for this test. |
 | Default noise level | ✅ | `"noise_level": 0` in `default_settings.py`. Noise reduction can flatten gradients, so test -1, 0 and 1. |
 | `upconv_7` has no 1× | ✅ | HANDOFF.md / `get_waifu2x_model`: images not made bigger use cunet. |

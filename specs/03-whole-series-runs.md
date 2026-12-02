@@ -64,7 +64,7 @@ Download and convert a whole series in one go: e.g. Slam Dunk, 278 chapters. The
 
 ### Upscale: skip chapters already upscaled (added 2026-11-26)
 Pages to Panels already does this well, so Upscale copies it:
-- After a chapter is upscaled, save an **`upscale-info.json`** in its upscaled folder: the input images (names and sizes) and every setting that changes the result: `upscale_model`, `upscale_ratio`, `noise_level`, `image_format`, `limit_upscale_to_4k`, the custom height (`use_custom_panel_image_height`, `custom_panel_image_height`) and the max width (`use_max_image_width`, `max_image_width`). It's like `get_panels_info` and `read_panels_info` in `MagiPanelByPanelView.py`.
+- After a chapter is upscaled, save an **`upscale-info.json`** in its upscaled folder: the input images (names and sizes) and every setting that changes the result: `upscale_model`, `sharpness` and `noise_level`. It's like `get_panels_info` and `read_panels_info` in `MagiPanelByPanelView.py`.
 - Next time, if the file matches (and the upscaled images are still there), the chapter is **kept** instead of done again ("Already upscaled (kept)", and "2 of 5 chapters were already upscaled (kept)" at the end, like Pages to Panels).
 - A checkbox **"Upscale again even if already upscaled"** (setting `upscale_again`, off by default), like Pages to Panels' "Split into panels again even if already split".
 - The file is only written once the whole chapter is done, so a chapter stopped half-way (cancelled, crashed) is done again.
@@ -97,7 +97,7 @@ This works in the Upscale tab on its own, and in the Pipeline once its folders a
 | Unit: skips finished chapters | Fake 3 chapter folders and a done file listing 1 → `process_image_folder` is called 2 times |
 | Unit: a stopped chapter isn't marked done | `process_image_folder` raises an error on chapter 2 → the done file has only chapter 1 |
 | Unit: the Pipeline keeps its folders when resume is on | Like `test_old_images_from_a_previous_run_are_not_used`, but with the setting on |
-| Unit: Upscale keeps an upscaled chapter | Upscale a fake chapter twice → the second time nothing is upscaled and it says "kept"; change the ratio (or the model, noise, format, 4K limit, height, width) → it's upscaled again; tick "Upscale again" → upscaled again |
+| Unit: Upscale keeps an upscaled chapter | Upscale a fake chapter twice → the second time nothing is upscaled and it says "kept"; change the sharpness (or the model, noise, height, width) → it's upscaled again; tick "Upscale again" → upscaled again |
 | Unit: a stopped upscale isn't kept | Cancel (or fail) half-way → no `upscale-info.json`, so the next run does the chapter again |
 | Unit: resume off = same as now | The existing `tests/test_pipeline.py` tests pass |
 | Real | Slam Dunk vol. 1 through the Pipeline, cancel during Upscale, re-run → the download takes about 1 s per chapter, and done chapters are skipped. **Don't open Finder** (the tests block `open_directory`). |

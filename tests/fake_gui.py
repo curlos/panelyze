@@ -2,6 +2,7 @@
 A fake Flet page so the real GUI and its views can be built and driven in tests without opening a window. Click and change handlers are called directly, the same way a click would call them.
 """
 
+import threading
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -96,6 +97,15 @@ def fake_event(data=None, path=None, control=None, files=None):
     return cast(
         Any, SimpleNamespace(data=data, path=path, control=control, files=files)
     )
+
+
+def wait_for_thumbnails():
+    """
+    Wait until every input's thumbnails are loaded (they load in the background). A test calls it before deleting an input's files: on Windows a file can't be deleted while the thumbnails are reading it.
+    """
+    for thread in threading.enumerate():
+        if thread.name == "input-preview":
+            thread.join()
 
 
 @pytest.fixture

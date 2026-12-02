@@ -8,6 +8,7 @@ Checked on 2026-11-19 on the user's Mac: a **MacBook Air M1** (`MacBookAir10,1`,
 | B | [A launcher script in the repo](#b-a-launcher-script-in-the-repo) | 🟢 | Small | Low–Medium |
 | C | [The unexplained GPU outlier](#c-the-unexplained-gpu-outlier) | ⚪ close it: still unreliable, and it barely matters now | — | Low |
 | D | [Heat during long runs](#d-heat-during-long-runs) | 🟢 log the time per chapter, and measure during the first whole-series test | Tiny | Medium (for whole-series runs) |
+| E | [waifu2x is slow on the Windows PC](#e-waifu2x-is-slow-on-the-windows-pc) | 🔵 look into it | Small | Low–Medium |
 
 ---
 
@@ -204,3 +205,11 @@ The runs with audio vary a lot from round to round (34–71 s for the same 1 fps
 | Open questions | Is the user OK with one extra line per chapter in the Terminal Output? |
 
 **9. Sources.** benchmarks/magi.md ("Final check"); `sysctl hw.model`; `pmset -g therm`; `gui_classes/JobView.py`.
+
+## E. waifu2x is slow on the Windows PC
+
+Added 2026-12-02, while building [spec 13](13-fit-small-panels-to-screen.md). On the Windows PC (AMD RX 6700 XT), waifu2x (the "Standard" upscale model) is slower than MangaJaNai ("Best"): 2m18s vs 1m22s for 46 Shachou panels at 1080p, and 46 panels at 2x take about 60 s, about what the much weaker M1 GPU needs for a whole chapter. waifu2x's model is far lighter than MangaJaNai's, so it's running badly, not doing more work. Likely the Vulkan path waifu2x uses (ncnn) on AMD's Windows driver; MangaJaNai runs through PyTorch.
+
+- Found while testing: forcing the built-in graphics chip (`-g 0`) once took 27 s, but that wasn't checked for correct output; tiny tiles (`-t 32`) and both chips at once (`-g 0,1`) crashed the GPU ("device lost", AMD driver timeouts) and made broken images. Don't use those again without checking the output.
+- To try: a newer waifu2x-ncnn-vulkan build, an Nvidia card for comparison, and checking `-g 0` again with the output compared.
+- Not urgent: "Best" is the default since 2026-12-02, and it's the faster one on this PC.

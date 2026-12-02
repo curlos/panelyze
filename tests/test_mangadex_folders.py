@@ -34,9 +34,51 @@ def test_chapter_titles_are_in_the_chapter_folder_names_by_default():
 
     assert (
         options[options.index("--filename-chapter") + 1]
-        == "{chapter.simple_name} - {chapter.title}"
+        == "{chapter.simple_name}{chapter.title}"
     )
-    assert CHAPTER_FOLDER_NAME_WITH_TITLE == "{chapter.simple_name} - {chapter.title}"
+    assert CHAPTER_FOLDER_NAME_WITH_TITLE == "{chapter.simple_name}{chapter.title}"
+
+
+@pytest.mark.parametrize(
+    "title, folder_name",
+    [
+        ("Boss and The Panda", "Vol. 1 Ch. 3 - Boss and The Panda"),
+        # No title: no dash with nothing after it (it was "Vol. 1 Ch. 3 - ").
+        (None, "Vol. 1 Ch. 3"),
+        ("", "Vol. 1 Ch. 3"),
+        # Only characters a folder name can't have.
+        ("???", "Vol. 1 Ch. 3"),
+        ("Who? Me/You", "Vol. 1 Ch. 3 - Who MeYou"),
+    ],
+)
+def test_the_downloader_names_a_chapter_folder_with_a_dash_only_before_a_title(
+    monkeypatch, title, folder_name
+):
+    from mangadex_downloader.path.placeholders import Placeholder
+    from run_mangadex import use_chapter_titles_without_a_lone_dash
+
+    # Put back after the test (the change is for the whole downloader).
+    monkeypatch.setattr(
+        Placeholder,
+        "get_allowed_attributes",
+        Placeholder.__dict__["get_allowed_attributes"],
+    )
+    use_chapter_titles_without_a_lone_dash()
+    chapter = SimpleNamespace(
+        chapter="3",
+        volume="1",
+        title=title,
+        pages=16,
+        language="en",
+        name="Volume. 1 Chapter. 3",
+        simple_name="Vol. 1 Ch. 3",
+        groups_name="Group",
+        manga_title="Slam Dunk",
+    )
+
+    placeholder = Placeholder(obj=chapter, name="Chapter")
+
+    assert CHAPTER_FOLDER_NAME_WITH_TITLE.format(chapter=placeholder) == folder_name
 
 
 def test_chapter_titles_can_be_left_out_of_the_folder_names():
@@ -565,6 +607,31 @@ def test_a_mangadex_link_that_is_already_downloaded_still_knows_its_folder(
         ],
     )
     assert isinstance(listed, DownloadSummary) and listed.folder == str(tmp_path)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Only Windows drops the space")
+def test_a_chapter_with_no_title_already_there_is_found_without_its_trailing_space(
+    tmp_path, monkeypatch
+):
+    # A chapter with no title is "Vol. 78 Ch. 784 - ", but Windows saves the folder as "Vol. 78 Ch. 784 -". The path with the space seems to be there, but its pages can't be listed (the comic file failed with "The system cannot find the path specified").
+    chapter = tmp_path / "One Piece" / "Vol. 78 Ch. 784 -"
+    chapter.mkdir(parents=True)
+    (chapter / "1.png").write_bytes(b"")
+
+    summary = run_fake_mangadex_download(
+        tmp_path,
+        monkeypatch,
+        make_chapter_folder=False,
+        lines=[
+            f'[INFO] Download directory is set to "{tmp_path / "One Piece"}"',
+            "[INFO] 'Vol. 78 Ch. 784 - ' is verified. no need to re-download",
+        ],
+    )
+
+    assert isinstance(summary, DownloadSummary)
+    assert summary.folder == str(chapter)
+    assert summary.folders == [str(chapter)]
+    assert os.listdir(summary.folder) == ["1.png"]
 
 
 def test_a_mangadex_download_that_stopped_partway_says_so(tmp_path, monkeypatch):

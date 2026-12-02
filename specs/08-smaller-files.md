@@ -8,6 +8,79 @@ Roadmap item [#8](../ROADMAP.md#8-smaller-files-by-default). Related: [03 – Wh
 
 Why: upscaled PNGs are about 200 MB per chapter, which is too much for whole-series runs on a Mac with 26 GB free.
 
+## Decision (2026-12-01): WebP quality 85 only, built with spec 13
+After the test below, the user decided:
+- **Every upscaled image is saved as lossy WebP, quality 85**, with Fast, Better and Best alike (one helper does all the saving, also for spec 13's final resize).
+- **The "Image Format" dropdown is removed.** WebP only; PNG only automatically when an image is too big for WebP (16,383 px on a side, as today).
+- **The small comic file's `method=6` → `method=4`** (the optional quick win in section 4).
+- **Built in the same worktree as [spec 13](13-fit-small-panels-to-screen.md)** (`13-06-upscale-to-a-size`).
+- **Not in this build:** "Keep only the comic files" (it deletes files and has nothing to do with upscaling); it stays here for later.
+- Out of date below: the default `image_format` is already `"webp"` (section 3 says `"png"`), and quality 85 replaces the 90 recommended in section 4.
+
+### Measured on the Windows PC (2026-12-01)
+10 pages of each chapter (`benchmarks/test-chapters.md`), upscaled 2× with each model, then saved each way with Pillow (WebP `method=4`). Sizes are for a **whole chapter of about 20 pages** (the 10-page numbers doubled, rounded). "Looks" is PSNR against the exact PNG: about 40 dB or more can't be told apart by eye.
+
+**Black and white (Shachou ch. 3, pages become 2,254 × 3,200 px):**
+
+| Saved as | Fast | Better | Best | Looks |
+|---|---|---|---|---|
+| **Today** (Fast/Better: waifu2x's lossless WebP; Best: WebP 95) | 104 MB | 92 MB | 37 MB | exact / 49 dB |
+| PNG | 165 MB | 154 MB | 53 MB | exact |
+| WebP 90 | 26 MB | 25 MB | 31 MB | 43–45 dB |
+| **WebP 85 (picked)** | **22 MB** | **~21 MB** | **27 MB** | 41–42 dB |
+| WebP 80 | 19 MB | 18 MB | 24 MB | 39–40 dB |
+| WebP 70 | 16 MB | – | 21 MB | 37 dB |
+| WebP 50 | 13 MB | – | 18 MB | 35 dB |
+| JPEG 90 | 34 MB | 33 MB | 40 MB | 41 dB |
+
+**Color (Dragon Ball ch. 93, Official Colored, pages become 3,120 × 4,800 px; Best = IllustrationJaNai):**
+
+| Saved as | Fast | Better | Best | Looks |
+|---|---|---|---|---|
+| **Today** | 161 MB | 128 MB | 31 MB | exact / 44 dB |
+| PNG | 222 MB | 188 MB | 182 MB | exact |
+| WebP 90 | 25 MB | 24 MB | 23 MB | 42–43 dB |
+| **WebP 85 (picked)** | **20 MB** | **~19 MB** | **19 MB** | 41 dB |
+| WebP 80 | 17 MB | 16 MB | 16 MB | 40 dB |
+| WebP 70 | 14 MB | – | 13 MB | 38–39 dB |
+| WebP 50 | 11 MB | – | 11 MB | 37 dB |
+| JPEG 90 | 42 MB | 41 MB | 41 MB | 41 dB |
+
+| Finding | |
+|---|---|
+| Fast and Better | **5–8× smaller** at WebP 85: waifu2x's own "webp" is lossless, almost PNG-sized, and slow to save |
+| Best | Already lossy (95), so only ~25–40% smaller |
+| By eye (side-by-side crops, below) | PNG, 90, 85 and 80 look the same, also on faces and screentone. At 70 and below, screentone dots and light gray shading start to soften and fade. Lettering looks the same even at 50 |
+| Below 80 | Only ~20% smaller again, for visible softening: not worth it |
+| JPEG | Bigger than WebP at every quality, and halos around lines |
+| Save time | Pillow WebP 85 takes ~0.8 s per page this size (`method=4`), ~0.25 s with `method=0` (~7% bigger) |
+| Upscale time (10 pages, 2×) | Fast 81 s, Better 145 s, Best 41 s (B&W); Fast 167 s, Better 298 s, Best 65 s (color). Best faster than Fast on this PC is odd: check later, outside this spec |
+| The biggest visual difference | Is the **model**, not the format: Best keeps clean screentone dots; Fast and Better turn them into a gray mesh, even in PNG |
+
+### Comparison images
+In [`benchmarks/images/file-formats/`](../benchmarks/images/file-formats/), saved as lossless WebP (every pixel exact, half the size of PNG), so they show only the differences being compared.
+
+**Characters (Shachou ch. 3), real pixels.** Rows Fast / Better / Best, columns PNG, WebP 90, 85, 80, 70. The model makes a much bigger difference than the format:
+
+![Top woman: Fast, Better, Best, as PNG and WebP 90 to 70](../benchmarks/images/file-formats/1-characters-top-woman-fast-better-best.webp)
+![Bottom woman: Fast, Better, Best, as PNG and WebP 90 to 70](../benchmarks/images/file-formats/2-characters-bottom-woman-fast-better-best.webp)
+
+**PNG and WebP 90, 80, 70, 60, 50, zoomed 2× (Best).** Up to 80 they look the same; from 70, screentone and light gray shading soften:
+
+![Black and white face, PNG and WebP 90 to 50](../benchmarks/images/file-formats/3-bw-face-webp-90-to-50.webp)
+![Black and white text, PNG and WebP 90 to 50](../benchmarks/images/file-formats/4-bw-text-webp-90-to-50.webp)
+![Color face, PNG and WebP 90 to 50](../benchmarks/images/file-formats/5-color-face-webp-90-to-50.webp)
+![Color text, PNG and WebP 90 to 50](../benchmarks/images/file-formats/6-color-text-webp-90-to-50.webp)
+
+**How far it can go: PNG and WebP 90, 85, 50, 25, 10, 0, zoomed 4× (Fast), with the size of 10 pages in each label** (added 2026-12-02, for the user). At normal size even 50 is hard to tell apart; 25 and 10 smear screentone and blotch color edges; 0 is clearly broken. Going from 85 to 50 saves only ~4 MB per 10 pages, against ~70–100 MB from PNG to 85:
+
+![Black and white face, PNG and WebP 90 to 0](../benchmarks/images/file-formats/7-bw-face-webp-90-to-0.webp)
+![Black and white text, PNG and WebP 90 to 0](../benchmarks/images/file-formats/8-bw-text-webp-90-to-0.webp)
+![Color, PNG and WebP 90 to 0](../benchmarks/images/file-formats/9-color-webp-90-to-0.webp)
+![Color hair, PNG and WebP 90 to 0](../benchmarks/images/file-formats/10-color-hair-webp-90-to-0.webp)
+
+**What others say:** a manga downloader recommends WebP 80 for manga and 90 for detailed color ([Atahon](https://diogorainhalopes.github.io/atahon/docs/compression/)). WebP works in Komga, Kavita, OpenComic and Panels, and on every phone, tablet and computer ([Komga](https://komga.org/docs/guides/image-formats), [Kavita](https://newreleases.io/project/github/Kareadita/Kavita/release/v0.7.3)). The exception is **Kobo e-ink readers**, which don't reliably open WebP ([Kobo help](https://help.kobo.com/hc/en-us/articles/360017763713), [MobileRead](https://www.mobileread.com/forums/showthread.php?p=4597504), [reCBZ](https://pypi.org/project/reCBZ/)); Kindles need a converter for comics anyway ([KCC](https://wiki.mobileread.com/wiki/Kindle_Comic_Converter)). AVIF and JPEG XL are smaller still but many readers can't open them, and this Pillow (11.1) can't write AVIF.
+
 ## 2. Is it doable?
 **Yes**, but with a catch the roadmap missed:
 - **waifu2x's own "webp" output is lossless**, so picking "webp" in the app today only saves about 43%, not 90%.
@@ -69,12 +142,15 @@ So **q90 with method 0** costs about 11 s per 97-panel chapter and makes the fil
 | `gui_classes/PipelineView.py` | After a successful run, delete the step image folders that have a matching `.cbz` (not step 1). The review line says so. | `get_step_output_directory`, `PIPELINE_STEP_FOLDER_NAMES` |
 
 ## 6. Steps
-- [ ] Add `save_image` and use it in Upscale (waifu2x path) and janai.
-- [ ] Change the default to webp, and tell you to pick webp once in the dropdown (your saved "png" is kept).
-- [ ] Tests for WebP size and quality.
+Built with spec 13 (decision at the top):
+- [x] Add `save_image` (WebP quality 85): every finished image (waifu2x, the noise -1 copy, "Best") is saved through it once, after all the resizes. `janai.py` still saves its result at 95 first, so an image is never compressed twice at 85.
+- [x] Remove the "Image Format" dropdown and the `image_format` setting: always WebP, PNG only when an image is too big for WebP. The Pipeline's review line and the tests follow.
+- [x] Tests for WebP size and quality.
+- [x] `method=4` for small comic files.
+- [x] Add the measurements above to benchmarks/file-sizes.md.
+
+Later (not in this build):
 - [ ] Add the "keep only comic files" checkbox, and the clean-up at the end of the Pipeline.
-- [ ] (Optional) `method=4` for small comic files.
-- [ ] Re-measure Shachou ch. 3 (97 panels) and update benchmarks/file-sizes.md and the README.
 
 ## 7. How to test
 | Test | How |

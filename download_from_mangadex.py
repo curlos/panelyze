@@ -20,9 +20,9 @@ MANGADEX_API_URL = "https://api.mangadex.org"
 # Languages written right to left. Comics first made in one of these are read right to left too, like manga (MangaDex's "originalLanguage" codes).
 RIGHT_TO_LEFT_LANGUAGES = ("ja", "ar", "he", "fa", "ur", "yi", "ps", "sd", "ug", "dv")
 
-# Each manga is saved in its own folder, and each chapter in a folder named like "Vol. 1 Ch. 3 - Boss and The Panda". These are the downloader's own placeholders. Plain "-d <folder>" would replace its default manga folder, and "--use-chapter-title" doesn't change these folder names.
+# Each manga is saved in its own folder, and each chapter in a folder named like "Vol. 1 Ch. 3 - Boss and The Panda" ("Vol. 1 Ch. 3" with no title: "{chapter.title}" brings its own " - ", see run_mangadex.py). These are the downloader's own placeholders. Plain "-d <folder>" would replace its default manga folder, and "--use-chapter-title" doesn't change these folder names.
 MANGA_FOLDER_NAME = "{manga.title}"
-CHAPTER_FOLDER_NAME_WITH_TITLE = "{chapter.simple_name} - {chapter.title}"
+CHAPTER_FOLDER_NAME_WITH_TITLE = "{chapter.simple_name}{chapter.title}"
 
 all_options_with_terminal_command = {
     "use_chapter_title": ["--filename-chapter", CHAPTER_FOLDER_NAME_WITH_TITLE],
@@ -109,7 +109,7 @@ def get_download_folder(output_directory):
 
 def get_tidy_chapter_folder_name(folder_name):
     """
-    A chapter without a title is named "Vol. 1 Ch. 3 - " by the chapter name template. This drops the dash that has nothing after it, for showing the name. The folder itself keeps the downloader's name: the downloader finds a chapter's pages by it, and a renamed folder was downloaded again into a second "Vol. 1 Ch. 3 - " folder.
+    A chapter without a title downloaded before 2026-12-02 is named "Vol. 1 Ch. 3 - " (see "CHAPTER_FOLDER_NAME_WITH_TITLE"). This drops the dash that has nothing after it, for showing the name. The folder itself keeps the downloader's name: the downloader finds a chapter's pages by it, and a renamed folder was downloaded again into a second "Vol. 1 Ch. 3 - " folder.
     """
     return re.sub(r"\s*-\s*$", "", folder_name)
 
@@ -122,7 +122,7 @@ def get_mangadex_downloader_command():
     if is_running_as_packaged_app():
         return [sys.executable, "--run-mangadex"]
 
-    return [sys.executable, "-m", "mangadex_downloader"]
+    return [sys.executable, os.path.join(os.path.dirname(__file__), "run_mangadex.py")]
 
 
 def parse_mangadex_progress_line(line):
@@ -366,7 +366,11 @@ def download_from_mangadex(
             series_folders.append(series_match.group(1))
         verified_match = re.search(r"'(.+)' is verified", line)
         if verified_match:
-            verified_chapters.append(verified_match.group(1))
+            name = verified_match.group(1)
+            # Windows drops a space or dot at the end of a folder name ("Vol. 78 Ch. 784 - " for a chapter with no title): that path seems to be there, but the folder's pages can't be listed through it.
+            if os.name == "nt":
+                name = name.rstrip(" .")
+            verified_chapters.append(name)
 
     process_manager.monitor_terminal_output(
         terminal_command, terminal_output_list_view, on_line=on_line

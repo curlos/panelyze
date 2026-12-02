@@ -1,5 +1,7 @@
 # Spec 06: Upscale only as much as the video needs
 
+> **Dropped (2026-12-01, user decision).** If the user picks 4K sharpness ([spec 13](13-fit-small-panels-to-screen.md)), every upscaled image should be 4K, also in the Pipeline. Quietly upscaling less because a video is made would be confusing when they look at the images (or read the .cbz), even if it saves time. The notes below are kept for reference only.
+
 Roadmap #6. Checked on 2026-11-19. ✅ = checked today against the code or a real run, ⚠️ = the note is wrong or out of date, 🟡 = not confirmed.
 
 **Closely tied to [13 – Upscale every panel to fit the screen](13-fit-small-panels-to-screen.md):** both pick each panel's upscale ratio from a target box. 06's box is the video frame (e.g. 1920×1080), 13's is the reading screen. Build them on **one shared helper** (`get_upscale_ratio_to_fit`, defined in spec 13).
