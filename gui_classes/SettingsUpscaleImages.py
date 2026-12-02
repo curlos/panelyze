@@ -1,15 +1,30 @@
 import flet as ft
 from gui_classes.DropdownTextOptions import DropdownTextOptions
-from gui_classes.WrappingCheckbox import WrappingCheckbox
 from gui_classes.SettingsBase import SettingsBase
+from default_settings import get_upscale_model
+from utils import SMOOTHING_LEVELS, SHARPNESS_LEVELS
 
 
-# The upscalers to pick from, as (setting value, what's shown). Measured on a 97-panel chapter on an M1 MacBook.
-UPSCALE_MODELS = {"fast": "Fast", "better": "Better", "best": "Best"}
+# The upscalers to pick from, as (setting value, what's shown): waifu2x ("fast", shown as "Standard") and MangaJaNai / IllustrationJaNai ("best"). Named and described by how they look, not how fast they are: that depends on the computer (on an M1 Mac waifu2x is about 4x faster; on a Windows PC with an AMD graphics card "Best" is about 1.7x faster, see benchmarks/upscaling.md). "Better" (waifu2x cunet) was removed on 2026-12-02: barely cleaner than Standard, and the slowest everywhere.
+UPSCALE_MODELS = {"best": "Best", "fast": "Standard"}
 UPSCALE_MODEL_DESCRIPTIONS = {
-    "fast": "waifu2x, about 30 seconds a chapter",
-    "better": "waifu2x cunet: cleaner gray shading, about 2x slower",
-    "best": "MangaJaNai, or IllustrationJaNai for color. Best for manga, slower; downloads its models the first time (252 MB)",
+    "best": "The highest quality: the cleanest lines and dot shading. Uses MangaJaNai for black and white images and IllustrationJaNai for color. Downloads its models the first time (252 MB).",
+    "fast": "Good quality, a little softer and less clean than Best. Uses waifu2x.",
+}
+# How sharp the upscaled images look, like a video's quality setting: each image's longest side is made this many pixels (see SHARPNESS_LEVELS). Higher is sharper but slower, with bigger files.
+SHARPNESS_DESCRIPTIONS = {
+    "1920": "Sharp on phones and laptops. The fastest.",
+    "2560": "Sharp on tablets like an iPad, and on most monitors",
+    "3840": "Sharp on any screen, even a 4K monitor",
+    "7680": "For zooming in a lot or printing. Much slower, with bigger files.",
+}
+# What each Smoothing choice does, in plain words (see SMOOTHING_LEVELS).
+SMOOTHING_DESCRIPTIONS = {
+    "-1": "Only makes the images bigger. Any blockiness in the download gets bigger too.",
+    "0": "Smooths away a little blockiness and keeps every detail. Right for most chapters.",
+    "1": "For chapters that look rough or blocky, like small or old color downloads.",
+    "2": "For very rough chapters. Can blur the dot shading of black and white manga.",
+    "3": "The smoothest, but wipes out dot shading and thin lines, so faces can look flat.",
 }
 
 
@@ -18,33 +33,20 @@ class SettingsUpscaleImages(SettingsBase):
         super().__init__()
         self.page = page
 
-        self.upscale_ratios = [1, 2, 4, 8, 16, 32]
-        self.default_upscale_ratio = self.page.client_storage.get("upscale_ratio")
-
-        self.noise_levels = [-1, 0, 1, 2, 3]
-        self.default_noise_level = self.page.client_storage.get("noise_level")
-
-        self.image_formats = ["jpg", "png", "webp"]
-        self.default_image_format = self.page.client_storage.get("image_format")
-
-        self.custom_panel_image_height_textfield = self.get_number_textfield(
-            "Image Height (px)", "custom_panel_image_height"
-        )
-        self.custom_panel_image_height_col = ft.Column(
-            controls=[
-                self.custom_panel_image_height_textfield,
+        # Only for Standard: "Best" smooths by itself, so it's hidden then (see "show_smoothing_only_for_standard").
+        self.smoothing_dropdown = DropdownTextOptions(
+            label="Smoothing",
+            options=[
+                ft.dropdown.Option(key=str(level), text=name)
+                for level, name in SMOOTHING_LEVELS.items()
             ],
-            visible=bool(self.page.client_storage.get("use_custom_panel_image_height")),
+            value=str(self.page.client_storage.get("noise_level")),
+            on_change=lambda e: self.change_setting("noise_level", e.data),
+            descriptions=SMOOTHING_DESCRIPTIONS,
         )
-
-        self.max_image_width_textfield = self.get_number_textfield(
-            "Max Image Width (px)", "max_image_width"
-        )
-        self.max_image_width_col = ft.Column(
-            controls=[
-                self.max_image_width_textfield,
-            ],
-            visible=bool(self.page.client_storage.get("use_max_image_width")),
+        self.smoothing_column = self.smoothing_dropdown.with_description()
+        self.show_smoothing_only_for_standard(
+            get_upscale_model(self.page.client_storage)
         )
 
         self.inner_content = [
@@ -54,64 +56,34 @@ class SettingsUpscaleImages(SettingsBase):
                     ft.dropdown.Option(key=model, text=text)
                     for model, text in UPSCALE_MODELS.items()
                 ],
-                value=self.page.client_storage.get("upscale_model"),
-                on_change=lambda e: self.change_setting("upscale_model", e.data),
+                value=get_upscale_model(self.page.client_storage),
+                on_change=self.change_upscale_model,
                 descriptions=UPSCALE_MODEL_DESCRIPTIONS,
             ).with_description(),
+            # Panelyze picks how much to upscale each image (see "get_upscale_ratio" in utils.py), so every image comes out this sharp.
             DropdownTextOptions(
-                label="Upscale Ratio",
+                label="Sharpness",
                 options=[
-                    ft.dropdown.Option(str(upscale_ratio))
-                    for upscale_ratio in self.upscale_ratios
+                    ft.dropdown.Option(key=str(side), text=name)
+                    for side, name in SHARPNESS_LEVELS.items()
                 ],
-                value=self.default_upscale_ratio,
-                on_change=lambda e: self.change_setting("upscale_ratio", e.data),
-            ),
-            DropdownTextOptions(
-                label="Noise Level",
-                options=[
-                    ft.dropdown.Option(str(noise_level))
-                    for noise_level in self.noise_levels
-                ],
-                value=self.default_noise_level,
-                on_change=lambda e: self.change_setting("noise_level", e.data),
-            ),
-            DropdownTextOptions(
-                label="Image Format",
-                options=[
-                    ft.dropdown.Option(image_format)
-                    for image_format in self.image_formats
-                ],
-                value=self.default_image_format,
-                on_change=lambda e: self.change_setting("image_format", e.data),
-            ),
-            # Upscaling an already big image (e.g. 8000px at 16x) would take forever for no visible gain.
-            WrappingCheckbox(
-                label="Don't upscale past 4K (3840px on the longest side)",
-                value=self.page.client_storage.get("limit_upscale_to_4k"),
-                on_change=lambda e: self.change_setting("limit_upscale_to_4k", e.data),
-            ),
-            WrappingCheckbox(
-                label="Use Custom Image Height",
-                value=self.page.client_storage.get("use_custom_panel_image_height"),
-                on_change=lambda e: self.toggle_setting_element_visibility(
-                    e,
-                    self.custom_panel_image_height_col,
-                    "use_custom_panel_image_height",
-                ),
-            ),
-            self.custom_panel_image_height_col,
-            # Big images like colorspreads can balloon to 100+ MB after a 4x upscale, so this caps how wide they can get.
-            WrappingCheckbox(
-                label="Use Max Image Width",
-                value=self.page.client_storage.get("use_max_image_width"),
-                on_change=lambda e: self.toggle_setting_element_visibility(
-                    e,
-                    self.max_image_width_col,
-                    "use_max_image_width",
-                ),
-            ),
-            self.max_image_width_col,
+                value=str(self.page.client_storage.get("sharpness")),
+                on_change=lambda e: self.change_setting("sharpness", e.data),
+                descriptions=SHARPNESS_DESCRIPTIONS,
+            ).with_description(),
+            self.smoothing_column,
         ]
 
         self.content = self.get_full_content()
+
+    def change_upscale_model(self, e):
+        self.change_setting("upscale_model", e.data)
+        self.show_smoothing_only_for_standard(e.data)
+
+    def show_smoothing_only_for_standard(self, upscale_model):
+        """
+        Smoothing is only shown for Standard: "Best"'s models always smooth by themselves, so it would do nothing there.
+        """
+        self.smoothing_column.visible = upscale_model != "best"
+        if self.smoothing_column.page:
+            self.smoothing_column.update()

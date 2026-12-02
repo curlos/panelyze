@@ -469,6 +469,8 @@ def test_a_failed_job_shows_a_short_error_and_does_not_crash(
     chapter.mkdir(parents=True)
     (chapter / "page_1.png").write_bytes(b"")
     gui = make_gui()
+    # Standard: it downloads waifu2x first.
+    gui.page.client_storage.set("upscale_model", "fast")
 
     finished = gui.UpscaleImagesView.start_job(
         str(tmp_path / "Manga"), str(tmp_path / "out")
@@ -485,6 +487,12 @@ def test_a_failed_job_shows_a_short_error_and_does_not_crash(
     )
 
 
+def test_best_is_the_upscale_model_by_default(make_gui):
+    from default_settings import get_upscale_model
+
+    assert get_upscale_model(make_gui().page.client_storage) == "best"
+
+
 def test_every_setting_starts_at_its_default(make_gui):
     from default_settings import DEFAULT_SETTINGS
 
@@ -494,12 +502,10 @@ def test_every_setting_starts_at_its_default(make_gui):
         assert gui.page.client_storage.get(setting_key) == default_value, setting_key
 
 
-def test_upscaled_images_are_webp_by_default_and_stop_at_4k(make_gui):
-    # WebP files are smaller than PNG.
+def test_upscaled_images_are_1440p_sharp_by_default(make_gui):
     storage = make_gui().page.client_storage
 
-    assert storage.get("image_format") == "webp"
-    assert storage.get("limit_upscale_to_4k") is True
+    assert storage.get("sharpness") == 2560
 
 
 def test_open_log_file_opens_the_log_or_says_there_is_none_yet(

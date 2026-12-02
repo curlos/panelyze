@@ -96,3 +96,37 @@ Color is the slow part, because IllustrationJaNai can't use the Neural Engine.
 | The right MangaJaNai model matters | There's one model per page height (1200p–2048p). On Shachou (1600 px pages), the 1600p model made clean, even dots. The 1200p model made finer dots with streaky lines. So Panel-By-Panel now saves each panel's page height inside the panel file. |
 | Upscaling pages instead of panels is slower | Unlike Magi, upscalers work on every pixel, and pages also have the gutters and margins. Shachou: 27 pages = 63.6 million pixels vs 97 panels = 52.9 million (1.2×). One Piece: 18.7 vs 17.6 million (1.06×). |
 | waifu2x can't fix blur | It sharpens enlarged pixels and removes noise, but a big, blurry image stays blurry. |
+
+## Upscale time per model on the Windows PC (specs 08 and 13, 2026-12-01)
+
+The same 10 pages as the format test in [file-sizes.md](file-sizes.md), upscaled 2× (RX 6700 XT), PNG output:
+
+| Chapter | Fast | Better | Best |
+|---|---|---|---|
+| Shachou ch. 3, B&W (1,127 × 1,600 px pages) | 81 s | 145 s | 41 s |
+| Dragon Ball ch. 93, color (1,560 × 2,400 px pages) | 167 s | 298 s | 65 s |
+
+"Best" was faster than "Fast" here, unlike on the M1 (waifu2x's Vulkan path seems slow on this card): worth a look later, outside these specs.
+
+## Every model at 1080p (spec 13, Windows PC, 2026-12-02)
+
+Panels made by Pages to Panels from the same 10 pages of each chapter, upscaled by the app at 1080p, smoothing Light (0). The full grid (1440p, 4K and 8K too) was stopped after 1080p: it would have taken several hours (1080p alone took 19 minutes, and each level up is about 2–4x slower).
+
+| Chapter | Fast | Better | Best |
+|---|---|---|---|
+| Shachou ch. 3, B&W, 46 panels (24 at 4x, 22 at 2x) | 2m18s, 15.2 MB | 3m57s, 14.3 MB | **1m22s**, 21.0 MB |
+| Dragon Ball ch. 93, color, 54 panels (12 at 4x, 42 at 2x) | 3m27s, 9.8 MB | 5m59s, 9.4 MB | **1m55s**, 9.3 MB |
+
+Best is the fastest on this PC at every level measured (here, and at 1440p and 4K above), about 1.7x faster than Fast and 3x faster than Better. On the M1 Mac it's the other way around (Fast about 4x faster than Best). waifu2x seems slow on the RX 6700 XT (46 panels at 2x: 60 s, about the M1's time for a whole chapter); to look into later.
+
+## Sharpness on real panels (spec 13, Windows PC, 2026-12-01)
+
+The 10 Shachou ch. 3 pages above, cut by Pages to Panels into 46 panels (longest side 336–1,410 px, middle 634 px), upscaled by the app. "Before" is the old default (2× for every panel; Fast saved waifu2x's lossless WebP, Best WebP 95); "now" is the Sharpness setting with WebP 85.
+
+| | AI ratios (panels) | Fast | Best |
+|---|---|---|---|
+| Before: 2× | all 2× | 63 s, 51.0 MB | 44 s, 18.8 MB |
+| Now: 1440p | 14 at 2×, 21 at 4×, 11 at 8× | 298 s, 21.9 MB | 165 s, 32.8 MB |
+| Now: 4K | 1 at 2×, 21 at 4×, 24 at 8× | 677 s, 35.6 MB | 352 s, 57.5 MB |
+
+A whole chapter (about 20 pages, about 100 panels) is roughly double. Small panels now get 4× and 8×, so upscaling takes about 5–10× longer than the old 2×, and the panels come out 2–6× bigger in pixels (all 46 have a longest side of exactly 3,840 px at 4K, 2,560 at 1440p). Best's files are bigger than Fast's at the same sharpness: it keeps the fine screentone dots, which compress less. (The Fast 4K run was made before the strip fix, when two of the panels were still treated as strips.)

@@ -281,9 +281,17 @@ def get_last_directory(directory_path):
     return os.path.basename(directory_path.rstrip("/\\"))
 
 
-# 4K: the longest side an upscaled image can have when "Don't upscale past 4K" is on.
-MAX_UPSCALED_IMAGE_SIDE = 3840
-# The most pixels an upscaled image can have, even with the 4K limit off: 16,384 x 16,384 (268 megapixels, the biggest canvas of drawing apps like Procreate). An image has to fit in memory as it's upscaled (about 3 GB at this size), and a 4K page at 32x would be 8.5 billion pixels (about 25 GB).
+# The "Sharpness" choices of the Upscale tab: the longest side (px) each upscaled image is made, like a video's quality (a 4K screen is 3,840 px wide). More pixels in the same space on the screen is what looks sharper.
+SHARPNESS_LEVELS = {1920: "1080p", 2560: "1440p", 3840: "4K", 7680: "8K"}
+# The "Smoothing" setting: how much waifu2x cleans up while it upscales (its "noise level", saved as "noise_level"): how much of a download's blockiness and grain is smoothed away. Higher also smooths away real detail, like the dot shading of black and white manga (compared on One Piece ch. 784 and Shachou ch. 3, 2026-12-02). "Best" always cleans up by itself.
+SMOOTHING_LEVELS = {-1: "Off", 0: "Light", 1: "Medium", 2: "Strong", 3: "Strongest"}
+# A strip (a webtoon) is more than this many times taller than it's wide: its width is what has to be sharp, so it's measured against the short side of the screen (2,160 px for 4K).
+STRIP_SIDE_RATIO = 3
+# The most the AI upscales an image: waifu2x can't do more than 32x. A tiny image (e.g. a lone sound effect) gets the rest from a plain resize.
+MAX_UPSCALE_RATIO = 32
+# The AI upscales until the image is at most this much short of its sharpness; a plain resize does the rest. The last AI pass is by far the slowest (4x the pixels of the one before), and stretching a little adds no visible softness.
+MAX_LEFT_FOR_RESIZE = 1.5
+# The most pixels an upscaled image can have: 16,384 x 16,384 (268 megapixels, the biggest canvas of drawing apps like Procreate). An image has to fit in memory as it's upscaled (about 3 GB at this size), and a 4K page at 32x would be 8.5 billion pixels (about 25 GB).
 MAX_UPSCALED_PIXELS = 16_384 * 16_384
 
 
@@ -351,41 +359,65 @@ def get_error_text(error):
     return str(error)
 
 
-def get_capped_upscale_ratio(
-    width, height, upscale_ratio, max_side=MAX_UPSCALED_IMAGE_SIDE
-):
+def is_strip(width, height, sharpness):
     """
-    The upscale ratio to actually run waifu2x with, so it doesn't waste time making an image far bigger than "max_side" (e.g. upscaling an 8000px image 16x would take forever for no visible gain).
-
-    Returns the smallest ratio (1, 2, 4, ... up to "upscale_ratio") that makes the longest side reach "max_side". The result can still be a bit bigger than "max_side" (e.g. 1000px x 4 = 4000px), so it's shrunk to "max_side" afterwards. An image that's already "max_side" or bigger isn't upscaled at all (ratio 1).
+    A strip (a webtoon): more than STRIP_SIDE_RATIO times taller than it's wide, and already taller than "sharpness", so its height says nothing about how sharp it is. A small tall panel, or a wide one, is measured by its longest side like any other image.
     """
-    longest_side = max(width, height)
-    capped_ratio = 1
-
-    while capped_ratio < int(upscale_ratio) and longest_side * capped_ratio < max_side:
-        capped_ratio *= 2
-
-    return capped_ratio
+    return height > STRIP_SIDE_RATIO * width and height >= int(sharpness)
 
 
-# "Best" can stop one 2x pass early when the image is then at most this much under 4K. Its last pass is by far the slowest (4x the pixels of the one before). The image stays a bit under 4K: stretching it up afterwards would add no detail.
-MAX_SHORT_OF_4K_AFTER_BEST = 1.5
-
-
-def get_best_upscale_ratio(
-    width, height, upscale_ratio, max_side=MAX_UPSCALED_IMAGE_SIDE
-):
+def get_upscale_ratio(width, height, sharpness):
     """
-    Like "get_capped_upscale_ratio", for "Best": one 2x pass less when the last pass would go far past "max_side" (e.g. a 429px panel: 8x is 3432px, 16x would be 6864px), as long as "Best" still does at least one pass. The image then stays a bit under "max_side" (at least "max_side" / MAX_SHORT_OF_4K_AFTER_BEST).
+    How much the AI upscales an image (1, 2, 4, 8, ...: the upscalers make images 2x bigger at a time) for the "Sharpness" setting (e.g. 3840 for 4K, see SHARPNESS_LEVELS).
+
+    The smallest ratio that makes the longest side reach "sharpness" (for a strip: the width reach the short side of that screen, see "is_strip"), or one 2x pass less when the image is then at most MAX_LEFT_FOR_RESIZE short of it (e.g. a 458px panel: 8x is 3,664px, 16x would be 7,328px), as long as it still gets at least one pass. The image is then resized to exactly "sharpness" (see "get_sharpness_size"). An image that's already that sharp isn't upscaled (ratio 1).
+
+    At most MAX_UPSCALE_RATIO, and never more than MAX_UPSCALED_PIXELS (e.g. a very long, thin strip), so one odd image can't stop the whole folder.
     """
-    capped_ratio = get_capped_upscale_ratio(width, height, upscale_ratio, max_side)
-    if (
-        capped_ratio > 2
-        and max_side / (max(width, height) * capped_ratio // 2)
-        <= MAX_SHORT_OF_4K_AFTER_BEST
+    side, target = (
+        (width, int(sharpness) * 9 // 16)
+        if is_strip(width, height, sharpness)
+        else (max(width, height), int(sharpness))
+    )
+    ratio = 1
+    while (
+        side * ratio < target
+        and ratio < MAX_UPSCALE_RATIO
+        and width * height * (ratio * 2) ** 2 <= MAX_UPSCALED_PIXELS
     ):
-        return capped_ratio // 2
-    return capped_ratio
+        ratio *= 2
+    if ratio > 2 and target / (side * ratio // 2) <= MAX_LEFT_FOR_RESIZE:
+        ratio //= 2
+    return ratio
+
+
+def get_sharpness_size(width, height, sharpness):
+    """
+    The size to resize an image to after it's upscaled ("width" and "height" are the original's), so its longest side is exactly "sharpness" (it keeps its shape). A strip's width is what has to be sharp instead (see "is_strip"), so every strip of a chapter gets the same width.
+
+    Never more than MAX_UPSCALED_PIXELS: a very long strip at 8K (e.g. 690 x 22,400 px) can only be about 2,870 px wide, not 4,320.
+    """
+    side, target = (
+        (width, int(sharpness) * 9 // 16)
+        if is_strip(width, height, sharpness)
+        else (max(width, height), int(sharpness))
+    )
+    scale = min(target / side, (MAX_UPSCALED_PIXELS / (width * height)) ** 0.5)
+    return (max(1, round(width * scale)), max(1, round(height * scale)))
+
+
+# The quality upscaled images are saved as WebP at: it looks the same as the exact image (also on screentone and faces), while 5-8x smaller than the lossless WebP waifu2x makes. Measured in specs/08-smaller-files.md.
+WEBP_QUALITY = 85
+
+
+def save_image(image, path):
+    """
+    Save an upscaled image: WebP at WEBP_QUALITY, PNG (for images too big for WebP) as it is.
+    """
+    if path.lower().endswith(".webp"):
+        image.save(path, quality=WEBP_QUALITY)
+    else:
+        image.save(path)
 
 
 def copy_picked_images_to_folder(image_paths):
@@ -1835,7 +1867,8 @@ def get_small_comic_file_image(image_path):
             image = image.convert("L")
 
         output = io.BytesIO()
-        image.save(output, "WEBP", quality=85, method=6)
+        # "method=4" (Pillow's default) is about 3x faster than 6, for files about 1% bigger.
+        image.save(output, "WEBP", quality=85, method=4)
         return output.getvalue()
 
 

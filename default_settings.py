@@ -62,6 +62,14 @@ OUTPUT_SUBFOLDERS = {
 }
 
 
+def get_upscale_model(storage):
+    """
+    The "Upscale Model" setting: "best" or "fast" (Standard). The default when there's none, and "fast" for "better", a choice that was removed.
+    """
+    upscale_model = storage.get("upscale_model") or DEFAULT_SETTINGS["upscale_model"]
+    return upscale_model if upscale_model in ("best", "fast") else "fast"
+
+
 def get_output_directory(storage, output_setting_key):
     """
     Where a tool saves its results: the folder picked for that tool, or else its folder inside the Panelyze folder (the repo's own folder when running from source, see "get_dev_output_folder").
@@ -139,16 +147,11 @@ DEFAULT_SETTINGS = {
     # A chapter whose panels are already up to date (same pages and settings, see "panels-info.json") is skipped, unless this is on.
     "split_panels_again": False,
     # Upscale Images
-    "use_custom_panel_image_height": False,
-    "custom_panel_image_height": "",
-    "use_max_image_width": False,
-    "max_image_width": "",
-    "upscale_ratio": 2,
+    # How sharp the upscaled images are: the longest side in pixels (see SHARPNESS_LEVELS in utils.py). 1440p: as sharp as phones, tablets and most monitors show, and about half the time of 4K.
+    "sharpness": 2560,
     "noise_level": 0,
-    "image_format": "webp",
-    "limit_upscale_to_4k": True,
-    # "fast", "better" or "best" (see "UPSCALE_MODELS" in "SettingsUpscaleImages.py").
-    "upscale_model": "fast",
+    # "best" or "fast" (shown as "Standard", see "UPSCALE_MODELS" in "SettingsUpscaleImages.py"). Best by default: it looks the best.
+    "upscale_model": "best",
     # Images to Video
     "video_height": 1080,
     "video_aspect_ratio": "16:9",

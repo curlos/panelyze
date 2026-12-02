@@ -6,13 +6,16 @@ from PIL import Image
 
 import default_settings
 import gui_classes.UpscaleImagesView as upscale_module
+from tests.test_utils import is_lossy_webp
 from utils import replace_extension
 
 
 @pytest.fixture(autouse=True)
-def png_by_default(monkeypatch):
-    # These tests were written for PNG output (the default is WebP, see "test_upscaled_images_are_webp_by_default_and_stop_at_4k" in test_gui.py).
-    monkeypatch.setitem(default_settings.DEFAULT_SETTINGS, "image_format", "png")
+def small_sharpness(monkeypatch):
+    # A "sharpness" of 200 px instead of 4K (3840 px), so the test images can stay small: a 100x80 image is upscaled 2x (to 200x160).
+    monkeypatch.setitem(default_settings.DEFAULT_SETTINGS, "sharpness", 200)
+    # Standard (waifu2x, faked in these tests) unless a test picks Best: the default is Best, which would run the real AI.
+    monkeypatch.setitem(default_settings.DEFAULT_SETTINGS, "upscale_model", "fast")
 
 
 def make_fake_waifu2x(monkeypatch, runs, fail_on=()):
@@ -30,12 +33,14 @@ def make_fake_waifu2x(monkeypatch, runs, fail_on=()):
             if file_name in fail_on:
                 continue
             with Image.open(os.path.join(input_image, file_name)) as image:
+                # Like the real waifu2x, WebP is saved without loss (PNG ignores "lossless").
                 image.resize(
                     (image.width * upscale_ratio, image.height * upscale_ratio)
                 ).save(
                     os.path.join(
                         output_image, replace_extension(file_name, image_format)
-                    )
+                    ),
+                    lossless=True,
                 )
             on_line(f"{file_name} -> out done\n")
 
@@ -56,106 +61,6 @@ def run_upscale(gui, tmp_path, sizes):
         str(tmp_path / "upscaled"),
     )
     return tmp_path / "upscaled" / "panels" / "Ch 1"
-
-
-def test_custom_panel_height_resizes_every_image_to_that_height(
-    make_gui, tmp_path, monkeypatch
-):
-    runs = []
-    make_fake_waifu2x(monkeypatch, runs)
-    gui = make_gui()
-    gui.page.client_storage.set("use_custom_panel_image_height", True)
-    gui.page.client_storage.set("custom_panel_image_height", "300")
-
-    # 2x: 200x160 and 120x160, then made 300 px tall, keeping their shape.
-    output = run_upscale(gui, tmp_path, [(100, 80), (60, 80)])
-
-    assert Image.open(output / "panel_1.png").size == (375, 300)
-    assert Image.open(output / "panel_2.png").size == (225, 300)
-
-
-def test_best_with_the_4k_limit_a_custom_height_and_a_max_width_all_apply_in_order(
-    make_gui, tmp_path, monkeypatch
-):
-    import janai
-
-    runs, janai_ratios = [], []
-    make_fake_waifu2x(monkeypatch, runs)
-
-    def fake_janai(input_image, output_image, upscale_ratio):
-        janai_ratios.append(upscale_ratio)
-        with Image.open(input_image) as image:
-            image.resize(
-                (image.width * upscale_ratio, image.height * upscale_ratio)
-            ).save(output_image)
-
-    monkeypatch.setattr(janai, "upscale_image_with_janai", fake_janai)
-    gui = make_gui()
-    storage = gui.page.client_storage
-    storage.set("upscale_model", "best")
-    storage.set("upscale_ratio", 32)
-    storage.set("limit_upscale_to_4k", True)
-    storage.set("use_custom_panel_image_height", True)
-    storage.set("custom_panel_image_height", "1000")
-    storage.set("use_max_image_width", True)
-    storage.set("max_image_width", "600")
-
-    output = run_upscale(gui, tmp_path, [(350, 429)])
-
-    # "Best" 8x because of the 4K limit (2800x3432, left under 4K), then 1000 px tall (815x1000), then at most 600 px wide.
-    assert janai_ratios == [8]
-    assert Image.open(output / "panel_1.png").size == (600, 736)
-
-
-def test_a_folder_saved_as_png_because_of_webp_s_size_limit_still_gets_the_custom_height(
-    make_gui, tmp_path, monkeypatch
-):
-    runs = []
-    make_fake_waifu2x(monkeypatch, runs)
-    gui = make_gui()
-    storage = gui.page.client_storage
-    storage.set("image_format", "webp")
-    storage.set("use_custom_panel_image_height", True)
-    storage.set("custom_panel_image_height", "300")
-
-    # A long webtoon strip, too tall for WebP: the folder is saved as PNG, then made 300 px tall.
-    output = run_upscale(gui, tmp_path, [(1000, 17000)])
-
-    assert sorted(os.listdir(output)) == ["panel_1.png"]
-    assert Image.open(output / "panel_1.png").size == (17, 300)
-
-
-@pytest.mark.parametrize("height", ["", "0", "abc"])
-def test_a_custom_height_or_max_width_that_isnt_a_number_above_0_resizes_nothing(
-    make_gui, tmp_path, monkeypatch, height
-):
-    runs = []
-    make_fake_waifu2x(monkeypatch, runs)
-    gui = make_gui()
-    gui.page.client_storage.set("use_custom_panel_image_height", True)
-    gui.page.client_storage.set("custom_panel_image_height", height)
-    gui.page.client_storage.set("use_max_image_width", True)
-    gui.page.client_storage.set("max_image_width", height)
-
-    output = run_upscale(gui, tmp_path, [(100, 80)])
-
-    assert Image.open(output / "panel_1.png").size == (200, 160)
-
-
-def test_max_image_width_only_shrinks_images_that_are_wider(
-    make_gui, tmp_path, monkeypatch
-):
-    runs = []
-    make_fake_waifu2x(monkeypatch, runs)
-    gui = make_gui()
-    gui.page.client_storage.set("use_max_image_width", True)
-    gui.page.client_storage.set("max_image_width", "150")
-
-    # 2x: 200x160 is wider than 150 (made 150x120); 100x160 isn't (kept).
-    output = run_upscale(gui, tmp_path, [(100, 80), (50, 80)])
-
-    assert Image.open(output / "panel_1.png").size == (150, 120)
-    assert Image.open(output / "panel_2.png").size == (100, 160)
 
 
 @pytest.mark.parametrize("noise_level", ["-1", "0", "3"])
@@ -180,40 +85,82 @@ def test_the_noise_level_is_given_to_waifu2x(
     assert noise_levels == [noise_level]
 
 
-def test_at_1x_with_no_clean_up_the_images_are_saved_as_they_are_without_waifu2x(
-    make_gui, tmp_path, monkeypatch, capsys
+def test_best_cleans_up_images_already_that_sharp_at_the_default_level(
+    make_gui, tmp_path, monkeypatch
+):
+    # Smoothing is hidden with "Best", so a choice left from Standard isn't used.
+    noise_levels = []
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    fake_upscale = upscale_module.upscale_with_waifu2x
+
+    def record_noise_level(*args, noise_level, **kwargs):
+        noise_levels.append(noise_level)
+        return fake_upscale(*args, **kwargs)
+
+    monkeypatch.setattr(upscale_module, "upscale_with_waifu2x", record_noise_level)
+    gui = make_gui()
+    gui.page.client_storage.set("upscale_model", "best")
+    gui.page.client_storage.set("noise_level", "3")
+
+    # Already sharper than the 200 px sharpness: only cleaned up, by waifu2x.
+    run_upscale(gui, tmp_path, [(400, 300)])
+
+    assert noise_levels == [0]
+
+
+def test_smoothing_is_only_shown_for_standard(make_gui):
+    from tests.fake_gui import fake_event, get_all_controls
+    import flet as ft
+
+    gui = make_gui()
+    controls = list(get_all_controls(gui.UpscaleImagesView))
+    model = next(
+        c for c in controls if isinstance(c, ft.Dropdown) and c.label == "Upscale Model"
+    )
+    # The smoothing dropdown with its description under it.
+    smoothing = next(
+        c
+        for c in controls
+        if isinstance(c, ft.Column)
+        and c.controls
+        and getattr(c.controls[0], "label", None) == "Smoothing"
+    )
+    assert smoothing.visible
+
+    assert model.on_change is not None
+    model.on_change(fake_event(data="best", control=model))
+    assert not smoothing.visible
+
+    model.on_change(fake_event(data="fast", control=model))
+    assert smoothing.visible
+
+
+def test_images_already_that_sharp_with_no_clean_up_are_saved_without_waifu2x(
+    make_gui, tmp_path, monkeypatch
 ):
     # The real waifu2x crashes at 1x with noise level -1 (there's nothing to do).
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
-    gui.page.client_storage.set("upscale_ratio", 1)
     gui.page.client_storage.set("noise_level", "-1")
-    gui.page.client_storage.set("image_format", "webp")
 
-    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90)])
-
-    assert runs == []
-    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
-    assert Image.open(output / "panel_1.webp").size == (100, 80)
-    # 1x was picked, so it doesn't claim the images are already 4K.
-    assert "already 4K" not in capsys.readouterr().out
-
-    # In the same format, it's an exact copy (no quality lost). A transparent PNG can still be saved as a JPG.
-    gui.page.client_storage.set("image_format", "png")
-    output = run_upscale(gui, tmp_path, [(100, 80)])
-    assert (output / "panel_1.png").read_bytes() == (
-        tmp_path / "panels" / "Ch 1" / "panel_1.png"
-    ).read_bytes()
-    Image.new("RGBA", (50, 40)).save(tmp_path / "panels" / "Ch 1" / "panel_1.png")
-    gui.page.client_storage.set("image_format", "jpg")
+    # Both are already sharper than the 200 px sharpness: they keep their size. The transparent one is saved too.
+    chapter = tmp_path / "panels" / "Ch 1"
+    chapter.mkdir(parents=True)
+    Image.new("RGBA", (300, 240)).save(chapter / "panel_2.png")
+    output = run_upscale(gui, tmp_path, [(300, 240)])
     gui.UpscaleImagesView.process_image_folder(
-        str(tmp_path / "panels" / "Ch 1"),
-        [{"name": "panel_1.png"}],
+        str(chapter),
+        [{"name": "panel_1.png"}, {"name": "panel_2.png"}],
         str(tmp_path / "panels"),
         str(tmp_path / "upscaled"),
     )
-    assert Image.open(output / "panel_1.jpg").size == (50, 40)
+
+    assert runs == []
+    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert Image.open(output / "panel_1.webp").size == (300, 240)
+    assert Image.open(output / "panel_2.webp").size == (300, 240)
 
 
 def test_waifu2x_is_run_with_the_ratio_noise_level_format_and_model(
@@ -246,12 +193,28 @@ def test_a_folder_with_an_image_too_big_for_webp_is_saved_as_png(
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
-    gui.page.client_storage.set("image_format", "webp")
 
-    # A long webtoon strip: already past 4K, so it's only cleaned up, but 17000 px is more than WebP allows (16383).
+    # A long webtoon strip, upscaled 2x for its width: 34,000 px tall is more than WebP allows (16383).
     output = run_upscale(gui, tmp_path, [(100, 17000), (100, 80)])
 
     assert sorted(os.listdir(output)) == ["panel_1.png", "panel_2.png"]
+    # A strip is resized to the width for its sharpness (112 px for a sharpness of 200), keeping its shape.
+    assert Image.open(output / "panel_1.png").size == (112, 19040)
+
+
+def test_a_strip_that_fits_in_webp_once_resized_is_saved_as_webp(
+    make_gui, tmp_path, monkeypatch
+):
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    gui = make_gui()
+
+    # Upscaled 2x (140 x 18,000 px, too tall for WebP), then shrunk to 112 px wide (14,400 px tall, which fits): the folder stays WebP.
+    output = run_upscale(gui, tmp_path, [(70, 9000), (100, 80)])
+
+    assert runs[0]["ratio"] == 2
+    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert Image.open(output / "panel_1.webp").size == (112, 14400)
 
 
 def test_webp_images_left_from_an_earlier_run_are_removed_when_the_folder_is_saved_as_png(
@@ -260,7 +223,6 @@ def test_webp_images_left_from_an_earlier_run_are_removed_when_the_folder_is_sav
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
-    gui.page.client_storage.set("image_format", "webp")
     # An earlier run of this folder saved WebP images.
     output = tmp_path / "upscaled" / "panels" / "Ch 1"
     output.mkdir(parents=True)
@@ -271,33 +233,14 @@ def test_webp_images_left_from_an_earlier_run_are_removed_when_the_folder_is_sav
     assert sorted(os.listdir(output)) == ["panel_1.png"]
 
 
-def test_a_big_upscale_without_the_4k_limit_is_saved_as_png_when_too_big_for_webp(
-    make_gui, tmp_path, monkeypatch
-):
-    runs = []
-    make_fake_waifu2x(monkeypatch, runs)
-    gui = make_gui()
-    gui.page.client_storage.set("image_format", "webp")
-    gui.page.client_storage.set("limit_upscale_to_4k", False)
-    # The dropdown saves the ratio as text.
-    gui.page.client_storage.set("upscale_ratio", "32")
-
-    # 640 px x 32 = 20480 px, more than WebP allows (16383).
-    output = run_upscale(gui, tmp_path, [(640, 10)])
-
-    assert runs[0]["ratio"] == 32
-    assert sorted(os.listdir(output)) == ["panel_1.png"]
-
-
-def test_images_finished_before_a_cancel_still_keep_the_4k_limit(
+def test_images_finished_before_a_cancel_are_still_resized_to_the_sharpness(
     make_gui, tmp_path, monkeypatch
 ):
     from utils import DownloadCancelled
 
     gui = make_gui()
     view = gui.UpscaleImagesView
-    gui.page.client_storage.set("upscale_ratio", 4)
-    gui.page.client_storage.set("limit_upscale_to_4k", True)
+    gui.page.client_storage.set("sharpness", 3840)
 
     def fake_upscale(
         input_image, output_image, upscale_ratio, image_format, model, on_line, **kwargs
@@ -308,7 +251,7 @@ def test_images_finished_before_a_cancel_still_keep_the_4k_limit(
                 (image.width * upscale_ratio, image.height * upscale_ratio)
             ).save(os.path.join(output_image, "panel_1.png"))
         with open(os.path.join(output_image, "panel_2.png"), "wb") as file:
-            file.write(b"\x89PNG\r\n\x1a\n half written")
+            file.write(b"\x89PNG half written")
         view.cancel_event.set()
 
     monkeypatch.setattr(upscale_module, "upscale_with_waifu2x", fake_upscale)
@@ -328,42 +271,9 @@ def test_images_finished_before_a_cancel_still_keep_the_4k_limit(
         run_upscale(gui, tmp_path, [(2100, 3170), (2100, 3170), (2100, 3170)])
 
     output = tmp_path / "upscaled" / "panels" / "Ch 1"
-    assert sorted(os.listdir(output)) == ["panel_1.png"]
-    assert max(Image.open(output / "panel_1.png").size) == 3840
+    assert sorted(os.listdir(output)) == ["panel_1.webp"]
+    assert max(Image.open(output / "panel_1.webp").size) == 3840
     assert errors == []
-
-
-def test_images_finished_before_a_cancel_also_get_the_custom_height(
-    make_gui, tmp_path, monkeypatch
-):
-    from utils import DownloadCancelled
-
-    gui = make_gui()
-    view = gui.UpscaleImagesView
-    storage = gui.page.client_storage
-    storage.set("upscale_ratio", 2)
-    storage.set("use_custom_panel_image_height", True)
-    storage.set("custom_panel_image_height", "500")
-
-    def fake_upscale(
-        input_image, output_image, upscale_ratio, image_format, model, on_line, **kwargs
-    ):
-        # panel_1 is done, then the cancel.
-        with Image.open(os.path.join(input_image, "panel_1.png")) as image:
-            image.resize(
-                (image.width * upscale_ratio, image.height * upscale_ratio)
-            ).save(os.path.join(output_image, "panel_1.png"))
-        view.cancel_event.set()
-
-    monkeypatch.setattr(upscale_module, "upscale_with_waifu2x", fake_upscale)
-    monkeypatch.setattr(upscale_module, "ProcessManager", lambda: SimpleNamespace())
-
-    with pytest.raises(DownloadCancelled):
-        run_upscale(gui, tmp_path, [(300, 400), (300, 400)])
-
-    assert Image.open(
-        tmp_path / "upscaled" / "panels" / "Ch 1" / "panel_1.png"
-    ).size == (375, 500)
 
 
 def test_all_images_are_upscaled_in_one_run_with_the_fast_model(
@@ -372,9 +282,8 @@ def test_all_images_are_upscaled_in_one_run_with_the_fast_model(
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
-    gui.page.client_storage.set("image_format", "webp")
 
-    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90), (50, 50)])
+    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90), (80, 50)])
 
     assert runs == [
         {
@@ -389,9 +298,13 @@ def test_all_images_are_upscaled_in_one_run_with_the_fast_model(
         "panel_3.webp",
     ]
     assert Image.open(output / "panel_1.webp").size == (200, 160)
+    # waifu2x saves WebP without loss (about as big as PNG): it's saved again, much smaller.
+    assert is_lossy_webp(output / "panel_1.webp")
 
 
-def test_the_better_waifu2x_model_can_be_picked(make_gui, tmp_path, monkeypatch):
+def test_a_saved_better_model_which_was_removed_upscales_with_standard(
+    make_gui, tmp_path, monkeypatch
+):
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
@@ -399,10 +312,10 @@ def test_the_better_waifu2x_model_can_be_picked(make_gui, tmp_path, monkeypatch)
 
     run_upscale(gui, tmp_path, [(100, 80)])
 
-    assert runs[0]["model"] == "better"
+    assert runs[0]["model"] == "fast"
 
 
-def test_the_best_model_upscales_each_image_with_janai_except_ones_already_4k(
+def test_the_best_model_upscales_each_image_with_janai_except_ones_already_that_sharp(
     make_gui, tmp_path, monkeypatch
 ):
     import janai
@@ -421,32 +334,71 @@ def test_the_best_model_upscales_each_image_with_janai_except_ones_already_4k(
         with Image.open(input_image) as image:
             image.resize(
                 (image.width * upscale_ratio, image.height * upscale_ratio)
-            ).save(output_image)
+            ).save(output_image, lossless=True)
 
     monkeypatch.setattr(janai, "upscale_image_with_janai", fake_janai)
     gui = make_gui()
     gui.page.client_storage.set("upscale_model", "best")
-    gui.page.client_storage.set("image_format", "webp")
 
-    output = run_upscale(gui, tmp_path, [(100, 80), (4000, 200), (60, 90)])
+    output = run_upscale(gui, tmp_path, [(100, 80), (400, 300), (60, 90)])
 
     assert janai_runs == [
-        ("panel_1.png", "panel_1.webp", 2),
-        ("panel_3.png", "panel_3.webp", 2),
+        ("panel_1.png", "panel_1.png", 2),
+        ("panel_3.png", "panel_3.png", 2),
     ]
-    # The image that's already 4K is only cleaned up, by waifu2x.
+    # The image that's already sharper than the sharpness is only cleaned up, by waifu2x.
     assert runs == [{"ratio": 1, "model": "better", "files": ["panel_2.png"]}]
     assert sorted(os.listdir(output)) == [
         "panel_1.webp",
         "panel_2.webp",
         "panel_3.webp",
     ]
+    # Every image is saved small: the ones "Best" upscaled and the one only cleaned up.
+    assert is_lossy_webp(output / "panel_1.webp")
+    assert is_lossy_webp(output / "panel_2.webp")
 
 
-@pytest.mark.parametrize("model", ["fast", "better"])
-def test_fast_and_better_download_waifu2x_at_the_start_of_the_job(
-    make_gui, monkeypatch, model
+def test_best_skips_a_broken_image_and_still_upscales_the_others(
+    make_gui, tmp_path, monkeypatch
 ):
+    import janai
+
+    janai_runs, errors = [], []
+
+    def fake_janai(input_image, output_image, upscale_ratio):
+        janai_runs.append(os.path.basename(input_image))
+        with Image.open(input_image) as image:
+            image.resize(
+                (image.width * upscale_ratio, image.height * upscale_ratio)
+            ).save(output_image)
+
+    monkeypatch.setattr(janai, "upscale_image_with_janai", fake_janai)
+    gui = make_gui()
+    gui.page.client_storage.set("upscale_model", "best")
+    monkeypatch.setattr(
+        gui.terminal_output, "update_terminal_with_error_message", errors.append
+    )
+    chapter = tmp_path / "panels" / "Ch 1"
+    chapter.mkdir(parents=True)
+    Image.new("RGB", (100, 80), "white").save(chapter / "panel_1.png")
+    # Cut off half-way, like a download that stopped: its size can be read, but not its pixels.
+    Image.effect_noise((100, 80), 40).convert("RGB").save(chapter / "panel_2.png")
+    data = (chapter / "panel_2.png").read_bytes()
+    (chapter / "panel_2.png").write_bytes(data[: len(data) // 2])
+
+    gui.UpscaleImagesView.process_image_folder(
+        str(chapter),
+        [{"name": "panel_1.png"}, {"name": "panel_2.png"}],
+        str(tmp_path / "panels"),
+        str(tmp_path / "upscaled"),
+    )
+
+    assert janai_runs == ["panel_1.png"]
+    assert os.listdir(tmp_path / "upscaled" / "panels" / "Ch 1") == ["panel_1.webp"]
+    assert len(errors) == 1 and "panel_2.png" in errors[0]
+
+
+def test_standard_downloads_waifu2x_at_the_start_of_the_job(make_gui, monkeypatch):
     from gui_classes import UpscaleImagesView
 
     downloads = []
@@ -454,7 +406,7 @@ def test_fast_and_better_download_waifu2x_at_the_start_of_the_job(
         UpscaleImagesView, "download_waifu2x", lambda: downloads.append("waifu2x")
     )
     gui = make_gui()
-    gui.page.client_storage.set("upscale_model", model)
+    gui.page.client_storage.set("upscale_model", "fast")
 
     gui.UpscaleImagesView.before_job()
 
@@ -463,9 +415,9 @@ def test_fast_and_better_download_waifu2x_at_the_start_of_the_job(
 
 @pytest.mark.parametrize(
     "sizes, downloads_waifu2x",
-    [([(100, 80), (60, 90)], False), ([(100, 80), (4000, 200)], True)],
+    [([(100, 80), (60, 90)], False), ([(100, 80), (400, 300)], True)],
 )
-def test_best_only_downloads_waifu2x_for_an_image_already_4k(
+def test_best_only_downloads_waifu2x_for_an_image_already_that_sharp(
     make_gui, tmp_path, monkeypatch, sizes, downloads_waifu2x
 ):
     import janai
@@ -493,27 +445,25 @@ def test_best_only_downloads_waifu2x_for_an_image_already_4k(
     # ...only when an image needs it.
     run_upscale(gui, tmp_path, sizes)
 
-    # "Best" upscales with MangaJaNai or IllustrationJaNai. waifu2x is only for an image that's already 4K (it's only cleaned up).
+    # "Best" upscales with MangaJaNai or IllustrationJaNai. waifu2x is only for an image that's already that sharp (it's only cleaned up).
     assert downloads == (["waifu2x"] if downloads_waifu2x else [])
 
 
-def test_images_the_4k_limit_upscales_less_get_their_own_run(
-    make_gui, tmp_path, monkeypatch
-):
+def test_images_upscaled_less_get_their_own_run(make_gui, tmp_path, monkeypatch):
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
 
-    # The second image is already wider than 4K, so it isn't made bigger (only cleaned up, which only the best model can do).
-    output = run_upscale(gui, tmp_path, [(100, 80), (4000, 200)])
+    # The second image is already sharper than the sharpness, so it isn't made bigger (only cleaned up, which only the better model can do).
+    output = run_upscale(gui, tmp_path, [(100, 80), (400, 300)])
 
     assert runs == [
         {"ratio": 1, "model": "better", "files": ["panel_2.png"]},
         {"ratio": 2, "model": "fast", "files": ["panel_1.png"]},
     ]
-    assert Image.open(output / "panel_2.png").size == (4000, 200)
+    assert Image.open(output / "panel_2.webp").size == (400, 300)
     # The temporary folders for each run are gone.
-    assert sorted(os.listdir(output)) == ["panel_1.png", "panel_2.png"]
+    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
 
 
 def test_progress_counts_each_finished_image_and_a_failed_one_is_reported(
@@ -531,15 +481,40 @@ def test_progress_counts_each_finished_image_and_a_failed_one_is_reported(
     errors = []
     gui.terminal_output.update_terminal_with_error_message = errors.append
 
-    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90), (50, 50)])
+    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90), (80, 50)])
 
     assert reports == [
         {"pages_done": 0, "pages_total": 3, "unit": "images"},
         {"pages_done": 1},
         {"pages_done": 2},
     ]
-    assert sorted(os.listdir(output)) == ["panel_1.png", "panel_3.png"]
+    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_3.webp"]
     assert len(errors) == 1 and "panel_2.png" in errors[0]
+
+
+def test_an_image_that_cant_be_saved_is_reported_and_the_others_are_still_saved(
+    make_gui, tmp_path, monkeypatch
+):
+    real_save_image = upscale_module.save_image
+
+    def save_image(image, path):
+        # Like an image open in a viewer on Windows.
+        if path.endswith("panel_1.webp"):
+            raise OSError(22, "Invalid argument")
+        real_save_image(image, path)
+
+    monkeypatch.setattr(upscale_module, "save_image", save_image)
+    make_fake_waifu2x(monkeypatch, [])
+    gui = make_gui()
+    errors = []
+    gui.terminal_output.update_terminal_with_error_message = errors.append
+
+    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90)])
+
+    assert len(errors) == 1 and "panel_1.webp" in errors[0]
+    # The next image was still resized to the sharpness and saved small.
+    assert Image.open(output / "panel_2.webp").size == (133, 200)
+    assert is_lossy_webp(output / "panel_2.webp")
 
 
 def test_the_upscaled_chapter_is_also_saved_as_a_comic_file_when_turned_on(
@@ -555,7 +530,7 @@ def test_the_upscaled_chapter_is_also_saved_as_a_comic_file_when_turned_on(
     output = run_upscale(gui, tmp_path, [(100, 80), (60, 90)])
 
     with zipfile.ZipFile(f"{output}.cbz") as cbz:
-        assert cbz.namelist() == ["0001.png", "0002.png", "ComicInfo.xml"]
+        assert cbz.namelist() == ["0001.webp", "0002.webp", "ComicInfo.xml"]
         # They're panels, so they're shown one at a time like Pages to Panels' comic files.
         assert cbz.read("ComicInfo.xml").decode().count('DoublePage="true"') == 2
 
@@ -581,7 +556,7 @@ def test_upscaled_pages_are_not_marked_as_one_image_at_a_time(
 
     with zipfile.ZipFile(tmp_path / "upscaled" / "pages" / "Ch 1.cbz") as cbz:
         # Pages can still be shown two at a time, like a book. Nothing else to say, so no ComicInfo.xml.
-        assert cbz.namelist() == ["0001.png"]
+        assert cbz.namelist() == ["0001.webp"]
 
 
 def test_an_image_is_copied_when_a_hard_link_cant_be_made(tmp_path, monkeypatch):
@@ -598,7 +573,7 @@ def test_an_image_is_copied_when_a_hard_link_cant_be_made(tmp_path, monkeypatch)
     assert (tmp_path / "copy.png").read_bytes() == b"image"
 
 
-def test_best_stops_short_of_4k_without_stretching_when_the_last_pass_would_go_far_past_it(
+def test_best_does_most_of_the_upscale_and_a_resize_lands_it_on_the_sharpness(
     make_gui, tmp_path, monkeypatch
 ):
     import janai
@@ -616,18 +591,17 @@ def test_best_stops_short_of_4k_without_stretching_when_the_last_pass_would_go_f
     monkeypatch.setattr(janai, "upscale_image_with_janai", fake_janai)
     gui = make_gui()
     gui.page.client_storage.set("upscale_model", "best")
-    gui.page.client_storage.set("upscale_ratio", 32)
-    gui.page.client_storage.set("limit_upscale_to_4k", True)
+    gui.page.client_storage.set("sharpness", 3840)
 
-    # A 350x429 panel (Absolute Batman): 16x would be 6864px, so "Best" does 8x and it stays at 3432px (not stretched to 4K). A 500x1000 panel: 4x would be 4000px, only a bit past 4K, so "Best" does all of it.
+    # A 350x429 panel (Absolute Batman): 16x would be 6864px, so "Best" does 8x (3432px) and a resize makes it 4K. A 500x1000 panel: 2x would be 2000px, too far short of 4K, so "Best" does 4x (4000px) and it's shrunk to 4K.
     output = run_upscale(gui, tmp_path, [(350, 429), (500, 1000)])
 
     assert janai_runs == [("panel_1.png", 8), ("panel_2.png", 4)]
-    assert Image.open(output / "panel_1.png").size == (2800, 3432)
-    assert Image.open(output / "panel_2.png").size == (1920, 3840)
+    assert Image.open(output / "panel_1.webp").size == (3133, 3840)
+    assert Image.open(output / "panel_2.webp").size == (1920, 3840)
 
 
-def test_the_best_model_at_1x_only_cleans_up_with_waifu2x_also_without_the_4k_limit(
+def test_the_best_model_only_cleans_up_an_image_already_that_sharp_with_waifu2x(
     make_gui, tmp_path, monkeypatch
 ):
     import janai
@@ -639,11 +613,8 @@ def test_the_best_model_at_1x_only_cleans_up_with_waifu2x_also_without_the_4k_li
     )
     gui = make_gui()
     gui.page.client_storage.set("upscale_model", "best")
-    gui.page.client_storage.set("limit_upscale_to_4k", False)
-    # What the Upscale Ratio dropdown saves.
-    gui.page.client_storage.set("upscale_ratio", "1")
 
-    run_upscale(gui, tmp_path, [(100, 80)])
+    run_upscale(gui, tmp_path, [(300, 240)])
 
     assert janai_runs == []
     assert runs == [{"ratio": 1, "model": "better", "files": ["panel_1.png"]}]
@@ -668,7 +639,7 @@ def test_an_upscaled_image_left_from_an_earlier_run_is_not_taken_for_a_new_one(
     assert len(errors) == 1 and "panel_1.png" in errors[0]
 
 
-def test_the_saved_upscale_ratio_and_noise_level_are_shown_when_the_app_opens_again(
+def test_the_saved_sharpness_and_smoothing_are_shown_when_the_app_opens_again(
     make_gui,
 ):
     from tests.fake_gui import fake_event, get_all_controls
@@ -681,7 +652,7 @@ def test_the_saved_upscale_ratio_and_noise_level_are_shown_when_the_app_opens_ag
         if isinstance(control, ft.Dropdown)
     }
     # What the dropdowns save when a choice is picked.
-    for label, value in (("Upscale Ratio", "4"), ("Noise Level", "-1")):
+    for label, value in (("Sharpness", "7680"), ("Smoothing", "-1")):
         on_change = dropdowns[label].on_change
         assert on_change is not None
         on_change(fake_event(data=value, control=dropdowns[label]))
@@ -694,25 +665,43 @@ def test_the_saved_upscale_ratio_and_noise_level_are_shown_when_the_app_opens_ag
         if isinstance(control, ft.Dropdown)
     }
 
-    for label, value in (("Upscale Ratio", "4"), ("Noise Level", "-1")):
+    for label, value in (("Sharpness", "7680"), ("Smoothing", "-1")):
         assert dropdowns[label].value == value
         assert value in [option.key for option in dropdowns[label].options or []]
+    # With its plain-words description.
+    assert "Only makes the images bigger" in str(dropdowns["Smoothing"].helper_text)
 
 
-def test_an_upscale_too_big_to_fit_in_memory_is_refused_before_anything_is_upscaled(
+def test_an_image_already_too_big_to_fit_in_memory_is_refused_before_anything_is_upscaled(
     make_gui, tmp_path, monkeypatch
 ):
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
-    gui.page.client_storage.set("limit_upscale_to_4k", False)
-    gui.page.client_storage.set("upscale_ratio", "32")
+    # Instead of a real 268-megapixel image.
+    monkeypatch.setattr(upscale_module, "MAX_UPSCALED_PIXELS", 50_000)
 
-    # 1000 x 1000 px at 32x is 32,000 x 32,000 px (1,024 megapixels, about 3 GB just to hold it).
     with pytest.raises(ValueError, match="too big to upscale"):
-        run_upscale(gui, tmp_path, [(100, 100), (1000, 1000)])
+        run_upscale(gui, tmp_path, [(100, 100), (300, 200)])
 
     assert runs == []
+
+
+def test_tiny_and_thin_images_stay_within_waifu2x_s_limits_and_are_saved_as_webp(
+    make_gui, tmp_path, monkeypatch
+):
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    gui = make_gui()
+    gui.page.client_storage.set("sharpness", "3840")
+
+    # A tiny panel would need 38x: waifu2x does at most 32x, and a resize does the rest. A thin, wide spacer is measured by its width (it isn't a strip), so it doesn't turn into a huge image that would need PNG.
+    output = run_upscale(gui, tmp_path, [(100, 80), (720, 40)])
+
+    assert [run["ratio"] for run in runs] == [4, 32]
+    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert Image.open(output / "panel_1.webp").size == (3840, 3072)
+    assert Image.open(output / "panel_2.webp").size == (3840, 213)
 
 
 def test_an_upscale_is_refused_when_the_results_might_not_fit_on_the_disk(
@@ -723,14 +712,69 @@ def test_an_upscale_is_refused_when_the_results_might_not_fit_on_the_disk(
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
     gui = make_gui()
-    gui.page.client_storage.set("upscale_ratio", "2")
     # Only 1 MB free.
     monkeypatch.setattr(
         utils.shutil, "disk_usage", lambda path: SimpleNamespace(free=1_000_000)
     )
 
-    # Two 1000 x 1000 px images at 2x: up to 24 MB.
+    # Two 1000 x 1000 px images, already that sharp (1x): up to 8 MB.
     with pytest.raises(utils.NotEnoughSpace, match="Not enough space"):
         run_upscale(gui, tmp_path, [(1000, 1000), (1000, 1000)])
 
     assert runs == []
+
+
+def test_pillow_opens_every_image_as_big_as_an_upscale_can_make():
+    # E.g. a webtoon strip 4x (2,760 x 89,600 px) is more than Pillow's default limit: it was made, then couldn't be opened to be saved.
+    limit = upscale_module.Image.MAX_IMAGE_PIXELS
+    assert limit is None or limit * 2 >= upscale_module.MAX_UPSCALED_PIXELS
+
+
+def test_the_ai_writes_into_a_working_folder_and_only_final_images_reach_the_output(
+    make_gui, tmp_path, monkeypatch
+):
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    real_upscale = upscale_module.upscale_with_waifu2x
+    final_folder = tmp_path / "upscaled" / "panels" / "Ch 1"
+    images_in_output_while_upscaling = []
+
+    def upscale(input_image, output_image, **kwargs):
+        assert os.path.dirname(output_image) == str(final_folder)
+        assert os.path.basename(output_image).startswith("panelyze-upscale-")
+        real_upscale(input_image=input_image, output_image=output_image, **kwargs)
+        # Right after the AI is done, nothing is in the output folder yet, where it could be opened (and locked) in a viewer.
+        images_in_output_while_upscaling.extend(
+            name
+            for name in os.listdir(final_folder)
+            if not name.startswith("panelyze-")
+        )
+
+    monkeypatch.setattr(upscale_module, "upscale_with_waifu2x", upscale)
+    gui = make_gui()
+
+    output = run_upscale(gui, tmp_path, [(100, 80), (60, 90)])
+
+    assert images_in_output_while_upscaling == []
+    # Only the final images are left: the working folder is gone.
+    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert Image.open(output / "panel_1.webp").size == (200, 160)
+
+
+def test_the_working_folder_is_removed_after_an_error_and_an_old_one_before_a_run(
+    make_gui, tmp_path, monkeypatch
+):
+    def fail(**kwargs):
+        raise OSError("The disk is full")
+
+    monkeypatch.setattr(upscale_module, "upscale_with_waifu2x", fail)
+    monkeypatch.setattr(upscale_module, "ProcessManager", lambda: SimpleNamespace())
+    gui = make_gui()
+    # Left by a run that was killed (the app closed in the middle).
+    output = tmp_path / "upscaled" / "panels" / "Ch 1"
+    (output / "panelyze-upscale-old").mkdir(parents=True)
+
+    with pytest.raises(OSError, match="The disk is full"):
+        run_upscale(gui, tmp_path, [(100, 80)])
+
+    assert os.listdir(output) == []

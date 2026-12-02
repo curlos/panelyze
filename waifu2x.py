@@ -17,14 +17,14 @@ from utils import (
 
 WAIFU2X_VERSION = "20250915"
 
-# The waifu2x models (in folders next to the program). "fast" is the default: on manga panels it looks nearly the same as "better" and is about 2x faster.
+# The waifu2x models (in folders next to the program). "fast" is the "Standard" upscale model. "better" (cunet, about 2x slower) is only used for images that aren't made bigger, only cleaned up, which "fast" can't do.
 WAIFU2X_MODELS = {
     "fast": "models-upconv_7_anime_style_art_rgb",
     "better": "models-cunet",
 }
 
 
-# The zip's photo model, which Panelyze doesn't use (it only has "Fast" and "Better", for drawings). Not downloaded.
+# The zip's photo model, which Panelyze doesn't use (it only uses the drawing models). Not downloaded.
 UNUSED_MODELS_FOLDER = "models-upconv_7_photo"
 
 
@@ -127,7 +127,7 @@ def save_used_files(waifu2x_zip, folder, progress_name=None):
 
 def get_waifu2x_model(upscale_model, upscale_ratio):
     """
-    The waifu2x model for the "Upscale Model" setting ("fast", "better" or "best"). "best" mostly uses MangaJaNai instead (see "janai.py"), and only uses waifu2x for images that aren't made bigger.
+    The waifu2x model for the "Upscale Model" setting ("fast" or "best"). "best" mostly uses MangaJaNai instead (see "janai.py"), and only uses waifu2x for images that aren't made bigger.
     """
     # The fast model can only make images bigger. Images that aren't made bigger (only cleaned up) need cunet.
     if upscale_model == "fast" and int(upscale_ratio) > 1:

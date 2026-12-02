@@ -4,24 +4,29 @@ import os
 import shutil
 import tempfile
 from gui_classes.SettingsUpscaleImages import SettingsUpscaleImages
+from default_settings import DEFAULT_SETTINGS, get_upscale_model
 from utils import (
     MAX_UPSCALED_PIXELS,
+    SHARPNESS_LEVELS,
     check_free_space,
-    MAX_UPSCALED_IMAGE_SIDE,
     DownloadCancelled,
     PANEL_TEXT_FILE_NAME,
     READING_DIRECTION_FILE_NAME,
     ProcessManager,
-    get_best_upscale_ratio,
-    get_capped_upscale_ratio,
     get_last_directory,
     get_relative_output_path,
-    is_valid_number,
+    get_sharpness_size,
+    get_upscale_ratio,
+    pluralize,
     replace_extension,
     save_folder_as_cbz,
+    save_image,
 )
 from waifu2x import download_waifu2x, get_waifu2x_model, upscale_with_waifu2x
 from PIL import Image
+
+# Pillow refuses to open an image of more than twice this many pixels (about 179 million by default, to guard against "decompression bombs"), but Panelyze makes images of up to MAX_UPSCALED_PIXELS (e.g. a webtoon strip 4x: 2,760 x 89,600 px), so they could be made and then not opened again. (Pillow's setting is for the whole app.)
+Image.MAX_IMAGE_PIXELS = MAX_UPSCALED_PIXELS
 
 # The biggest side a WebP image can have.
 WEBP_MAX_SIDE = 16383
@@ -52,10 +57,8 @@ class UpscaleImagesView(JobView):
     def before_job(self):
         # An earlier run may have stopped in the middle of MangaJaNai.
         self.janai_is_running = False
-        # "Best" only needs waifu2x for images that are already 4K, so it's only downloaded then (see "upscale_all_images").
-        if (
-            self.parent_gui.page.client_storage.get("upscale_model") or "fast"
-        ) != "best":
+        # "Best" only needs waifu2x for images that are already as sharp as the "Sharpness" setting, so it's only downloaded then (see "upscale_all_images").
+        if get_upscale_model(self.parent_gui.page.client_storage) != "best":
             self.make_sure_waifu2x_is_downloaded()
 
     def make_sure_waifu2x_is_downloaded(self):
@@ -85,84 +88,50 @@ class UpscaleImagesView(JobView):
         series_and_chapter_name_directory = get_relative_output_path(
             image_folder, input_directory
         )
-        # Saved as text by the dropdown ("32"), so it's turned into a number here.
-        upscale_ratio = int(self.parent_gui.page.client_storage.get("upscale_ratio"))
+        # Saved as text by the dropdown ("3840"), so it's turned into a number here.
+        sharpness = int(
+            self.parent_gui.page.client_storage.get("sharpness")
+            or DEFAULT_SETTINGS["sharpness"]
+        )
         noise_level = self.parent_gui.page.client_storage.get("noise_level")
-        image_format = self.parent_gui.page.client_storage.get("image_format")
-
-        use_custom_panel_image_height = self.parent_gui.page.client_storage.get(
-            "use_custom_panel_image_height"
-        )
-        custom_panel_image_height = self.parent_gui.page.client_storage.get(
-            "custom_panel_image_height"
-        )
-
-        # Only resize if the checkbox is checked AND a valid height was actually entered.
-        use_custom_panel_image_height = bool(
-            use_custom_panel_image_height
-            and is_valid_number(custom_panel_image_height)
-            and float(custom_panel_image_height) >= 1
-        )
-
-        if use_custom_panel_image_height:
-            custom_panel_image_height = int(float(custom_panel_image_height))
-
-        max_image_width = self.parent_gui.page.client_storage.get("max_image_width")
-        use_max_image_width = bool(
-            self.parent_gui.page.client_storage.get("use_max_image_width")
-            and is_valid_number(max_image_width)
-            and float(max_image_width) >= 1
-        )
-
-        if use_max_image_width:
-            max_image_width = int(float(max_image_width))
-
-        limit_upscale_to_4k = self.parent_gui.page.client_storage.get(
-            "limit_upscale_to_4k"
-        )
+        # Always WebP: small, and every reader app opens it. PNG only when an image is too big for WebP (below).
+        image_format = "webp"
 
         full_image_output_directory = os.path.join(
             output_directory, series_and_chapter_name_directory
         )
         os.makedirs(full_image_output_directory, exist_ok=True)
 
-        upscale_model = (
-            self.parent_gui.page.client_storage.get("upscale_model") or "fast"
-        )
+        upscale_model = get_upscale_model(self.parent_gui.page.client_storage)
+        # Smoothing is hidden with "Best" (its models smooth by themselves), so a choice left from Standard doesn't change it: the few images waifu2x only cleans up get the default.
+        if upscale_model == "best":
+            noise_level = DEFAULT_SETTINGS["noise_level"]
 
-        # How much to upscale each image. The 4K limit can make it less for big images.
+        # How much the AI upscales each image, so every image comes out about as sharp as the "Sharpness" setting (small panels more, big pages less).
         image_upscale_ratios = {}
-        # Images "Best" stops short of 4K for (see "get_best_upscale_ratio"). They stay a bit under 4K: stretching them up would add no detail.
-        images_left_under_4k = set()
+        # The size each upscaled image is resized to afterwards (for a strip: its width), from the original's size.
+        sharpness_sizes = {}
         for image_info in images:
             file_name = image_info["name"]
-            image_upscale_ratio = upscale_ratio
-            if limit_upscale_to_4k:
-                with Image.open(f"{image_folder}/{file_name}") as image:
-                    image_upscale_ratio = get_capped_upscale_ratio(
-                        image.width, image.height, upscale_ratio
-                    )
-                    if upscale_model == "best":
-                        best_upscale_ratio = get_best_upscale_ratio(
-                            image.width, image.height, upscale_ratio
-                        )
-                        if best_upscale_ratio != image_upscale_ratio:
-                            print(
-                                f'Upscaling {file_name} {best_upscale_ratio}x with "Best", so it stays a bit under 4K ({image_upscale_ratio}x would go far past 4K and take about 4x longer).'
-                            )
-                            images_left_under_4k.add(file_name)
-                            image_upscale_ratio = best_upscale_ratio
-                # Only when the 4K limit is why (not when 1x was picked).
-                if image_upscale_ratio == 1 and upscale_ratio > 1:
-                    print(f"{file_name} is already 4K or bigger, so it's not upscaled.")
-                elif (
-                    image_upscale_ratio != upscale_ratio
-                    and file_name not in images_left_under_4k
-                ):
-                    print(
-                        f"Upscaling {file_name} {image_upscale_ratio}x instead of {upscale_ratio}x so it doesn't go past 4K."
-                    )
-            image_upscale_ratios[file_name] = image_upscale_ratio
+            with Image.open(f"{image_folder}/{file_name}") as image:
+                image_upscale_ratios[file_name] = get_upscale_ratio(
+                    image.width, image.height, sharpness
+                )
+                sharpness_sizes[file_name] = get_sharpness_size(
+                    image.width, image.height, sharpness
+                )
+        sharpness_name = SHARPNESS_LEVELS.get(sharpness, f"{sharpness}px")
+        ratio_counts = [
+            f"{pluralize(list(image_upscale_ratios.values()).count(ratio), 'image')} {ratio}x"
+            for ratio in sorted(set(image_upscale_ratios.values()), reverse=True)
+            if ratio > 1
+        ]
+        already_sharp = list(image_upscale_ratios.values()).count(1)
+        if already_sharp:
+            ratio_counts.append(
+                f"{pluralize(already_sharp, 'image')} already that sharp (only cleaned up)"
+            )
+        print(f"Upscaling to {sharpness_name} sharpness: {', '.join(ratio_counts)}.")
 
         # Checked before anything is upscaled, so a job that can't work stops right away instead of half-way. Each image has to fit in memory as it's upscaled, and the results have to fit on the disk: at most 4 bytes a pixel (with transparency; PNG and WebP compress them, so they usually take much less).
         output_size_upper_bound = 0
@@ -170,15 +139,10 @@ class UpscaleImagesView(JobView):
             with Image.open(f"{image_folder}/{file_name}") as image:
                 width = image.width * image_upscale_ratio
                 height = image.height * image_upscale_ratio
+            # "get_upscale_ratio" never upscales past it, so only an image that's already this big gets here.
             if width * height > MAX_UPSCALED_PIXELS:
-                # The 4K limit only helps when it's off (an image that's already huge isn't made smaller by it).
-                tip = (
-                    'Pick a smaller "Upscale Ratio", or turn on "Don\'t upscale past 4K".'
-                    if not limit_upscale_to_4k
-                    else "It's too big to upscale even at the smallest ratio."
-                )
                 raise ValueError(
-                    f"{file_name} would be {width:,} x {height:,} px after upscaling it {image_upscale_ratio}x ({width * height / 1e6:,.0f} megapixels): too big to upscale (at most {MAX_UPSCALED_PIXELS / 1e6:,.0f} megapixels, like 16,384 x 16,384 px). {tip}"
+                    f"{file_name} is {width:,} x {height:,} px ({width * height / 1e6:,.0f} megapixels): too big to upscale (at most {MAX_UPSCALED_PIXELS / 1e6:,.0f} megapixels, like 16,384 x 16,384 px)."
                 )
             output_size_upper_bound += width * height * 4
         check_free_space(
@@ -187,103 +151,57 @@ class UpscaleImagesView(JobView):
             "the upscaled images",
         )
 
-        # A WebP image can't be more than 16383 px on a side (e.g. a long webtoon strip, or a big upscale without the 4K limit), so such a folder is saved as PNG.
-        if image_format == "webp":
-            for file_name, image_upscale_ratio in image_upscale_ratios.items():
-                with Image.open(f"{image_folder}/{file_name}") as image:
-                    if max(image.size) * image_upscale_ratio > WEBP_MAX_SIDE:
-                        print(
-                            f"{file_name} would be bigger than WebP allows ({WEBP_MAX_SIDE} px), so this folder is saved as PNG."
-                        )
-                        image_format = "png"
-                        break
+        # A WebP image can't be more than 16383 px on a side (e.g. a long webtoon strip), so such a folder is saved as PNG. It's the final size that counts (after the resize to the sharpness), not the AI's, which can be bigger.
+        for file_name, image_upscale_ratio in image_upscale_ratios.items():
+            with Image.open(f"{image_folder}/{file_name}") as image:
+                final_size = (
+                    sharpness_sizes[file_name]
+                    if image_upscale_ratio > 1
+                    else image.size
+                )
+                if max(final_size) > WEBP_MAX_SIDE:
+                    print(
+                        f"{file_name} would be bigger than WebP allows ({WEBP_MAX_SIDE} px), so this folder is saved as PNG."
+                    )
+                    image_format = "png"
+                    break
 
         for file_name in image_upscale_ratios:
-            # waifu2x exits with code 0 even when it fails, so "did the output image get created?" is the real check below. Remove any output image left over from a previous run so it can't be mistaken for a new one (also a WebP one when this run saves PNG, so the folder doesn't have both).
+            # An output image left over from a previous run is removed, so a failed image doesn't leave an old one behind (also a WebP one when this run saves PNG, so the folder doesn't have both).
             for extension in {image_format, "png", "webp"}:
                 output_image = os.path.join(
                     full_image_output_directory, replace_extension(file_name, extension)
                 )
-                if os.path.exists(output_image):
-                    os.remove(output_image)
+                try:
+                    if os.path.exists(output_image):
+                        os.remove(output_image)
+                except OSError:
+                    # E.g. open in a viewer (Windows can't delete it then): saving the new one over it is reported below.
+                    pass
 
-        cancelled = None
+        # The AI's images go in a working folder first, and each one lands in the output folder only once it's resized and saved small. So the output folder never shows a half-done image, and opening one there (e.g. in Photos, which locks it on Windows) can't get in the way of the run. One left by a run that was killed is removed first.
+        for name in os.listdir(full_image_output_directory):
+            if name.startswith("panelyze-upscale-"):
+                shutil.rmtree(
+                    os.path.join(full_image_output_directory, name), ignore_errors=True
+                )
+        working_folder = tempfile.mkdtemp(
+            prefix="panelyze-upscale-", dir=full_image_output_directory
+        )
         try:
-            self.upscale_all_images(
+            self.save_upscaled_images(
+                images,
                 image_folder,
-                image_upscale_ratios,
+                working_folder,
                 full_image_output_directory,
+                image_upscale_ratios,
+                sharpness_sizes,
                 noise_level,
                 image_format,
-                upscale_model=upscale_model,
+                upscale_model,
             )
-        except DownloadCancelled as error:
-            # The images that finished before the cancel are still resized below (4K limit, height, width), so none is left bigger than asked. The others are skipped quietly.
-            cancelled = error
-
-        for image_info in images:
-            file_name = image_info["name"]
-            input_image = f"{image_folder}/{file_name}"
-            output_image = os.path.join(
-                full_image_output_directory, replace_extension(file_name, image_format)
-            )
-            image_upscale_ratio = image_upscale_ratios[file_name]
-
-            # If upscaling failed on this image, there's no output image to resize so move on to the next one.
-            if not os.path.exists(output_image):
-                if not cancelled:
-                    self.parent_gui.terminal_output.update_terminal_with_error_message(
-                        f"Upscale: Failed to upscale {input_image}. Skipping it."
-                    )
-                continue
-            if cancelled:
-                # The image waifu2x was writing when it was stopped can be cut off: it's removed.
-                try:
-                    with Image.open(output_image) as image:
-                        image.load()
-                except OSError:
-                    os.remove(output_image)
-                    continue
-
-            # The capped ratio can still go a bit past 4K (e.g. 1000px x 4 = 4000px), so shrink it to exactly 4K. Images that were already bigger than 4K keep their original size.
-            if limit_upscale_to_4k and image_upscale_ratio > 1:
-                pil_image = Image.open(output_image)
-                if max(pil_image.size) > MAX_UPSCALED_IMAGE_SIDE:
-                    pil_image.thumbnail(
-                        (MAX_UPSCALED_IMAGE_SIDE, MAX_UPSCALED_IMAGE_SIDE),
-                        Image.Resampling.LANCZOS,
-                    )
-                    pil_image.save(output_image)
-
-            # Resize to custom height if specified
-            if use_custom_panel_image_height:
-                pil_image = Image.open(output_image)
-                # Calculate the new width to maintain aspect ratio
-                original_width, original_height = pil_image.size
-                aspect_ratio = original_width / original_height
-                new_width = int(custom_panel_image_height * aspect_ratio)
-
-                # Resize the image
-                pil_image = pil_image.resize(
-                    (new_width, custom_panel_image_height), Image.Resampling.LANCZOS
-                )
-
-                pil_image.save(output_image)
-
-            # Shrink the image if it's wider than the max width (keeps the aspect ratio).
-            if use_max_image_width:
-                pil_image = Image.open(output_image)
-                original_width, original_height = pil_image.size
-
-                if original_width > max_image_width:
-                    new_height = int(original_height * max_image_width / original_width)
-                    pil_image = pil_image.resize(
-                        (max_image_width, new_height), Image.Resampling.LANCZOS
-                    )
-                    pil_image.save(output_image)
-
-        if cancelled:
-            raise cancelled
+        finally:
+            shutil.rmtree(working_folder, ignore_errors=True)
 
         # The text Pages to Panels read for these images, and their reading direction, go along with them, so Images to Video can still use them. An old one from an earlier run is removed so it can't be used for different images.
         for file_name in (PANEL_TEXT_FILE_NAME, READING_DIRECTION_FILE_NAME):
@@ -319,6 +237,86 @@ class UpscaleImagesView(JobView):
             f"PIL: Finished resizing images in {output_directory}/{series_and_chapter_name_directory}"
         )
 
+    def save_upscaled_images(
+        self,
+        images,
+        image_folder,
+        working_folder,
+        output_folder,
+        image_upscale_ratios,
+        sharpness_sizes,
+        noise_level,
+        image_format,
+        upscale_model,
+    ):
+        """
+        Upscale the images into "working_folder", then resize each one to its sharpness and save it small into "output_folder", as "image_format".
+        """
+        cancelled = None
+        try:
+            # Always PNG there: the AI's image can be too big for WebP even when the final one isn't (e.g. a strip made 2x, then shrunk to its width), and it's only saved small once, below.
+            self.upscale_all_images(
+                image_folder,
+                image_upscale_ratios,
+                working_folder,
+                noise_level,
+                "png",
+                upscale_model=upscale_model,
+            )
+        except DownloadCancelled as error:
+            # The images that finished before the cancel are still resized to the sharpness below and saved small, so none is left bigger than asked. The others are skipped quietly.
+            cancelled = error
+
+        for image_info in images:
+            file_name = image_info["name"]
+            input_image = f"{image_folder}/{file_name}"
+            upscaled_image = os.path.join(
+                working_folder, replace_extension(file_name, "png")
+            )
+            output_image = os.path.join(
+                output_folder, replace_extension(file_name, image_format)
+            )
+            image_upscale_ratio = image_upscale_ratios[file_name]
+
+            # waifu2x exits with code 0 even when it fails, so "did the upscaled image get made?" is the real check. If it didn't, there's nothing to save.
+            if not os.path.exists(upscaled_image):
+                if not cancelled:
+                    self.parent_gui.terminal_output.update_terminal_with_error_message(
+                        f"Upscale: Failed to upscale {input_image}. Skipping it."
+                    )
+                continue
+            try:
+                # Its file is closed right after it's read (the image stays in memory), so the working folder can be deleted on Windows.
+                with Image.open(upscaled_image) as pil_image:
+                    pil_image.load()
+            except OSError:
+                # E.g. the image waifu2x was writing when it was stopped (cut off, skipped quietly), or a broken one. The others are still saved.
+                if not cancelled:
+                    self.parent_gui.terminal_output.update_terminal_with_error_message(
+                        f"Upscale: Failed to upscale {input_image}. Skipping it."
+                    )
+                continue
+
+            # The AI went a bit past the picked sharpness (e.g. 1000px x 4 = 4000px for 4K) or stopped a bit short of it, so it's resized to exactly that. Images that weren't upscaled (already that sharp) keep their size.
+            if image_upscale_ratio > 1:
+                sharpness_size = sharpness_sizes[file_name]
+                if sharpness_size != pil_image.size:
+                    pil_image = pil_image.resize(
+                        sharpness_size, Image.Resampling.LANCZOS
+                    )
+
+            # Saved once, after the resize: the AI's images are PNG, so this is what makes the files small.
+            try:
+                save_image(pil_image, output_image)
+            except OSError as error:
+                # E.g. an image from an earlier run is open in a viewer: Windows can't replace it then. The others are still saved.
+                self.parent_gui.terminal_output.update_terminal_with_error_message(
+                    f"Upscale: Couldn't save {output_image} ({error}). If it's open in another app, close it and upscale again."
+                )
+
+        if cancelled:
+            raise cancelled
+
     def upscale_all_images(
         self,
         image_folder,
@@ -329,7 +327,7 @@ class UpscaleImagesView(JobView):
         upscale_model="fast",
     ):
         """
-        Upscale the images with the "Upscale Model" setting: "fast" or "better" (waifu2x), or "best" (MangaJaNai, or IllustrationJaNai for color images, see "janai.py").
+        Upscale the images with the "Upscale Model" setting: "fast" (Standard: waifu2x) or "best" (MangaJaNai, or IllustrationJaNai for color images, see "janai.py").
 
         waifu2x runs as few times as possible: one for each upscale ratio (usually just one). That's about 2x faster than one run for each image, because waifu2x only starts up and loads its model once.
         """
@@ -347,7 +345,7 @@ class UpscaleImagesView(JobView):
         )
 
         waifu2x_image_upscale_ratios = dict(image_upscale_ratios)
-        # With "Best", only images that are already 4K are left for waifu2x. It's downloaded first, so a failed download doesn't come after minutes of upscaling.
+        # With "Best", only images that are already as sharp as the "Sharpness" setting are left for waifu2x. It's downloaded first, so a failed download doesn't come after minutes of upscaling.
         if upscale_model == "best" and 1 in image_upscale_ratios.values():
             self.make_sure_waifu2x_is_downloaded()
         if upscale_model == "best":
@@ -355,12 +353,20 @@ class UpscaleImagesView(JobView):
 
             self.janai_is_running = True
             for file_name, upscale_ratio in image_upscale_ratios.items():
-                # Images that aren't made bigger (already 4K) are only cleaned up, by waifu2x.
+                # Images that aren't made bigger (already that sharp) are only cleaned up, by waifu2x.
                 if upscale_ratio == 1:
                     continue
 
                 del waifu2x_image_upscale_ratios[file_name]
                 self.raise_if_cancelled()
+                # A broken image (e.g. cut off) is an OSError too, which would stop every image below: it's skipped first and reported as failed afterwards, like waifu2x does.
+                try:
+                    with Image.open(os.path.join(image_folder, file_name)) as image:
+                        image.load()
+                except OSError as error:
+                    print(f"Couldn't upscale {file_name}: {error}")
+                    count_finished_image()
+                    continue
                 try:
                     upscale_image_with_janai(
                         os.path.join(image_folder, file_name),
@@ -378,7 +384,7 @@ class UpscaleImagesView(JobView):
                 count_finished_image()
             self.janai_is_running = False
 
-        # With no clean-up (noise level -1), an image that isn't made bigger has nothing to do, and waifu2x crashes on it: it's copied as it is (converted, like "Best" saves, only if the format changes).
+        # With no clean-up (noise level -1), an image that isn't made bigger has nothing to do, and waifu2x crashes on it: it's copied as it is. It's saved in the output format with every other image afterwards ("process_image_folder" reads images by their content, not their name).
         if int(noise_level) == -1:
             for file_name in [
                 name
@@ -390,15 +396,7 @@ class UpscaleImagesView(JobView):
                     output_folder, replace_extension(file_name, image_format)
                 )
                 try:
-                    if os.path.splitext(file_name)[1].lower() == f".{image_format}":
-                        shutil.copy(os.path.join(image_folder, file_name), output_image)
-                    else:
-                        with Image.open(os.path.join(image_folder, file_name)) as image:
-                            converted = image.convert("RGB")
-                            if image_format in ("jpg", "jpeg", "webp"):
-                                converted.save(output_image, quality=95)
-                            else:
-                                converted.save(output_image)
+                    shutil.copy(os.path.join(image_folder, file_name), output_image)
                 except Exception as error:
                     # The image is reported as failed afterwards, and the others still get saved.
                     print(f"Couldn't save {file_name}: {error}")

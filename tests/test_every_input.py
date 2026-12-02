@@ -15,7 +15,7 @@ import download_from_internet_archive as internet_archive_module
 import utils
 from gui_classes import MangaDexDownloaderView
 from gui_classes.MangaDexDownloaderView import get_downloader
-from tests.fake_gui import fake_event, get_shown_text
+from tests.fake_gui import fake_event, get_shown_text, wait_for_thumbnails
 from tests.make_test_inputs import PAGE_COUNT, get_page_color, make_test_inputs
 from tests.test_download_pages_from_url import fake_internet, make_image_bytes
 from tests.test_internet_archive import ITEM_FILES, fake_internet_archive
@@ -318,6 +318,8 @@ def download_in_the_tab(make_gui, tmp_path, url, **settings):
     tab = gui.MangaDexDownloaderView
     tab.mangadex_url_text_field.value = url
     tab.handle_download(fake_event())
+    # A test may delete what was downloaded next, which Windows refuses while its thumbnails load.
+    wait_for_thumbnails()
     panel = gui.terminal_output.progress_panel
     return gui, downloads, panel
 

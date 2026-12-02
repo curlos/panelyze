@@ -241,32 +241,33 @@ def test_upscale_doubles_a_real_page(gui, tmp_path, test_chapter):
     chapter.mkdir(parents=True)
     shutil.copy(image_paths(test_chapter)[0], chapter / "page.png")
     original_width, original_height = Image.open(chapter / "page.png").size
-    gui.page.client_storage.set("upscale_ratio", 2)
-    gui.page.client_storage.set("image_format", "png")
-    # The real pages are big, so 2x would go past 4K. The 4K limit has its own test.
-    gui.page.client_storage.set("limit_upscale_to_4k", False)
+    # A sharpness of exactly twice the page's longest side: upscaled 2x. The real levels (4K, ...) have their own test.
+    gui.page.client_storage.set("sharpness", 2 * max(original_width, original_height))
 
     run_submit(gui.UpscaleImagesView, tmp_path / "Test Manga", tmp_path / "out")
 
-    output_image = tmp_path / "out" / "Test Manga" / "Ch 1" / "page.png"
+    output_image = tmp_path / "out" / "Test Manga" / "Ch 1" / "page.webp"
     assert Image.open(output_image).size == (original_width * 2, original_height * 2)
+    # Saved small (lossy WebP), not waifu2x's lossless WebP.
+    with open(output_image, "rb") as file:
+        assert file.read(16)[12:16] == b"VP8 "
 
 
 @needs_waifu2x
-def test_upscale_never_goes_past_4k(gui, tmp_path):
+def test_upscale_to_4k_sharpness(gui, tmp_path):
     chapter = tmp_path / "Test Manga" / "Ch 1"
     chapter.mkdir(parents=True)
     Image.new("RGB", (1000, 600), "white").save(chapter / "wide.png")
-    Image.new("RGB", (4000, 100), "white").save(chapter / "already_4k.png")
-    gui.page.client_storage.set("upscale_ratio", 16)
+    Image.new("RGB", (4000, 2000), "white").save(chapter / "already_4k.png")
+    gui.page.client_storage.set("sharpness", 3840)
 
     run_submit(gui.UpscaleImagesView, tmp_path / "Test Manga", tmp_path / "out")
 
     output = tmp_path / "out" / "Test Manga" / "Ch 1"
-    # 1000px x 4 = 4000px, shrunk to 3840px (instead of 16x = 16000px). Saved as WebP, the default.
+    # 1000px x 4 = 4000px, shrunk to 3840px. Saved as WebP.
     assert Image.open(output / "wide.webp").size == (3840, 2304)
-    # Already bigger than 4K: denoised only, not upscaled.
-    assert Image.open(output / "already_4k.webp").size == (4000, 100)
+    # Already sharper than 4K: denoised only, not upscaled.
+    assert Image.open(output / "already_4k.webp").size == (4000, 2000)
 
 
 @needs_internet
@@ -407,25 +408,22 @@ def test_mangadex_downloads_a_range_of_chapters(tmp_path):
 
 
 @needs_waifu2x
-def test_a_real_fast_upscale_with_a_custom_height(gui, tmp_path):
+def test_a_real_fast_upscale(gui, tmp_path):
     # The noise level is set too (it reaching waifu2x's "-n" is checked in test_upscale.py).
     chapter = tmp_path / "Test Manga" / "Ch 1"
     chapter.mkdir(parents=True)
     Image.effect_noise((300, 200), 40).convert("RGB").save(chapter / "panel_1.png")
     storage = gui.page.client_storage
     storage.set("upscale_model", "fast")
-    storage.set("upscale_ratio", 2)
+    # Twice the panel's longest side: upscaled 2x.
+    storage.set("sharpness", 600)
     storage.set("noise_level", 2)
-    storage.set("image_format", "webp")
-    storage.set("use_custom_panel_image_height", True)
-    storage.set("custom_panel_image_height", "300")
 
     run_submit(gui.UpscaleImagesView, tmp_path / "Test Manga", tmp_path / "out")
 
-    # waifu2x makes it 600x400, then it's made 300 px tall.
     assert Image.open(
         tmp_path / "out" / "Test Manga" / "Ch 1" / "panel_1.webp"
-    ).size == (450, 300)
+    ).size == (600, 400)
 
 
 def test_a_real_best_upscale_of_a_color_panel(gui, tmp_path):
@@ -447,8 +445,8 @@ def test_a_real_best_upscale_of_a_color_panel(gui, tmp_path):
     panel.save(chapter / "panel_1.png")
     storage = gui.page.client_storage
     storage.set("upscale_model", "best")
-    storage.set("upscale_ratio", 2)
-    storage.set("image_format", "webp")
+    # Twice the panel's longest side: upscaled 2x.
+    storage.set("sharpness", 320)
 
     run_submit(gui.UpscaleImagesView, tmp_path / "Test Manga", tmp_path / "out")
 
@@ -499,7 +497,8 @@ def test_pipeline_runs_every_step_on_a_real_page(gui, tmp_path):
     storage.set("use_start_and_end_pages", True)
     storage.set("start_page", "1")
     storage.set("end_page", "3")
-    storage.set("upscale_ratio", 2)
+    # 1080p, the lowest, to keep the test quick.
+    storage.set("sharpness", 1920)
     storage.set("use_reading_speed_wpm", False)
     storage.set("use_image_displayed_duration", True)
     # A fixed time per panel, so no voice (on by default).

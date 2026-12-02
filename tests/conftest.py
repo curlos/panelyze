@@ -202,8 +202,6 @@ def wait_for_the_thumbnails():
 
     utils.preview_images.clear()
     yield
-    import threading
+    from tests.fake_gui import wait_for_thumbnails
 
-    for thread in threading.enumerate():
-        if thread.name == "input-preview":
-            thread.join()
+    wait_for_thumbnails()

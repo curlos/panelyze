@@ -7,7 +7,7 @@ import flet as ft
 import pytest
 
 from default_settings import OUTPUT_SUBFOLDERS, PANELYZE_FOLDER
-from tests.fake_gui import fake_event
+from tests.fake_gui import fake_event, wait_for_thumbnails
 from tests.fake_pages import TINY_IMAGE
 
 OUTPUT_SETTINGS = {
@@ -810,6 +810,7 @@ def test_a_chapter_deleted_after_it_was_filled_in_is_left_out(make_gui, tmp_path
     worked_on = []
     view.process_image_folder = lambda image_folder, *_: worked_on.append(image_folder)
 
+    wait_for_thumbnails()
     shutil.rmtree(ch_62)
     directories.handle_submit(fake_event())
 

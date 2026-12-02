@@ -269,7 +269,7 @@ def download_magi():
 def get_waifu2x_row():
     row = StorageRow(
         name="waifu2x",
-        description='Upscales images with the "Fast" and "Better" models.',
+        description='Upscales images with the "Standard" model.',
         url=WAIFU2X_PAGE_URL,
         download_size=WAIFU2X_DOWNLOAD_BYTES,
         download=download_waifu2x,

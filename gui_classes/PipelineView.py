@@ -7,7 +7,12 @@ from gui_classes.AppBar import TAB_ICONS
 from gui_classes.InputPreviewRow import InputPreviewRow
 from gui_classes.ReadingDirectionSetting import READING_DIRECTIONS
 from gui_classes.WrappingCheckbox import WrappingCheckbox
-from default_settings import can_pick_output_folders, get_output_directory
+from default_settings import (
+    DEFAULT_SETTINGS,
+    get_upscale_model,
+    can_pick_output_folders,
+    get_output_directory,
+)
 from gui_classes.MangaDexDownloaderView import get_downloader
 from download_pages_from_url import get_min_image_side
 from gui_classes.PickInputAndOutputDirectories import (
@@ -29,6 +34,8 @@ from translate import (
     get_usage_text,
 )
 from utils import (
+    SMOOTHING_LEVELS,
+    SHARPNESS_LEVELS,
     get_error_text,
     COMIC_FILE_EXTENSIONS,
     IMAGE_EXTENSIONS,
@@ -236,13 +243,13 @@ def get_settings_review(storage, selected_steps, url=""):
         review.append(("Pages to Panels", details))
 
     if "Upscale Images" in selected_steps:
-        details = f"{get('upscale_ratio')}x, noise level {get('noise_level')}, {get('image_format')}, {get('upscale_model') or 'fast'} model"
-        if get("limit_upscale_to_4k"):
-            details += ", at most 4K (3840px)"
-        if get("use_custom_panel_image_height"):
-            details += f", height {get('custom_panel_image_height')}px"
-        if get("use_max_image_width"):
-            details += f", max width {get('max_image_width')}px"
+        sharpness = int(get("sharpness") or DEFAULT_SETTINGS["sharpness"])
+        upscale_model = get_upscale_model(storage)
+        details = f"{SHARPNESS_LEVELS.get(sharpness, f'{sharpness}px')} sharpness"
+        # "Best" has no smoothing setting.
+        if upscale_model != "best":
+            details += f", {SMOOTHING_LEVELS.get(int(get('noise_level') or 0), 'light').lower()} smoothing"
+        details += f", {'best' if upscale_model == 'best' else 'standard'} model"
         review.append(("Upscale Images", details))
 
     if "Images to Video" in selected_steps:
