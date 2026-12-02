@@ -51,7 +51,7 @@ Speed numbers in some specs were measured while other jobs ran on the same Mac, 
 | 45 | [Desktop app basics](45-desktop-app-basics.md) | Yes (A), Probably (B) | Small (A), unknown (B) | High (A) | (A) a `LICENSE` file, "a new version is available", ask before closing during a job, remember the window; (B, research first) a notification when a long job ends, drag and drop |
 | 46 | [Better translators](46-better-translators.md) | Yes | Small code, Medium runs | Medium–High | Whole-chapter tests of Index-Translate 9B (fewest Japanese → English mistakes, 5–10× slower than PLaMo 8B) and the manga 2B (as good as PLaMo 2B, faster); then "Automatic (best quality)" and the 8 GB pick |
 | 47 | [Koharu's text detector](47-koharu-text-detector.md) | Probably | Medium–Large | Medium–High | Koharu's RF-DETR detector for Translate's text boxes and sound effects (Magi keeps panels), run without `rfdetr` (it needs transformers 5); erase only the letters, LaMa at page size |
-| 48 | [Show the picked images, and only what was just downloaded](48-input-previews-and-just-downloaded.md) | Yes | Medium | Medium–High | (A) a row of small thumbnails in every tab's input box; (B) after a download, Pages to Panels, Upscale, Translate and Images to Video get only the chapters just downloaded, not the whole series |
+| 48 | [Show the picked images, and only what was just downloaded](48-input-previews-and-just-downloaded.md) | Yes | Medium | Medium–High | (A) a row of small thumbnails in every tab's input box; (B) after a download, Pages to Panels, Upscale, Translate and Images to Video get only the chapters just downloaded, not the whole series; (C) pick several folders at once |
 | 49 | [Every panel and every line shown exactly once](49-every-panel-and-line-once.md) | Yes | Medium | High | Magi finds a panel drawn across another (Shachou ch. 1 p. 4: the boss) but its own 50%-overlap filter drops it, losing 2 lines; "Show full characters" then cuts and repeats text. Bring back dropped panels that hold lost text or art (not duplicates), trimmed; growing never cuts text; a lost/twice count in the Log. Takes over 35 part A |
 
 ## Suggested order
@@ -59,7 +59,7 @@ Top to bottom. The spec numbers are IDs, not the order, so they never change.
 
 1. **New sources and comic types:** 17 (American, Western and French comics, like Webtoon mode was for webtoons)
 2. **Pages to Panels polish:** 49 (lost dialogue, first) → 27 → 28 → 29 → 31 → 30
-3. **Quick wins:** 12 → 22 → 23 → 05 → 08 → 16 (any order); 43 after 10 and 40 are merged, before the first release; 48 (B1 first: tiny)
+3. **Quick wins:** 12 → 22 → 23 → 05 → 08 → 16 (any order); 43 after 10 and 40 are merged, before the first release; 48 (A first, then B and C)
 4. **Code health:** 15 → 18 → 14 → 25 (in this order)
 5. **Ship the app:** 02 → 21 → 19 (in this order); 45 (A) with or right after the first release
 6. **Bigger features:** 13 + 06 (one worktree) → 07 → 03 → 01 (03 needs 08 and 16 first). 41 (durability test) alongside 03: its 10-chapter runs can come first, its whole-series runs after 03. After 01: 36 (Translate's reader first) → 46 → 47
