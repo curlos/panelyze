@@ -1372,12 +1372,12 @@ def test_the_tab_settings_use_each_translators_own_model_and_key(monkeypatch):
 
 def test_translate_is_the_pipeline_step_right_after_the_download(monkeypatch):
     monkeypatch.setattr(translate, "get_ram_gb", lambda: 16)
-    assert PIPELINE_STEPS[:3] == ["Download", "Translate", "Panel-By-Panel"]
+    assert PIPELINE_STEPS[:3] == ["Download", "Translate", "Pages to Panels"]
     assert get_step_output_directory("/out", "Translate") == os.path.join(
-        "/out", "2-translate"
+        "/out", "2-translated"
     )
-    assert get_step_output_directory("/out", "Images To Video") == os.path.join(
-        "/out", "5-images-to-video"
+    assert get_step_output_directory("/out", "Images to Video") == os.path.join(
+        "/out", "5-videos"
     )
     assert get_settings_review({}, ["Translate"]) == [
         (

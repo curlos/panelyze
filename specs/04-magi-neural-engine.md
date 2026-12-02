@@ -18,7 +18,7 @@ The roadmap planned **one conversion per page shape**. That doesn't hold up on r
 |---|---|---|
 | Core ML on the Neural Engine: 0.08 s/page vs 0.31 s on the PyTorch GPU (3.8×), same boxes | Taken from benchmarks/magi.md; not re-measured (no heavy conversions in this task). The experiment script wasn't saved anywhere in the repo. | ⚠️ not re-checked, script lost |
 | What to convert: `model.detection_transformer`, returning `last_hidden_state` + `reference_points` | `_get_predicted_bboxes_and_classes` (magi_model/modelling_magiv2.py:491) only reads those two fields. `find_panels` (magi.py:412) and `predict_detections_and_associations` (:180) both call `_get_detection_transformer_output` | ✅ |
-| One converted model can serve both Panel-By-Panel and text finding | The panels model is the full model's detection parts saved in fp16 (magi.py:97). Same network, same weights. | ✅ |
+| One converted model can serve both Pages to Panels and text finding | The panels model is the full model's detection parts saved in fp16 (magi.py:97). Same network, same weights. | ✅ |
 | "Convert once per page shape… a series usually has only a few page shapes" | Magi resizes every page to shortest edge 800 / longest 1333 first, so a "shape" is the resized size. Measured on 593 pages in 25 chapters in `~/Documents/Panelyze/MangaDex Downloads`: **140 shapes**, **median 5 per chapter, max 38**. Scans differ by a few pixels. | ⚠️ wrong: per-shape caching would cost about 140 × 27 s ≈ 63 min of conversions to save about 2.3 min |
 | Panels (all different sizes) can't use it | Still true, but it doesn't matter: Magi now finds text on pages, not panels | ✅ |
 | Reading the text can't move (it writes one word-piece at a time) | Still true; this plan doesn't touch it | ✅ |
@@ -82,7 +82,7 @@ The roadmap planned **one conversion per page shape**. That doesn't hold up on r
 - [ ] 3. Add `get_coreml_detector()`: convert once into the cache folder, using the janai pattern. Return `None` when `can_use_coreml()` is false or anything fails, and print the reason.
 - [ ] 4. Add `get_detection_output()`: Core ML one page at a time for portrait pages; anything else uses the current PyTorch call. Use it in `find_panels`.
 - [ ] 5. Tests in `tests/test_magi.py` (with fakes, no real model needed).
-- [ ] 6. Measure a whole chapter before and after (Panel-By-Panel step time, panel count), and update benchmarks/magi.md.
+- [ ] 6. Measure a whole chapter before and after (Pages to Panels step time, panel count), and update benchmarks/magi.md.
 - [ ] 7. *(Optional, separate OK from the user)* Use the same function for text finding in `find_and_read_dialogue`. Check first that text boxes and the speaker links (which use `last_hidden_state`) stay the same.
 - [ ] 8. *(Optional)* A self-test check, then build the app once with `build_mac_app.sh` to confirm Core ML conversion works inside the bundle. That also covers the HANDOFF "untested" item.
 
@@ -92,7 +92,7 @@ The roadmap planned **one conversion per page shape**. That doesn't hold up on r
 |---|---|
 | `pytest tests/test_magi.py` | New fallback and padding tests pass; existing tests unchanged |
 | Full `pytest` | Same results as before |
-| Dragon Ball ch. 93 (default test chapter) + Shachou ch. 3, Panel-By-Panel | Same number of panels, corners within about 1 px of the GPU run, and saved panel images look the same |
+| Dragon Ball ch. 93 (default test chapter) + Shachou ch. 3, Pages to Panels | Same number of panels, corners within about 1 px of the GPU run, and saved panel images look the same |
 | A chapter with double-page spreads (e.g. One Piece ch. 567) | Spreads still work (GPU path) |
 | Timing | Panel-finding time per page goes down (target: about 0.1 s vs about 0.3 s) |
 | Delete the cache folder and run again | Converts once (about 27 s, with a "getting ready" message), then reuses the cache |
@@ -104,7 +104,7 @@ The roadmap planned **one conversion per page shape**. That doesn't hold up on r
 | | |
 |---|---|
 | **Size** | Small–Medium: about 60–80 lines in `magi.py` plus tests. Smaller than the roadmap's "Medium" because there's no per-shape cache. |
-| **Value, one chapter (about 20 pages)** | About **4–5 s saved** in a Panel-By-Panel step of about 15–20 s. The one-time 27 s conversion pays for itself after about 6 chapters. Small. |
+| **Value, one chapter (about 20 pages)** | About **4–5 s saved** in a Pages to Panels step of about 15–20 s. The one-time 27 s conversion pays for itself after about 6 chapters. Small. |
 | **Value, whole series (#3, about 5,600 pages)** | About **21 min** saved on panels (+ about 21 min on text finding if the video step is used), in a run of about 3.5–6 h. Roughly 5–10%. Worth it only together with #3. |
 | **Verdict** | Only worth doing for #3 (or as a cheap win if step 1b shows padding alone helps). Not worth doing for single chapters. |
 

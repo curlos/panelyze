@@ -6,7 +6,7 @@ New item, not on the roadmap. **Very experimental draft from the user's idea (20
 
 ## 1. Summary
 
-Panel-By-Panel turns a page into still panels, and Images To Video shows them one after another with a voice. Manga panels are like a storyboard for an anime, so the idea is to **bring each panel to life with an AI image-to-video model**: a few seconds of motion per panel (hair and clothes moving, a blink, a mouth talking, rain falling, a slow camera move), then put the clips together with the voice. In the end: an anime made from a manga chapter.
+Pages to Panels turns a page into still panels, and Images to Video shows them one after another with a voice. Manga panels are like a storyboard for an anime, so the idea is to **bring each panel to life with an AI image-to-video model**: a few seconds of motion per panel (hair and clothes moving, a blink, a mouth talking, rain falling, a slow camera move), then put the clips together with the voice. In the end: an anime made from a manga chapter.
 
 Not full animation (every movement between panels): each panel stays the same shot it is in the manga, it just moves a little. How long and how much it moves is one of the things to test.
 
@@ -25,8 +25,8 @@ A cheap version with no video AI is possible right now and might already look go
 
 | Claim | Status |
 |---|---|
-| Panels are saved one image each, in reading order | ✅ Panel-By-Panel |
-| Images To Video makes a video from images with a voice, each image as long as its line | ✅ |
+| Panels are saved one image each, in reading order | ✅ Pages to Panels |
+| Images to Video makes a video from images with a voice, each image as long as its line | ✅ |
 | Magi finds where the text and the characters are in each panel | ✅ (full model: text boxes, characters, who says what) |
 | A depth model or image-to-video model in the app | ❌ none yet |
 | The text can be erased from a panel | ❌ planned in spec 01 (Translate) |
@@ -48,7 +48,7 @@ A cheap version with no video AI is possible right now and might already look go
 |---|---|
 | A new `animate_panels.py` | Option A (zoom/pan/parallax) and the chosen video model, panel in, short clip out |
 | `VideoCreatorFromImages.py` | Use a panel's clip instead of its still image, timed to the voice (loop or slow it to fit) |
-| `gui_classes/` (Images To Video settings) | "Animate panels: Off / Camera moves / AI" and how long each clip is |
+| `gui_classes/` (Images to Video settings) | "Animate panels: Off / Camera moves / AI" and how long each clip is |
 | `requirements.txt` + lock | The depth model and/or video model (shared venv: install on purpose) |
 
 ## 6. Steps
@@ -57,7 +57,7 @@ A cheap version with no video AI is possible right now and might already look go
 - [ ] Find out which open image-to-video models run on this PC (RX 6700 XT, 12 GB, PyTorch ROCm on Windows) and how long 3 seconds of one panel takes.
 - [ ] The same ~20 panels with 2–3 video models (open and, if the user wants, one paid service on a few panels): black-and-white as is, colorized (spec 26), and with the text erased.
 - [ ] The user watches them side by side and picks: which option, how long a clip, how much motion.
-- [ ] Only then: build it into Images To Video, on a short chapter first.
+- [ ] Only then: build it into Images to Video, on a short chapter first.
 
 ## 7. How to test
 

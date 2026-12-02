@@ -163,7 +163,7 @@ def is_whole_elsewhere(text, other_lines):
 
 def mark_repeated_lines_as_not_dialogue(magi_output_data, image_sizes=None):
     """
-    When Images To Video reads each panel on its own (Magi doesn't see the page), some lines are in two panels. They're marked as not dialogue, like a sound effect, so they're not read, highlighted or written in the transcript twice:
+    When Images to Video reads each panel on its own (Magi doesn't see the page), some lines are in two panels. They're marked as not dialogue, like a sound effect, so they're not read, highlighted or written in the transcript twice:
     - a line repeated from the image before (see "remove_lines_said_in_the_image_before");
     - with "image_sizes", a line cut off by the image's edge whose whole bubble is in the image before or after (Shachou ch. 8: "me to think it..." on the edge of panel 17, "come to think of it..." whole in panel 18). One that isn't whole anywhere is kept, so every line is still read once.
     """
@@ -369,7 +369,7 @@ class VideoCreatorFromImages:
             or self.highlight_text_boxes_in_images
         )
         stages = [
-            # When the text was already read (e.g. by Panel-By-Panel in a Pipeline), these two are ticked right away.
+            # When the text was already read (e.g. by Pages to Panels in a Pipeline), these two are ticked right away.
             *([FINDING_STAGE, READING_STAGE] if text_is_needed else []),
             *([VOICE_OVER_STAGE] if self.use_text_to_speech_azure else []),
             WRITING_STAGE,
@@ -720,7 +720,7 @@ class VideoCreatorFromImages:
                 full_output_directory, magi_data_signature
             )
 
-            # The text Panel-By-Panel already read on the pages. Highlighting needs where the text is on each panel, which that doesn't have.
+            # The text Pages to Panels already read on the pages. Highlighting needs where the text is on each panel, which that doesn't have.
             panel_text = (
                 None
                 if self.highlight_text_boxes_in_images
@@ -771,7 +771,7 @@ class VideoCreatorFromImages:
 
     def get_panel_text(self, image_folder, image_count):
         """
-        The dialogue on each image that Panel-By-Panel read on the pages ("PANEL_TEXT_FILE_NAME"), or None if there isn't any or it doesn't match these images.
+        The dialogue on each image that Pages to Panels read on the pages ("PANEL_TEXT_FILE_NAME"), or None if there isn't any or it doesn't match these images.
         """
         try:
             with open(
@@ -784,12 +784,12 @@ class VideoCreatorFromImages:
         # E.g. an image failed to upscale, so the lines would end up on the wrong images.
         if not isinstance(panel_text, list) or len(panel_text) != image_count:
             print(
-                "The text Panel-By-Panel read doesn't match these images. Reading the text with Magi instead."
+                "The text Pages to Panels read doesn't match these images. Reading the text with Magi instead."
             )
             return None
 
         print(
-            "Using the text Panel-By-Panel read on the pages (no need to run Magi again)."
+            "Using the text Pages to Panels read on the pages (no need to run Magi again)."
         )
         return panel_text
 

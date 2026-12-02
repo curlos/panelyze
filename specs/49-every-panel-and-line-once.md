@@ -3,7 +3,7 @@
 Written 2026-11-30 on the Windows PC, from the user's report on Shachou to Sake to Hoshi. Planning only: no app code was changed. Takes over part A of [spec 35](35-panels-without-repeats-and-closer-shots.md) ("every text box in exactly one panel"); the user doesn't plan to build 35 itself.
 
 ## 1. Summary
-Shachou's artist often draws characters across panel borders (ch. 1 and 3; Kishimoto across two panels in ch. 40 and 41). On those pages Panel-By-Panel can **lose a whole panel**, and the "Show full characters" setting "fixes" it by making another panel huge, which **cuts and repeats text**.
+Shachou's artist often draws characters across panel borders (ch. 1 and 3; Kishimoto across two panels in ch. 40 and 41). On those pages Pages to Panels can **lose a whole panel**, and the "Show full characters" setting "fixes" it by making another panel huge, which **cuts and repeats text**.
 
 The goal: **every panel and every line of text in exactly one panel image.** Nothing lost, nothing cut, nothing shown twice.
 
@@ -81,7 +81,7 @@ Rejected: lowering the 50% overlap rule for everything (brings back the real dup
 | | |
 |---|---|
 | Size | Medium: ~100–150 lines in `magi.py` + tests and the check script |
-| Value | High: lost dialogue is the worst Panel-By-Panel mistake (the reader and the voice miss lines). Pages like this are common in Shachou and in any manga with characters over panel borders |
+| Value | High: lost dialogue is the worst Pages to Panels mistake (the reader and the voice miss lines). Pages like this are common in Shachou and in any manga with characters over panel borders |
 | Risks | A wrong box brought back (a duplicate) shows art twice: step 2c skips boxes that are just several kept panels together, and every brought-back panel is in the Log. Trimming (steps 3 and 2d) can cut a character a little; text matters most, then whole panels |
 | Decided (2026-11-30) | "Show full characters" stays. Panels are brought back for lost art too, not only lost text |
 | Open questions | The share of a box that must be in no image before it's brought back (20%?): tune on the test pages |

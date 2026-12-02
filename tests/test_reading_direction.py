@@ -164,7 +164,7 @@ def find_panels_automatically(
     tmp_path, monkeypatch, page_panels, capsys, saved=None, picked="auto"
 ):
     """
-    Run Panel-By-Panel on "picked" with "saved" saved by the download (or nothing), with Magi finding "page_panels" on 2 pages. Returns the directions Magi was asked to find the panels with, the reading order of page 1, and what was printed.
+    Run Pages to Panels on "picked" with "saved" saved by the download (or nothing), with Magi finding "page_panels" on 2 pages. Returns the directions Magi was asked to find the panels with, the reading order of page 1, and what was printed.
     """
     chapter = tmp_path / "chapter"
     chapter.mkdir()

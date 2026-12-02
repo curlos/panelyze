@@ -216,7 +216,7 @@ class HighlightTextBoxesInImages(SettingsBase):
             controls=[
                 ft.ExpansionTile(
                     title=WrappingCheckbox(
-                        label="Highlight Text Boxes In Images",
+                        label="Highlight Text Boxes in Images",
                         label_style=ft.TextStyle(size=14),
                         value=self.page.client_storage.get(
                             "highlight_text_boxes_in_images"

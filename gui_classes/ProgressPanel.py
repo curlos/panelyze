@@ -23,7 +23,7 @@ PROGRESS_FIELDS = (
     "detail",
     # How much of a download is done, from 0 to 1 (e.g. a model the job needs). While it's set, the bar shows it instead of the job's own progress, which is kept for afterwards.
     "fraction_done",
-    # A job made of stages (Images To Video: reading the text, the voice-over, writing the video): their names, and the one it's on (see "get_stages_text").
+    # A job made of stages (Images to Video: reading the text, the voice-over, writing the video): their names, and the one it's on (see "get_stages_text").
     "stages",
     "stage",
     # Stages listed before they start (see "show_upcoming_stages"): "○" until their "show_extra_stage" runs, wherever they are in the list.

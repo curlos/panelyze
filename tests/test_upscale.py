@@ -318,7 +318,7 @@ def test_images_finished_before_a_cancel_still_keep_the_4k_limit(
         gui.terminal_output, "update_terminal_with_error_message", errors.append
     )
 
-    # The text Panel-By-Panel read is only copied along when the whole folder is done.
+    # The text Pages to Panels read is only copied along when the whole folder is done.
     from utils import PANEL_TEXT_FILE_NAME
 
     (tmp_path / "panels" / "Ch 1").mkdir(parents=True)
@@ -556,7 +556,7 @@ def test_the_upscaled_chapter_is_also_saved_as_a_comic_file_when_turned_on(
 
     with zipfile.ZipFile(f"{output}.cbz") as cbz:
         assert cbz.namelist() == ["0001.png", "0002.png", "ComicInfo.xml"]
-        # They're panels, so they're shown one at a time like Panel-By-Panel's comic files.
+        # They're panels, so they're shown one at a time like Pages to Panels' comic files.
         assert cbz.read("ComicInfo.xml").decode().count('DoublePage="true"') == 2
 
 

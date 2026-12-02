@@ -3,7 +3,7 @@
 Related: [03 – Whole-series runs](03-whole-series-runs.md) (resuming, batches), [08 – Smaller files](08-smaller-files.md) (disk space), [16 – More MangaDex options](16-mangadex-options.md) (chapter and volume ranges), [17 – More sources](17-second-downloader.md) (comix.to), [33 – Manage app folders](33-manage-app-folders.md) (the lock-up fix that started this).
 
 ## 1. Summary
-Prove that Panelyze stays up for jobs that run for hours, and measure how long a whole series takes. The test case is the most common big job: someone running a **whole series** through **Download → Panel-By-Panel → Upscale**. The app must not crash, lock up, slow down, or run out of memory, even when the window is resized, the internet drops, or the job is cancelled and started again. Anything that breaks gets fixed in this spec, or written into spec 03 if it's a missing feature.
+Prove that Panelyze stays up for jobs that run for hours, and measure how long a whole series takes. The test case is the most common big job: someone running a **whole series** through **Download → Pages to Panels → Upscale**. The app must not crash, lock up, slow down, or run out of memory, even when the window is resized, the internet drops, or the job is cancelled and started again. Anything that breaks gets fixed in this spec, or written into spec 03 if it's a missing feature.
 
 Two series, one per downloader, one color and one black and white:
 - **Dragon Ball (Official Colored)** from **MangaDex**, upscaled with IllustrationJaNai.
@@ -35,7 +35,7 @@ Slam Dunk is also complete on MangaDex (`319df2e2-…`, 278 chapters), so if com
 | Resizing the window (also during a job) doesn't break the tab's buttons | `handle_resized` in `gui.py` (spec 33 fix) |
 | The app keeps only the last 2,000 output lines on screen | `MAX_LINES_IN_APP` in `AppOutput.py` |
 | The MangaDex download runs in its own process, retries failed requests 5 times, checks every page's hash, and waits on MangaDex's rate limit | `mangadex_downloader` (see spec 03) |
-| Downloading again skips chapters already downloaded; Panel-By-Panel skips chapters already split | `.panelyze` info files (`utils.py`), `get_panels_info` |
+| Downloading again skips chapters already downloaded; Pages to Panels skips chapters already split | `.panelyze` info files (`utils.py`), `get_panels_info` |
 | A full disk gives one clear message instead of a crash | `check_free_space`, `get_error_text` (spec 33) |
 | Cancel on every job | — |
 
@@ -45,7 +45,7 @@ Slam Dunk is also complete on MangaDex (`319df2e2-…`, 278 chapters), so if com
 |---|---|
 | ⚠️ **The computer can go to sleep during a job** | Nothing in the code keeps it awake (no `caffeinate` or `IOPMAssertion` on the Mac, no `SetThreadExecutionState` on Windows). An overnight job pauses when the computer sleeps. |
 | ⚠️ **Memory over hours: never measured** | Magi and the upscalers stay loaded for the whole job. A slow leak (Python, PyTorch, Core ML) would show only after hours. |
-| ⚠️ **The Pipeline starts over on a re-run** | It deletes every step's folder at the start (spec 03), so a run that stops at hour 9 loses its Panel-By-Panel and Upscale work. Downloads are kept. |
+| ⚠️ **The Pipeline starts over on a re-run** | It deletes every step's folder at the start (spec 03), so a run that stops at hour 9 loses its Pages to Panels and Upscale work. Downloads are kept. |
 | ❓ comix.to over hundreds of chapters | It's slower, and it uses a browser (spec 17). Its limits over a long download are unknown. |
 | ⚠️ **Upscale doesn't skip what's already upscaled** | Checked 2026-11-26: it redoes every image each time. The fix is planned in [spec 03](03-whole-series-runs.md) ("Upscale: skip chapters already upscaled"), so do 03 before the whole-series runs. |
 | ❓ Does one bad chapter stop the whole job, or is it skipped? | Not checked for each tab. |
@@ -58,7 +58,7 @@ Slam Dunk is also complete on MangaDex (`319df2e2-…`, 278 chapters), so if com
 | Step | Dragon Ball (7,935 pages, ~28,600 panels) | Slam Dunk (~5,500 pages, ~19,800 panels) |
 |---|---|---|
 | Download | ~48 min (MangaDex, 0.36 s a page) | slower on comix.to: to measure |
-| Panel-By-Panel (0.34 s a page, plus saving) | ~45 min + | ~31 min + |
+| Pages to Panels (0.34 s a page, plus saving) | ~45 min + | ~31 min + |
 | Upscale, Fast (waifu2x, 0.32 s a panel) | ~2.5 h | ~1.8 h |
 | Upscale, Best (IllustrationJaNai ~2 s a panel; MangaJaNai ~0.7 s) | **~16 h** | ~4 h |
 | Comic file, per set (0.53 s a panel) | ~4.2 h | ~2.9 h |

@@ -1,5 +1,5 @@
 """
-How long each image stays on screen in Images To Video: a fixed time, the reading speed (words per minute), or the voice-over's length, with a minimum time and pauses before and after the voice. All offline: no Magi, no voice service.
+How long each image stays on screen in Images to Video: a fixed time, the reading speed (words per minute), or the voice-over's length, with a minimum time and pauses before and after the voice. All offline: no Magi, no voice service.
 """
 
 import os

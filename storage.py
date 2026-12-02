@@ -361,7 +361,7 @@ def get_emotion_row():
     is_there = os.path.isdir(folder)
     return StorageRow(
         name="Emotion English DistilRoBERTa",
-        description='Finds the emotion of each line, so Azure reads it in a matching voice style (Images To Video, with Azure\'s "Auto" voice style).',
+        description='Finds the emotion of each line, so Azure reads it in a matching voice style (Images to Video, with Azure\'s "Auto" voice style).',
         url=EMOTION_PAGE_URL,
         paths=[folder] if is_there else [],
         folder_to_open=folder if is_there else None,
