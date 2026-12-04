@@ -1,5 +1,6 @@
 import flet as ft
 from gui_classes import Nord
+from gui_classes.SettingHelp import get_help_button
 
 
 def add_descriptions(dropdown, descriptions):
@@ -25,11 +26,14 @@ def add_descriptions(dropdown, descriptions):
 
 class DropdownTextOptions(ft.Dropdown):
     """
-    A dropdown in the app's look. Its "helper_text" (the grey line that explains the choice) is shown by "with_description" as a text of its own under it, which wraps: Flet 0.28's dropdown cuts its own helper text to one line with "…".
+    A dropdown in the app's look. Its "helper_text" (the grey line that explains the choice) is shown by "with_description" as a text of its own under it, which wraps: Flet 0.28's dropdown cuts its own helper text to one line with "…". "help_key" adds a "?" next to it there that shows what the setting does (see "SettingHelp.py").
     """
 
-    def __init__(self, label, options, value, on_change, descriptions=None):
+    def __init__(
+        self, label, options, value, on_change, descriptions=None, help_key=None
+    ):
         super().__init__()
+        self.help_key = help_key
         self.label = label
         self.options = options
         self.value = value
@@ -81,7 +85,12 @@ class DropdownTextOptions(ft.Dropdown):
         """
         This dropdown with its description under it, to put in a layout instead of the dropdown alone.
         """
-        return ft.Column(controls=[self, self.get_description()], spacing=4)
+        dropdown = (
+            ft.Row([self, get_help_button(self.help_key)], spacing=0)
+            if self.help_key
+            else self
+        )
+        return ft.Column(controls=[dropdown, self.get_description()], spacing=4)
 
     def update(self):
         super().update()

@@ -77,6 +77,7 @@ class HighlightTextBoxesInImages(SettingsBase):
             on_change=lambda e: self.change_setting(
                 "images_to_video_text_box_border_color", e.data
             ),
+            help_key="text_box_look",
         )
 
         self.text_box_border_style_dropdown = DropdownTextOptions(
@@ -119,7 +120,7 @@ class HighlightTextBoxesInImages(SettingsBase):
         self.highlight_text_boxes_in_images_col = ft.Container(
             content=ft.Column(
                 controls=[
-                    self.text_box_border_color_dropdown,
+                    self.text_box_border_color_dropdown.with_description(),
                     ft.Container(
                         content=ft.Column(
                             controls=[
@@ -226,6 +227,7 @@ class HighlightTextBoxesInImages(SettingsBase):
                             self.highlight_text_boxes_in_images_col,
                             "highlight_text_boxes_in_images",
                         ),
+                        help_key="highlight_text_boxes_in_images",
                     ),
                     maintain_state=True,
                     text_color="white",

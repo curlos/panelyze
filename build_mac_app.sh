@@ -60,8 +60,8 @@ if [ ! -x "$WAIFU2X_DIR/waifu2x-ncnn-vulkan" ] || [ ! -d "$WAIFU2X_DIR/models-up
     rm -rf "$DOWNLOAD_DIR"
 fi
 
-# 2. The small panels-only Magi model (built from the full model the first time; this downloads about 2 GB once).
-(cd "$REPO_DIR" && "$PYTHON" -c "import magi, os; os.path.exists(magi.PANELS_MODEL_FILE) or magi.build_panels_model_file()")
+# 2. The small panels-only Magi model (built from the full model the first time, and again when it's from an older version; this downloads about 2 GB once).
+(cd "$REPO_DIR" && "$PYTHON" -c "import magi; magi.load_panels_magi_model()")
 
 # 3. App icon: macOS needs an ".icns" file made from the same image at several sizes. "assets/panelyze-icon.png" is "assets/panelyze-icon.svg" at 1024 px, with the tile at 824 px in the middle (Apple's icon grid), so it's the same size as other apps' icons in the Dock.
 ICONSET_DIR="$BUILD_ASSETS_DIR/Panelyze.iconset"
@@ -90,6 +90,7 @@ mkdir -p "$PACK_DIR"
         --add-data "$REPO_DIR/magi_model:magi_model" \
         --add-data "$WAIFU2X_DIR:waifu2x" \
         --add-data "$REPO_DIR/assets/fonts:assets/fonts" \
+        --add-data "$REPO_DIR/assets/help:assets/help" \
         --pyinstaller-build-args=--onedir \
         "--pyinstaller-build-args=--workpath=$PACK_DIR/work" \
         "--pyinstaller-build-args=--specpath=$PACK_DIR" \

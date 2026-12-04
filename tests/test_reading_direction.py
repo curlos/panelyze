@@ -304,3 +304,51 @@ def test_nothing_is_saved_with_the_panels_when_the_download_saved_nothing(
     find_panels_automatically(tmp_path, monkeypatch, [TOP_RIGHT, TOP_LEFT], capsys)
 
     assert get_saved_panels_direction(tmp_path) is None
+
+
+def test_a_caption_is_never_read_before_the_bubble_right_above_it():
+    from magi_model.utils import sort_texts_within_panel
+
+    # Like Shachou ch. 3 page 1 (spec 35 part C): a bubble on the right, a bubble at the top left, and a wide caption under it, whose right end is closer to the top-right corner than the top-left bubble.
+    right_bubble = [400, 0, 460, 150]
+    top_left_bubble = [0, 0, 60, 100]
+    caption = [0, 120, 350, 150]
+
+    order = sort_texts_within_panel([right_bubble, top_left_bubble, caption])
+
+    assert order == [0, 1, 2]
+
+
+def test_staggered_bubbles_keep_magis_order():
+    from magi_model.utils import sort_texts_within_panel
+
+    # Right to left, each a little lower or higher: nothing is right above anything, so the text closest to the top-right corner still comes first.
+    right = [300, 40, 360, 100]
+    middle = [200, 0, 220, 30]
+    left = [0, 20, 60, 90]
+
+    assert sort_texts_within_panel([left, middle, right]) == [2, 1, 0]
+
+
+def test_flat_text_boxes_at_the_same_height_still_get_an_order():
+    from magi_model.utils import sort_texts_within_panel
+
+    assert sorted(sort_texts_within_panel([[0, 5, 10, 5], [0, 5, 10, 5]])) == [0, 1]
+
+
+def test_each_texts_speaker_and_tail_stay_with_it_when_reordered_for_comics():
+    right_bubble, left_bubble = [60, 10, 90, 30], [10, 10, 40, 30]
+    page_result = {
+        "panels": [[0, 0, 100, 100]],
+        "texts": [right_bubble, left_bubble],
+        "is_essential_text": [True, False],
+        "speakers": [[70, 40, 90, 90], None],
+        "tails": [None, [20, 30, 25, 35]],
+    }
+
+    comic_order = reorder_page_result_left_to_right(page_result, 100)
+
+    assert comic_order["texts"] == [left_bubble, right_bubble]
+    assert comic_order["is_essential_text"] == [False, True]
+    assert comic_order["speakers"] == [None, [70, 40, 90, 90]]
+    assert comic_order["tails"] == [[20, 30, 25, 35], None]

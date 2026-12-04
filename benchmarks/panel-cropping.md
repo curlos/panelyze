@@ -250,6 +250,30 @@ Western comics have the same kind of panel grids as classic manga, read the othe
 | Color pages | Dragon Ball, One Piece, Vagabond | Upscaled by the slower color model (IllustrationJaNai) | 🟡 See [Upscaling](upscaling.md) |
 | Page resolution | 1,100 px (Fruits Basket, FMA) to 3,400 px (Vagabond) | Low-resolution scans gain the most from upscaling | 🟡 See [Upscaling](upscaling.md) |
 
+## Panels and lines Magi left out (spec 49)
+
+Panels Magi saw but dropped (a box drawn across other panels) are brought back, and a line in no image grows the nearest image or gets an image of its own. On 60 chapters (1,247 pages), no line is lost or cut, with "Show full characters" off or on. See [spec 49](../specs/49-every-panel-and-line-once.md).
+
+**Shachou ch. 1 page 4:** Magi left out the boss's panel and the building (2 lines in no image). Both are back.
+
+![Shachou ch. 1 page 4, before and after](images/lost-panels/1-shachou-ch1-page4-boss-back.webp)
+
+**Trigun ch. 2 page 21:** 2 lines of the small bottom-right panel were in no image (red). They are now in their own image (2).
+
+![Trigun ch. 2 page 21, before and after](images/lost-panels/2-trigun-page21-lost-lines.webp)
+
+**"Show full characters", Kamisama Hajimemashita ch. 2 page 18:** off, the girl with the briefcase is cut between images 3 and 5. On, image 3 shows her whole, and image 5 stops before her.
+
+![Kamisama Hajimemashita ch. 2 page 18, setting off and on](images/lost-panels/3-kamisama-page18-full-characters.webp)
+
+**"Show full characters", Shachou ch. 40 page 17:** off, the two people standing on the right are cut into 3 rows. On, image 3 is the woman whole and image 4 the man whole, but image 2 (the pair down to the waist) and some bubbles (purple) are shown twice: the side effect the setting's help warns about.
+
+![Shachou ch. 40 page 17, setting off and on](images/lost-panels/8-shachou-ch40-page17-full-characters.webp)
+
+**"Skip text outside panels", Tonikaku Kawaii ch. 2 page 2:** off, the Japanese note down the right margin is its own image (1). On, it's left out, and the 5 panels are the same.
+
+![Tonikaku Kawaii ch. 2 page 2, setting off and on](images/lost-panels/7-tonikaku-ch2-page2-margin-note-skipped.webp)
+
 ## Test scale
 
 | | |

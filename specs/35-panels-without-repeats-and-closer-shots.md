@@ -33,7 +33,8 @@ New item, not on the roadmap yet. **Draft from the user's ideas (2026-11-22), no
 | Magi finds characters and who says each bubble | ✅ The full model finds characters and links text to its speaker (Magi v2); the fast panels-only model doesn't |
 | The repeated-line skip (spec 17) compares each line with **every** line of the image before | ✅ Not only its last line. In the ch. 3 video made 2026-11-22 08:49, image 2's transcript doesn't repeat image 1's two lines. |
 | The voice repeated with "Highlight Text Boxes in Images" on | ✅ Fixed in spec 17 (2026-11-22): the repeated line is marked as not dialogue, so its highlighted frame and audio are both skipped. Comparing with more than the one image before was judged not needed. |
-| Where the order of text in a panel comes from | ✅ Magi's `sort_texts_within_panel` (`magi_model/utils.py`, bundled with Panelyze): text boxes are sorted by their distance from the panel's **top-right corner**. A wide caption at the bottom left can be closer to that corner than a bubble at the top left (in the example, about 590 px vs 640 px), so it's read first. |
+| Where the order of text in a panel comes from | ✅ Magi's `sort_texts_within_panel` (`magi_model/utils.py`, bundled with Panelyze): text boxes are sorted by their distance from the top-right corner **of the text boxes themselves** (the highest top and the rightmost right among the panel's text, not the panel's corner; corrected 2026-12-01). A wide caption at the bottom left can be closer to that corner than a bubble at the top left, so it's read first (the old 590 / 640 px figures are re-measured when built). |
+| Where that order is used (checked 2026-12-01) | ✅ Only the full model's path (`predict_detections_and_associations` → `sort_text_boxes_in_reading_order`): Images to Video (each panel image), the Pipeline's text file (`save_panel_text`, whole pages) and Translate's line order. Pages to Panels' `find_panels` never sorts text. Comics need no rule of their own: `reorder_page_result_left_to_right` sorts the mirrored boxes with the same function. |
 
 ## 4. Recommended approach + alternatives
 
@@ -56,7 +57,26 @@ New item, not on the roadmap yet. **Draft from the user's ideas (2026-11-22), no
 
 ### Part C
 
-Replace the distance-to-a-corner rule with a reading-order rule like the one used for panels: group text boxes into **rows** (boxes whose heights overlap), read the rows top to bottom, and each row right to left (left to right for comics, see the reading direction). Check it on many panels before switching, since it changes the order of every chapter: keep a list of panels where the order looked wrong (like this one) as tests.
+**Built (2026-12-01): Magi's order, with one rule added: a text is never read before a text right above it** (above it and overlapping it from left to right). That's exactly what goes wrong in the example: the caption sits under "I don't think…". Changed in place in `sort_texts_within_panel` (`magi_model/utils.py`, one function used by every path), with a line in `magi_model/README.md` saying so, since that README says the files are copied unchanged. Comics get the same rule through the mirroring above.
+
+Shachou ch. 3 page 1: the caption "Izutsu Printing, Section Chief Kenichi Ishizumi (37)" was read 6th, before "I don't think that's her end goal here…" right above it. Now it's read last.
+
+![Shachou ch. 3 page 1, the text order before and after](../benchmarks/images/text-order/1-shachou-ch3-caption-read-last.webp)
+
+One Piece ch. 567 page 11: the bubble "…sending trash like that as your vanguard…" was read after the sound effect drawn below it. Now it's read first.
+
+![One Piece ch. 567 page 11, the bubble read before the sound effect below it](../benchmarks/images/text-order/2-one-piece-567-bubble-before-sound.webp)
+
+Shachou ch. 2 page 11: "HAAH?!" was read after the sound effect at the bottom of the panel. Now it's read before it.
+
+![Shachou ch. 2 page 11, the bubble read before the sound effect below it](../benchmarks/images/text-order/3-shachou-ch2-bubble-before-sound.webp)
+
+Shachou ch. 3 page 6: the long caption was read before the small "4th" title above it. Now it's read after.
+
+![Shachou ch. 3 page 6, the title read before the caption below it](../benchmarks/images/text-order/4-shachou-ch3-title-before-caption.webp)
+
+
+Tried first and dropped: **rows** (text at the same height, read top to bottom, each row right to left). It fixed the example but changed 94 panels on the 7 test chapters, many for the worse: staggered bubbles going down from right to left (Shachou ch. 3 page 1 panel 2, page 4 panel 1) were read from the highest one, not the rightmost. The rule above changes 19 panels, all checked by eye. Check it on many panels before switching, since it changes the order of every chapter: keep a list of panels where the order looked wrong (like this one) as tests.
 
 ### Part B (experimental)
 
@@ -73,7 +93,7 @@ The user noted this is rare to need and hard to get right (each panel is usually
 
 | File | Change |
 |---|---|
-| `magi_model/utils.py` (`sort_texts_within_panel`) or our own sort in `magi.py` | Part C: the row rule |
+| `magi_model/utils.py` (`sort_texts_within_panel`) or our own sort in `magi.py` | Part C: never read a line before the one right above it (section 4) |
 | `magi.py` | Part A: after `get_grown_panels`, a step that trims or merges overlapping panels (`remove_overlapping_text`?). Keep the "every text box at least once" rule as a check. |
 | `VideoCreatorFromImages.py` | Part B: a camera move per line (MoviePy `resize`/`crop` over time), using the text and character boxes |
 | `gui_classes/SettingsImagesToVideo.py`, `default_settings.py` | Part B's option |
@@ -83,7 +103,7 @@ The user noted this is rare to need and hard to get right (each panel is usually
 
 - [ ] Part A: measure overlaps on the test chapters; write the numbers in `benchmarks/panel-cropping.md`.
 - [ ] Part A: pick the rule (trim / merge / leave), build it, and check it by eye on the overlapping pages found.
-- [ ] Part C: collect panels where the text order looks wrong; try the row rule on them and on a few whole chapters; compare by ear in the video.
+- [x] Part C: collect panels where the text order looks wrong; try the rule on them and on whole chapters (7 test chapters, 19 panels changed, checked by eye in before/after images rather than by ear).
 - [ ] Part B (later): a scratch video of one wide panel with 3 bubbles, to see if it's worth it.
 
 ## 7. How to test

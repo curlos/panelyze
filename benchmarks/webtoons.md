@@ -148,13 +148,44 @@ Everything left out, checked by eye:
 
 If most of a chapter's images are more than 2.5 times taller than wide, Panel-By-Panel uses Webtoon mode whatever reading direction was picked, and says so in the log. A manga page is about 1.4 times taller than wide; the test webtoons' images were 3 to 25 times. Eleceed ch. 2 picked as "Right to left (Manga)" gave the same 141 panels as Webtoon mode. The two Chinese webtoons with page-sized images aren't detected, and don't need to be: they come out the same either way.
 
+## Speech bubbles between panels join their speaker (spec 28)
+
+Webtoons put speech bubbles in the white space between panels, and Magi boxed each one as a "panel" of its own, so the line was on one swipe and the character saying it on the next. Now a bubble-only panel (dialogue, no character, at most 10% of it outside the bubbles not white) is cut between its bubbles, never through text, and each piece joins the panel of the character who says it (Magi's own speaker link, from 3 tiny parts added to the panels model), else the panel its tail points into, else the panel below. A piece only joins if it's at most half the strip's width away, the joined image stays under 2 phone screens, it takes at most 30% of another panel, and it doesn't cover a piece that went elsewhere. Otherwise it stays its own image. Measured 2026-12-01 on the Windows PC ("before" is the table above, except Eleceed and Lookism, which were measured again the same day):
+
+| Webtoon | Panels before | **Panels now** | Bubble-only panels joined | Pieces left as their own image |
+|---|---|---|---|---|
+| Eleceed ch. 2 | 140 | **121** | 22 | 3 |
+| Who Made Me a Princess ch. 47 | 100 | **79** | 26 | 3 |
+| Lookism ch. 553 | 211 | **178** | 45 | 11 |
+| Omniscient Reader ch. 259 | 98 | **83** | 18 | 1 |
+| SSS-Class Revival Hunter ch. 153 | 103 | **92** | 21 | 10 |
+| Teenage Mercenary ch. 233 | 140 | **108** | 37 | 2 |
+| Under the Oak Tree ch. 10 | 131 | **104** | 31 | 6 |
+| Neo man Boindan Mariya ch. 3 | 177 | **129** | 57 | 8 |
+| Nán Hào Shàng Fēng ch. 3 | 41 | **41** | 0 | 0 |
+| Their Story ch. 3 | 8 | **8** | 0 | 0 |
+
+Lookism 202–204 (the case that started spec 28): "YOUR LITTLE BROTHER'S HERE" is now in the same image as the man in the green jacket, and "YOUR REACTION IS MAKING ME SAD.." with "THIS IS BAD" joined the panel above. Eleceed's "EXCUSE ME... MR. CAT?" is with the boy calling the cat (and his earlier shout, "MR. CAT!", is with the cat, below). A chapter's title card stays its own image (too far from the next panel). Every before/after is in the spec's output folder (`checks/28/`), made with `benchmarks/scripts/panels_check.py`.
+
+**Eleceed ch. 2:** "MR. CAT!" was an image of its own, before the cat. Now it's in the cat's image.
+
+![Eleceed, MR. CAT! joined to the cat](images/webtoons/7-bubble-joins-its-speaker.webp)
+
+**Eleceed ch. 2:** the white strip under panel 21 was one "panel" holding 3 bubbles. It's split between them: "Ah. Yessir…" joins its speaker's panel (whole, and no longer shown twice), and the other two stay together.
+
+![Eleceed, a strip of bubbles split between two panels](images/webtoons/8-bubble-split-between-panels.webp)
+
+**Lookism ch. 553:** two floating bubbles and the man running were 3 images. Now they're one.
+
+![Lookism, floating bubbles joined to the panel below](images/webtoons/9-floating-bubbles-joined.webp)
+
 ## Limits
 
 | Limit | Details |
 |---|---|
 | Slower than manga | 5–100 s per chapter (most about 1 minute), vs about 11 s for a manga chapter. The strip is 3,000–280,000 px tall. |
 | Memory | Peak 1.3–3.2 GB. The whole chapter is held as one image. |
-| Floating speech bubbles | Bubbles in the white space between panels ("MR. CAT!") come out as their own images. Fine for reading and video. |
+| Floating speech bubbles | Joined to the panel of the character saying them (spec 28, above). A bubble far from every panel, or one that would make an image taller than 2 phone screens, stays its own image. |
 | Soft-edged panels Magi misses | Recovered by the safety net, but neighbors can come out as one slice (split into screen-sized pieces if it's very tall) |
 | Video text | A strip is far too tall for Magi to read its text in one go, so Images To Video reads the text from the panels instead (slower than manga, where the text is read from whole pages). |
 | Scanlator pages | Credits and ad pages become panels, the same as with manga |

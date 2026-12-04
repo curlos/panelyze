@@ -13,8 +13,8 @@ from utils import open_directory, open_picker
 # "No" is saved as "" (no comic file), but a dropdown choice with an empty key shows nothing in the box, so it's "no" there.
 CBZ_DESCRIPTIONS = {
     "no": "",
-    "small": "For phones and tablets, about 10x smaller",
-    "full": "The images as they are",
+    "small": "For phones and tablets. Smaller for big PNG pages (about 3x), not much for pages that are already small",
+    "full": "The images as they are. For upscaled chapters you want to zoom into (4K, 8K): Small shrinks them to tablet size",
 }
 REPO_URL = "https://github.com/curlos/panelyze"
 # Straight to a new issue (with the "Something went wrong" template).
@@ -164,6 +164,7 @@ class AppSettingsView(ft.Container):
                 "save_as_cbz", "" if e.data == "no" else e.data
             ),
             descriptions=CBZ_DESCRIPTIONS,
+            help_key="save_as_cbz",
         )
         comic_file_section = get_section(
             ".cbz files",

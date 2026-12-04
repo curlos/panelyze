@@ -1776,7 +1776,7 @@ def save_folder_as_cbz(
     """
     Save the images in "folder" (and its folders, e.g. one for each page) as a comic file, "<folder>.cbz" next to it, in reading order. Comic reader apps (e.g. Panels on iPhone and iPad, Mihon on Android) open it like a book. Returns its path, or None if there were no images.
 
-    "size" is "full" (the images as they are) or "small" (WebP sized for phones and tablets, and grayscale for black and white pages: a chapter is about 15-25 MB instead of 150-250 MB).
+    "size" is "full" (the images as they are) or "small" (WebP 85 sized for phones and tablets, and grayscale for black and white pages; a page that would come out bigger is kept as it is. Measured 2026-12-04: Shachou ch. 3's PNG pages went from 27.4 MB to 8.8 MB, upscaled WebP panels only from 44.8 to 37.7 MB, and small JPG pages from 3.3 to 3.2 MB, where WebP alone would have made them 4.1 MB).
 
     A "ComicInfo.xml" inside tells reader apps that read it how to show the images (see "get_comic_info"). "reading_direction" is the one picked in the app, or for "auto" (or None), the one saved next to the images.
     """
@@ -1801,10 +1801,12 @@ def save_folder_as_cbz(
         with zipfile.ZipFile(f"{cbz_path}.tmp", "w", zipfile.ZIP_STORED) as cbz:
             for number, image_path in enumerate(image_paths, start=1):
                 # Numbered with zeros in front (0001, 0002, ...), so every reader app keeps them in order.
-                if size == "small":
-                    cbz.writestr(
-                        f"{number:04d}.webp", get_small_comic_file_image(image_path)
-                    )
+                small_image = (
+                    get_small_comic_file_image(image_path) if size == "small" else None
+                )
+                # A small image that came out bigger than the original (e.g. a small JPG download) isn't used: the original is.
+                if small_image and len(small_image) < os.path.getsize(image_path):
+                    cbz.writestr(f"{number:04d}.webp", small_image)
                 else:
                     cbz.write(
                         image_path, f"{number:04d}{os.path.splitext(image_path)[1]}"
@@ -1868,7 +1870,7 @@ def get_small_comic_file_image(image_path):
 
         output = io.BytesIO()
         # "method=4" (Pillow's default) is about 3x faster than 6, for files about 1% bigger.
-        image.save(output, "WEBP", quality=85, method=4)
+        image.save(output, "WEBP", quality=WEBP_QUALITY, method=4)
         return output.getvalue()
 
 

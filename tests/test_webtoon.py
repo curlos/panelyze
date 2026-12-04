@@ -6,7 +6,9 @@ import pytest
 from tests.fake_pages import drawn_page
 from magi import (
     Magi,
+    get_share_inside,
     get_webtoon_safety_net,
+    join_floating_bubbles,
     join_webtoon_strip,
     looks_like_webtoon,
     remove_junk_panels,
@@ -34,7 +36,8 @@ def fake_magi_that_sees(strip, true_panels):
     """
     magi = Magi()
 
-    def find_panels(windows, reading_direction="rtl"):
+    def find_panels(windows, reading_direction="rtl", bring_back_panels=True):
+        assert not bring_back_panels
         results = []
         for window in windows:
             top = (window.ctypes.data - strip.ctypes.data) // strip.strides[0]
@@ -359,3 +362,127 @@ def test_soft_art_no_other_panel_shows_is_kept():
     assert sorted(
         remove_repeated_webtoon_panels(strip, [big_panel, petal], [])
     ) == sorted([big_panel, petal])
+
+
+# Spec 28: a 100 px wide strip with a panel, a bubble-only panel holding 2 bubbles, and another panel.
+TOP = [0, 0, 100, 300]
+BUBBLES_ONLY = [0, 310, 100, 400]
+BOTTOM = [0, 410, 100, 700]
+TOP_CHARACTER = [20, 50, 80, 250]
+BOTTOM_CHARACTER = [20, 450, 80, 650]
+FIRST_BUBBLE = [10, 315, 90, 340]
+SECOND_BUBBLE = [10, 370, 90, 395]
+
+
+def test_each_floating_bubble_joins_the_panel_of_whoever_says_it():
+    # The first bubble is said by the character in the top panel, the second by the one in the bottom panel.
+    links = [(True, TOP_CHARACTER, None), (True, BOTTOM_CHARACTER, None)]
+
+    panels = join_floating_bubbles(
+        blank(1000, 100),
+        [TOP, BUBBLES_ONLY, BOTTOM],
+        [FIRST_BUBBLE, SECOND_BUBBLE],
+        links,
+        [TOP_CHARACTER, BOTTOM_CHARACTER],
+    )
+
+    # Cut between the two bubbles (never through one), each piece joined to its speaker's panel.
+    assert panels == [[0, 0, 100, 352], [0, 352, 100, 700]]
+
+
+def test_a_bubble_with_no_speaker_joins_the_panel_below():
+    links = [(True, None, None), (True, None, None)]
+
+    panels = join_floating_bubbles(
+        blank(1000, 100),
+        [TOP, BUBBLES_ONLY, BOTTOM],
+        [FIRST_BUBBLE, SECOND_BUBBLE],
+        links,
+        [TOP_CHARACTER, BOTTOM_CHARACTER],
+    )
+
+    assert panels == [TOP, [0, 310, 100, 700]]
+
+
+def test_a_bubble_far_from_every_panel_stays_its_own_image():
+    # Like a chapter's title card: far above the panel it would join (650 px, over half the strip's width). Joined, the image would still be short enough: only the gap keeps them apart.
+    far_away = [0, 800, 1000, 850]
+    bubble = [100, 810, 900, 840]
+    links = [(True, None, None)]
+
+    panels = join_floating_bubbles(
+        blank(2000, 1000), [far_away, [0, 1500, 1000, 1800]], [bubble], links, []
+    )
+
+    assert panels == [[0, 1500, 1000, 1800], far_away]
+
+
+def test_a_panel_with_a_character_is_not_bubble_only():
+    # The bubble is said by the top character, and BOTTOM would fit joined to TOP on this wider strip: only the character in it keeps it apart.
+    links = [(True, TOP_CHARACTER, None)]
+
+    panels = join_floating_bubbles(
+        blank(1000, 400),
+        [TOP, BOTTOM],
+        [[10, 420, 90, 440]],
+        links,
+        [TOP_CHARACTER, BOTTOM_CHARACTER],
+    )
+
+    assert panels == [TOP, BOTTOM]
+
+
+def test_bubbles_said_in_crossing_order_are_each_shown_once():
+    # The upper bubble is said by the bottom character and the lower one by the top character: joining both ways would put both bubbles in both images.
+    links = [(True, BOTTOM_CHARACTER, None), (True, TOP_CHARACTER, None)]
+
+    panels = join_floating_bubbles(
+        blank(1000, 100),
+        [TOP, BUBBLES_ONLY, BOTTOM],
+        [FIRST_BUBBLE, SECOND_BUBBLE],
+        links,
+        [TOP_CHARACTER, BOTTOM_CHARACTER],
+    )
+
+    for bubble in (FIRST_BUBBLE, SECOND_BUBBLE):
+        assert sum(get_share_inside(bubble, panel) > 0 for panel in panels) == 1
+
+
+def test_a_bubble_whose_speaker_is_too_far_joins_the_panel_its_tail_points_into():
+    # The speaker's panel is far above (the joined image would be over 2 phone screens tall); the tail points into the bottom panel.
+    far_top = [0, 0, 100, 300]
+    near_top = [0, 330, 100, 600]
+    bubbles_only = [0, 610, 100, 700]
+    bottom = [0, 710, 100, 900]
+    bubble = [10, 620, 90, 690]
+    tail = [40, 712, 50, 730]
+    speaker = [20, 20, 80, 280]
+    links = [(True, speaker, tail)]
+
+    panels = join_floating_bubbles(
+        blank(1000, 100),
+        [far_top, near_top, bubbles_only, bottom],
+        [bubble],
+        links,
+        [speaker, [20, 350, 80, 580], [20, 730, 80, 880]],
+    )
+
+    assert panels == [far_top, near_top, [0, 610, 100, 900]]
+
+
+def test_a_scenery_panel_with_a_line_from_someone_off_panel_is_not_bubble_only():
+    strip = blank(1500, 1000)
+    scenery = [0, 310, 1000, 900]
+    # Art (not white) fills the panel around the line.
+    strip[320:890, 10:990] = 90
+    line = [400, 500, 600, 560]
+
+    panels = join_floating_bubbles(
+        strip,
+        [[0, 0, 1000, 300], scenery, [0, 910, 1000, 1500]],
+        [line],
+        [(True, None, None)],
+        [],
+    )
+
+    assert scenery in panels

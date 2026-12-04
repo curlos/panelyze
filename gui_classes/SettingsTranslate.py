@@ -82,6 +82,7 @@ class SettingsTranslate(SettingsBase):
             on_change=lambda e: self.change_setting(
                 "translate_keep_honorifics", e.data
             ),
+            help_key="translate_keep_honorifics",
         )
         # The models that can see the page check who's speaking and fix reading mistakes from it. Without it, they're faster. Hidden for models that can't see images.
         self.send_page_image_checkbox = WrappingCheckbox(
@@ -90,6 +91,7 @@ class SettingsTranslate(SettingsBase):
             on_change=lambda e: self.change_setting(
                 "translate_send_page_image", e.data
             ),
+            help_key="translate_send_page_image",
         )
         self.manage_models_list = ft.Column(spacing=10)
         # The bundled fonts, so each can be shown in itself (Flet finds them in the "assets" folder).
