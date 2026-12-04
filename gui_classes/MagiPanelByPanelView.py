@@ -44,6 +44,8 @@ class MagiPanelByPanelView(JobView):
             settings_container=ft.Container(
                 content=ft.Column(
                     controls=[
+                        # Room inside the scrolling column for the dropdown's label, which sits above its border: the column cuts off what's above its top edge (the other tabs put their padding inside it, see "SettingsBase.get_full_content").
+                        ft.Container(height=0),
                         get_reading_direction_dropdown(
                             parent_gui.page
                         ).with_description(),
@@ -53,6 +55,7 @@ class MagiPanelByPanelView(JobView):
                             on_change=lambda e: storage.set(
                                 "group_panels_by_page", e.data == "true"
                             ),
+                            help_key="group_panels_by_page",
                         ),
                         WrappingCheckbox(
                             label="Show full characters (can include parts of nearby panels)",
@@ -60,6 +63,15 @@ class MagiPanelByPanelView(JobView):
                             on_change=lambda e: storage.set(
                                 "show_full_characters", e.data == "true"
                             ),
+                            help_key="show_full_characters",
+                        ),
+                        WrappingCheckbox(
+                            label="Skip text outside panels, except titles (for series with notes in the margins)",
+                            value=storage.get("skip_side_text"),
+                            on_change=lambda e: storage.set(
+                                "skip_side_text", e.data == "true"
+                            ),
+                            help_key="skip_side_text",
                         ),
                         WrappingCheckbox(
                             label="Split very tall panels for phones (never through text)",
@@ -67,6 +79,7 @@ class MagiPanelByPanelView(JobView):
                             on_change=lambda e: storage.set(
                                 "split_tall_panels", e.data == "true"
                             ),
+                            help_key="split_tall_panels",
                         ),
                         WrappingCheckbox(
                             label="Split into panels again even if already split",
@@ -74,6 +87,7 @@ class MagiPanelByPanelView(JobView):
                             on_change=lambda e: storage.set(
                                 "split_panels_again", e.data == "true"
                             ),
+                            help_key="split_panels_again",
                         ),
                         # Panels ignores the comic file's "one image at a time" marking (see "get_comic_info").
                         ft.Text(
@@ -87,7 +101,7 @@ class MagiPanelByPanelView(JobView):
                     scroll=ft.ScrollMode.ALWAYS,
                 ),
                 width=350,
-                padding=ft.padding.only(left=10, top=5, right=10),
+                padding=ft.padding.only(left=10, right=10),
             ),
             output_setting_key="output_directory_panel_by_panel",
         )
@@ -95,13 +109,14 @@ class MagiPanelByPanelView(JobView):
         directories.get_extra_input_summary = self.get_already_split_summary
         # The settings that change the panels change which chapters are already split.
         for setting in directories.settings_container.content.controls:
-            # A dropdown shown with its description (see "with_description") is the first in its column.
-            control: Any = (
-                setting.controls[0]
-                if isinstance(setting, ft.Column)
-                and isinstance(setting.controls[0], ft.Dropdown)
-                else setting
-            )
+            # A dropdown shown with its description (see "with_description") is the first in its column, or the first in that column's first row when it has a "?" next to it.
+            control: Any = setting
+            if isinstance(setting, ft.Column):
+                first = setting.controls[0]
+                if isinstance(first, ft.Row):
+                    first = first.controls[0]
+                if isinstance(first, ft.Dropdown):
+                    control = first
             if isinstance(control, WrappingCheckbox):
                 # Its box and its label each call the same handler.
                 control.on_checkbox_change = control.checkbox.on_change = refresh_after(
@@ -211,6 +226,7 @@ class MagiPanelByPanelView(JobView):
         else:
             magi = get_magi()
             magi.show_full_characters = bool(storage.get("show_full_characters"))
+            magi.skip_side_text = bool(storage.get("skip_side_text"))
             magi.split_tall_panels = bool(storage.get("split_tall_panels"))
             magi.get_panels_for_chapter(
                 image_folder,
@@ -255,6 +271,7 @@ def get_panels_info(image_folder, images, storage, group_by_page, read_text):
         # On "Automatic", the direction a download saved next to the pages decides the order.
         "saved_reading_direction": read_saved_reading_direction(image_folder),
         "show_full_characters": bool(storage.get("show_full_characters")),
+        "skip_side_text": bool(storage.get("skip_side_text")),
         "split_tall_panels": bool(storage.get("split_tall_panels")),
         "group_by_page": group_by_page,
         "read_text": bool(read_text),

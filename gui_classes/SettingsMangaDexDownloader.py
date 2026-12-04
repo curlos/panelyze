@@ -201,6 +201,7 @@ class SettingsMangaDexDownloader(SettingsBase):
                     on_change=lambda e: self.toggle_setting_element_visibility(
                         e, self.web_page_min_size_textfield, "use_web_page_min_size"
                     ),
+                    help_key="use_web_page_min_size",
                 ),
                 self.web_page_min_size_textfield,
             ]

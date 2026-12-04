@@ -53,6 +53,7 @@ class SettingsImagesToVideo(
                 "9:16": "For TikTok, Shorts and Reels",
                 "1:1": "",
             },
+            help_key="video_aspect_ratio",
         )
 
         self.video_extensions_dropdown = DropdownTextOptions(

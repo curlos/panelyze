@@ -118,13 +118,14 @@ def test_smoothing_is_only_shown_for_standard(make_gui):
     model = next(
         c for c in controls if isinstance(c, ft.Dropdown) and c.label == "Upscale Model"
     )
-    # The smoothing dropdown with its description under it.
+    # The smoothing dropdown with its description under it (the dropdown is in a row with its "?").
     smoothing = next(
         c
         for c in controls
         if isinstance(c, ft.Column)
         and c.controls
-        and getattr(c.controls[0], "label", None) == "Smoothing"
+        and isinstance(c.controls[0], ft.Row)
+        and getattr(c.controls[0].controls[0], "label", None) == "Smoothing"
     )
     assert smoothing.visible
 

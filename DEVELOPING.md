@@ -121,7 +121,7 @@ Before a release, run the **Clean Mac check** on GitHub (`gh workflow run clean-
 
 ## Magi models
 
-- **Pages to Panels uses only the part of Magi that finds panels** (87 MB instead of 2 GB, about 18x faster than running the full model, same panels).
+- **Pages to Panels uses only the part of Magi that finds panels** (88 MB instead of 2 GB, about 18x faster than running the full model, same panels).
 - **Images to Video reads text with the full Magi v2 model.** It's downloaded the first time it's needed. Both Magi models run on the GPU when there is one (the Mac GPU, or an NVIDIA or AMD GPU), and on the CPU otherwise. Only the dialogue is read (sound effects are skipped), one image at a time and 8 lines at a time, which measured fastest.
 - **When the Pipeline also makes a video, Pages to Panels reads the text on the whole pages** (much faster than reading every panel) and saves it as `panel-text.json` next to the panels. Upscale carries it along, and Images to Video uses it instead of running Magi again (not when highlighting text boxes, which needs the boxes on each panel).
 - Magi v1 and v3 were also measured. v1 found slightly different panels, and v3 was much slower (about 15–38 seconds per page) and marks every text as dialogue.

@@ -15,6 +15,7 @@ ONE_PANEL = {"panels": [[0, 0, 100, 100]]}
 
 def get_magi_with_fake_panels(monkeypatch):
     magi = Magi.__new__(Magi)
+    magi.show_full_characters = False
     monkeypatch.setattr(
         magi, "predict_panels", lambda pages, reading_direction: [TWO_PANELS, ONE_PANEL]
     )
@@ -96,9 +97,11 @@ def test_the_temporary_page_folders_are_cleaned_up(tmp_path, monkeypatch):
 def test_group_by_page_is_off_by_default_and_the_checkbox_saves_it(make_gui):
     gui = make_gui()
     view = gui.MagiPanelByPanelView
-    checkbox = view.pick_input_output_directories_container.settings_container.content.controls[
-        1
-    ].checkbox
+    from tests.test_mangadex_folders import find_checkbox
+
+    checkbox = cast(
+        Any, find_checkbox(view, "Group panels by page (one folder for each page)")
+    ).checkbox
 
     assert gui.page.client_storage.get("group_panels_by_page") is False
     assert checkbox.value is False
@@ -260,9 +263,14 @@ def test_show_full_characters_is_off_by_default_and_is_passed_to_magi(
 
     gui = make_gui()
     view = gui.MagiPanelByPanelView
-    checkbox = view.pick_input_output_directories_container.settings_container.content.controls[
-        2
-    ].checkbox
+    from tests.test_mangadex_folders import find_checkbox
+
+    checkbox = cast(
+        Any,
+        find_checkbox(
+            view, "Show full characters (can include parts of nearby panels)"
+        ),
+    ).checkbox
     fake_magi = SimpleNamespace(
         show_full_characters=None, get_panels_for_chapter=lambda *args, **kwargs: None
     )
@@ -278,6 +286,38 @@ def test_show_full_characters_is_off_by_default_and_is_passed_to_magi(
     checkbox.on_change(fake_event(data="true"))
     view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
     assert fake_magi.show_full_characters is True
+
+
+def test_skip_side_text_is_off_by_default_and_its_checkbox_is_passed_to_magi(
+    make_gui, tmp_path, monkeypatch
+):
+    import magi as magi_module
+
+    gui = make_gui()
+    view = gui.MagiPanelByPanelView
+    from tests.test_mangadex_folders import find_checkbox
+
+    checkbox = find_checkbox(
+        view,
+        "Skip text outside panels, except titles (for series with notes in the margins)",
+    ).checkbox
+    fake_magi = SimpleNamespace(
+        skip_side_text=None,
+        show_full_characters=None,
+        get_panels_for_chapter=lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(magi_module, "get_magi", lambda: fake_magi)
+    chapter = tmp_path / "Manga" / "Ch 1"
+    chapter.mkdir(parents=True)
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
+
+    assert checkbox.value is False and checkbox.on_change is not None
+    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
+    assert fake_magi.skip_side_text is False
+
+    checkbox.on_change(fake_event(data="true"))
+    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
+    assert fake_magi.skip_side_text is True
 
 
 def test_split_tall_panels_is_on_by_default_and_its_checkbox_is_passed_to_magi(

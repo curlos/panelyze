@@ -47,6 +47,7 @@ def get_reading_direction_dropdown(page):
         value=page.client_storage.get("reading_direction") or "auto",
         on_change=lambda e: save_reading_direction(page, dropdown, e.data),
         descriptions=READING_DIRECTION_DESCRIPTIONS,
+        help_key="reading_direction",
     )
     # Fit the choices to the box. Otherwise they're as wide as the longest one, which pushes the arrow out of the box.
     dropdown.options_fill_horizontally = True

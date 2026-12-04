@@ -48,3 +48,23 @@ Panel 16 has only "...!", which used to crash the voice-over. It's now skipped a
 | **Total** | **7 min 49 s** |
 
 After this run, Panel-By-Panel got faster (8 lines at a time), and Upscale got about 4× faster (31 s). The download isn't worth speeding up.
+
+## Text order inside a panel (spec 35 C)
+
+The lines in a panel are now read row by row: a bubble comes before what's right below it, and a name caption is read last. This is the order Images to Video highlights and voices them in (and the Pipeline's text). See [spec 35](../specs/35-panels-without-repeats-and-closer-shots.md).
+
+Shachou ch. 3 page 1: the name caption was read 6th, before the line right above it. Now it's read last.
+
+![Shachou ch. 3 page 1, the text order before and after](images/text-order/1-shachou-ch3-caption-read-last.webp)
+
+One Piece ch. 567 page 11: the bubble is now read before the sound effect drawn below it.
+
+![One Piece ch. 567 page 11, the bubble read before the sound effect below it](images/text-order/2-one-piece-567-bubble-before-sound.webp)
+
+Shachou ch. 2 page 11: "HAAH?!" is now read before the sound effect at the bottom of the panel.
+
+![Shachou ch. 2 page 11, the bubble read before the sound effect below it](images/text-order/3-shachou-ch2-bubble-before-sound.webp)
+
+Shachou ch. 3 page 6: the small "4th" title is now read before the long caption below it.
+
+![Shachou ch. 3 page 6, the title read before the caption below it](images/text-order/4-shachou-ch3-title-before-caption.webp)

@@ -43,6 +43,7 @@ class SettingsUpscaleImages(SettingsBase):
             value=str(self.page.client_storage.get("noise_level")),
             on_change=lambda e: self.change_setting("noise_level", e.data),
             descriptions=SMOOTHING_DESCRIPTIONS,
+            help_key="noise_level",
         )
         self.smoothing_column = self.smoothing_dropdown.with_description()
         self.show_smoothing_only_for_standard(
@@ -59,6 +60,7 @@ class SettingsUpscaleImages(SettingsBase):
                 value=get_upscale_model(self.page.client_storage),
                 on_change=self.change_upscale_model,
                 descriptions=UPSCALE_MODEL_DESCRIPTIONS,
+                help_key="upscale_model",
             ).with_description(),
             # Panelyze picks how much to upscale each image (see "get_upscale_ratio" in utils.py), so every image comes out this sharp.
             DropdownTextOptions(
@@ -70,6 +72,7 @@ class SettingsUpscaleImages(SettingsBase):
                 value=str(self.page.client_storage.get("sharpness")),
                 on_change=lambda e: self.change_setting("sharpness", e.data),
                 descriptions=SHARPNESS_DESCRIPTIONS,
+                help_key="sharpness",
             ).with_description(),
             self.smoothing_column,
         ]

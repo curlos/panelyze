@@ -608,6 +608,29 @@ def test_a_small_comic_file_has_webp_images_sized_for_tablets_and_grayscale_for_
     assert color.size == (500, 400) and color.mode == "RGB"
 
 
+def test_a_small_comic_file_keeps_a_page_as_it_is_when_its_webp_would_be_bigger(
+    tmp_path,
+):
+    import zipfile
+
+    import numpy as np
+    from PIL import Image
+
+    from utils import save_folder_as_cbz
+
+    chapter = tmp_path / "Ch 1"
+    chapter.mkdir()
+    # Noise saved as a very small JPG: as WebP 85 it would be several times bigger.
+    noise = np.random.default_rng(0).integers(0, 255, (300, 300, 3), dtype=np.uint8)
+    Image.fromarray(noise).save(chapter / "01.jpg", quality=10)
+
+    cbz_path = save_folder_as_cbz(str(chapter), size="small")
+    assert cbz_path is not None
+    with zipfile.ZipFile(cbz_path) as cbz:
+        assert cbz.namelist() == ["0001.jpg"]
+        assert cbz.read("0001.jpg") == (chapter / "01.jpg").read_bytes()
+
+
 def make_comic_file(path, entries):
     """
     A comic file (a zip) with "entries" as {path inside the file: content}.

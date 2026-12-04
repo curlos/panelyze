@@ -53,6 +53,59 @@ def test_show_full_characters_always_fits_the_whole_character():
     assert grown == [[0, 0, 100, 160], BOTTOM_PANEL]
 
 
+def test_a_character_within_the_limit_never_pulls_in_another_panels_text_even_whole():
+    # The character reaches 15 px into the bottom panel (within the limit), past a small bubble of the bottom panel's own.
+    character = [20, 10, 80, 125]
+    bottom_panels_bubble = [30, 114, 70, 122]
+
+    grown = get_grown_panels(
+        [TOP_PANEL, BOTTOM_PANEL], [bottom_panels_bubble], [character]
+    )
+
+    assert grown == [TOP_PANEL, BOTTOM_PANEL]
+
+
+def test_show_full_characters_pulls_in_another_panels_text_to_show_the_character():
+    # Like Kishimoto's legs in Shachou ch. 40 page 1: the character runs down into the bottom panel, past a bubble of the bottom panel's own. The setting shows the whole character anyway, and the bubble whole.
+    character = [20, 10, 80, 160]
+    bottom_panels_bubble = [30, 120, 70, 140]
+
+    grown = get_grown_panels(
+        [TOP_PANEL, BOTTOM_PANEL],
+        [bottom_panels_bubble],
+        [character],
+        character_growth_limit=None,
+    )
+
+    assert grown == [[0, 0, 100, 160], BOTTOM_PANEL]
+
+
+def test_show_full_characters_never_cuts_another_panels_text():
+    # The character ends halfway down a bubble of the bottom panel: the bubble is taken whole, with its margin.
+    character = [20, 10, 80, 160]
+    bottom_panels_bubble = [30, 150, 70, 170]
+
+    grown = get_grown_panels(
+        [TOP_PANEL, BOTTOM_PANEL],
+        [bottom_panels_bubble],
+        [character],
+        character_growth_limit=None,
+    )
+
+    assert grown == [[0, 0, 100, 182], BOTTOM_PANEL]
+
+
+def test_a_character_growing_past_text_in_no_panel_fits_the_text_whole():
+    # The character reaches 20 px below the top panel, cutting a caption in no panel (below it), which is then fitted whole.
+    character = [20, 10, 80, 120]
+    caption = [10, 115, 50, 125]
+
+    grown = get_grown_panels([TOP_PANEL, [0, 140, 100, 240]], [caption], [character])
+
+    # With the margin for its outline, as for any text (the crop stops at the page's edge).
+    assert grown[0] == [-2, 0, 100, 137]
+
+
 def test_text_and_characters_inside_their_panel_change_nothing():
     grown = get_grown_panels(
         [TOP_PANEL, BOTTOM_PANEL], [[10, 10, 50, 30]], [[10, 120, 60, 200]]

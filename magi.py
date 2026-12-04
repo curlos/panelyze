@@ -35,15 +35,49 @@ MAGI_MODEL_PAGE_URL = "https://huggingface.co/ragavsachdeva/magiv2"
 MAGI_MODEL_DIRECTORY = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "magi_model"
 )
-# Only the parts of Magi that find panels (87 MB instead of 2 GB). Built from the full model by "build_panels_model_file".
+# Only the parts of Magi that find panels (88 MB instead of 2 GB). Built from the full model by "build_panels_model_file".
 PANELS_MODEL_FILE = os.path.join(MAGI_MODEL_DIRECTORY, "panels_fp16.safetensors")
 PANELS_MODEL_PARTS = (
     "detection_transformer.",
     "bbox_predictor.",
     "class_labels_classifier.",
+    # Three tiny parts (about 1 MB) that say who says each text, where its tail is, and whether it's dialogue, from what finding the panels already computed (see "get_text_links").
+    "text_character_matching_head.",
+    "text_tail_matching_head.",
+    "is_this_text_a_dialogue.",
 )
+# Magi's own thresholds for those links (see "predict_detections_and_associations" in "magi_model/modelling_magiv2.py").
+TAIL_DETECTION_THRESHOLD = 0.34
+SPEAKER_THRESHOLD = 0.35
+TAIL_THRESHOLD = 0.3
+DIALOGUE_THRESHOLD = 0.5
 # How sure Magi has to be that something is a panel (the same value Magi uses itself).
 PANEL_DETECTION_THRESHOLD = 0.2
+# A panel Magi left out comes back if at least this share of it is in no other panel (see "bring_back_lost_panels"). On the spec 49 test pages, real panels Magi left out had 40–49% in no panel; a strip along the top of a panel already kept had 26%.
+LOST_ART_MIN_SHARE = 0.3
+# The last step shows anything still in no image (see "show_lost_content"). A panel box Magi scored at least this can be added for it: Kingdom ch. 827 page 14's small "WHAT?!" panel was 0.13.
+LOST_PANEL_MIN_SCORE = 0.1
+# A character whose box is shorter than this share of the page's width on its shortest side is a speck, not content (a 26 x 28 px mark in Skip Beat ch. 2).
+LOST_CHARACTER_MIN_SIZE = 0.04
+# A line that gets its own image is shown with this share of its size around it on each side, so its speech bubble shows too.
+LOST_LINE_MARGIN = 0.25
+# Drawing in a box Magi barely saw as a panel is shown when at least this share of the box is in no image, and at least "LOST_DRAWING_MIN_DETAIL" of that part is drawing. On the spec 49 test chapters, real misses were 21–32% drawing (Fullmetal Alchemist ch. 2 page 18's faded tall panel, Kimi ni Todoke ch. 2 page 41's hair at the edge); blank margins, gutters and black bars were 0–2.6%.
+LOST_DRAWING_MIN_SHARE = 0.1
+LOST_DRAWING_MIN_DETAIL = 0.1
+# Thinner than this share of the page's width, a part in no image is a panel's border just past an image's edge, not drawing that's missing.
+LOST_DRAWING_MIN_THICKNESS = 0.01
+# An image grows to show missing drawing only if that adds at most this share of its size. More is a panel of its own (Ashita no Joe ch. 2 page 15's small panel under another): it gets its own image instead of being joined to the one next to it.
+LOST_DRAWING_MAX_GROWTH = 0.5
+# Text that isn't dialogue is a title (and shown, see "show_lost_content") when the gap to the image right below it is at most this share of the page's height. On the spec 49 test chapters, every strip and page title (Tomo-chan, Death Fate) was within 5%.
+TITLE_MAX_GAP = 0.05
+# A character's drawing in no image is shown when at least this share of its box is in no image (see "LOST_DRAWING_MIN_SHARE" for a box Magi barely saw). Smaller, as a character's box is tight around it: Kamisama Hajimemashita ch. 2 page 18's man lost his mouth and chin, 5% of his box.
+LOST_CHARACTER_DRAWING_MIN_SHARE = 0.02
+# With "Skip text outside panels", an image narrower than this share of the page, mostly beside the others, is a strip of side text and is dropped (Tonikaku Kawaii's blurbs: 5%, Yotsuba to!'s: 6-7%).
+SIDE_TEXT_MAX_WIDTH = 0.1
+# A box Magi left out that's around several kept panels doesn't come back for a lost line when at least this share of it is inside them: it's those panels found again (Trigun ch. 2 page 21: 92%), not a real panel (Ouran ch. 2 page 33: 53%, Shachou ch. 1 page 4's boss: 58%).
+LOST_LINE_BOX_MAX_COVERED = 0.75
+# With "Show full characters", an image beside a character's own image is trimmed only when what it loses is at least this much inside hers, so nothing is lost (Kamisama Hajimemashita ch. 2 page 18's bottom image: 87%, the rest a blank edge).
+TRIM_MIN_INSIDE = 0.8
 # How sure Magi has to be that something is text or a character before a panel grows to fit it.
 TEXT_AND_CHARACTER_DETECTION_THRESHOLD = 0.3
 # The most of another panel a panel may take when it grows to fit a speech bubble or character sticking out of it. Across 25 test chapters, 30% never pulled in another panel's dialogue, while 70% did 17 times. 40% let Japanese captions in the page margin swallow panels again, and showed some characters twice (see "benchmarks/panel-cropping.md").
@@ -62,6 +96,10 @@ WEBTOON_IMAGE_HEIGHT_RATIO = 2.5
 FOUR_KOMA_MIN_WIDTH_SHARE = 0.8
 # A phone screen is about 19.5 x 9, so about 2.17 times taller than wide.
 PHONE_SCREEN_HEIGHT_RATIO = 2.17
+# A webtoon panel is bubble-only if at most this share of it, outside its bubbles, isn't white (see "join_floating_bubbles"). On Lookism ch. 553 and Eleceed ch. 2, bubble-only panels had 0-5%; art with a bubble had 30-90%.
+BUBBLE_ONLY_MAX_ART = 0.1
+# A speech bubble between webtoon panels only joins a panel at most this far from it, as a share of the strip's width (see "join_floating_bubbles"). Further away, it's not a bubble floating next to its speaker (e.g. a chapter's title card).
+FLOATING_BUBBLE_MAX_GAP = 0.5
 # Panels taller than this many phone screens are split into screen-sized pieces (see "split_tall_panel"). Across 10 webtoon chapters, 17 of 1,178 panels were; no manga panel comes close.
 TALL_PANEL_SCREENS = 2
 # A panel whose lightest and darkest pixels (ignoring the 1% at each end) are closer than this, out of 255, is blank (see "remove_junk_panels").
@@ -264,7 +302,7 @@ def load_full_magi_model():
 
 def build_panels_model_file():
     """
-    Save just the panel-finding parts of the full Magi model into "PANELS_MODEL_FILE" (87 MB, half precision). The Mac app build bundles this file. When running from source, it's built automatically the first time it's needed.
+    Save just the panel-finding parts of the full Magi model into "PANELS_MODEL_FILE" (88 MB, half precision). The Mac app build bundles this file. When running from source, it's built automatically the first time it's needed.
     """
     from safetensors.torch import save_file
 
@@ -282,9 +320,13 @@ def build_panels_model_file():
     os.replace(PANELS_MODEL_FILE + ".tmp", PANELS_MODEL_FILE)
 
 
-def load_panels_magi_model():
+def load_panels_magi_model(rebuild_if_incomplete=True):
+    """
+    The small panels-only Magi model. When running from source, a file from an older version of Panelyze, without all of "PANELS_MODEL_PARTS", is built again (the packaged app's own file can't be).
+    """
     from safetensors.torch import load_file
     from magi_model.modelling_magiv2 import Magiv2Model
+    from utils import is_running_as_packaged_app
 
     if not os.path.exists(PANELS_MODEL_FILE):
         build_panels_model_file()
@@ -298,6 +340,14 @@ def load_panels_magi_model():
     missing_panel_weights = [
         name for name in missing_weights if name.startswith(PANELS_MODEL_PARTS)
     ]
+    if (
+        missing_panel_weights
+        and rebuild_if_incomplete
+        and not is_running_as_packaged_app()
+    ):
+        print("The panels model file is from an older version of Panelyze.")
+        build_panels_model_file()
+        return load_panels_magi_model(rebuild_if_incomplete=False)
     if missing_panel_weights:
         raise RuntimeError(
             f"The panels model file is incomplete ({len(missing_panel_weights)} parts missing). Delete {PANELS_MODEL_FILE} and try again to rebuild it."
@@ -334,8 +384,8 @@ def reorder_page_result_left_to_right(page_result, page_width):
             get_mirrored_boxes(texts, page_width),
             get_mirrored_boxes(panels, page_width),
         )
-        # The text, what it says and whether it's dialogue all have to stay together.
-        for key in ("texts", "ocr", "is_essential_text"):
+        # The text, what it says, whether it's dialogue, and its speaker and tail all have to stay together.
+        for key in ("texts", "ocr", "is_essential_text", "speakers", "tails"):
             values = page_result.get(key)
             if values is not None and len(values) == len(texts):
                 page_result[key] = [values[index] for index in text_order]
@@ -371,6 +421,10 @@ def get_box_area(box):
     return max(0, box[2] - box[0]) * max(0, box[3] - box[1])
 
 
+def get_box_width(box):
+    return max(0, box[2] - box[0])
+
+
 def get_panel_reading_order(panels, reading_direction):
     """
     The indices of "panels" (in manga order, as Magi sorts them) in the order they're read in "reading_direction".
@@ -400,7 +454,8 @@ def get_grown_panels(
     Magi's panel boxes follow the panel borders, so speech bubbles and characters drawn over a border get cut. Each panel grows to fit the text and characters that are its own (they overlap it the most) but stick out of it.
     It doesn't grow when that would take more than "PANEL_GROWTH_LIMIT" of another panel, so a crop never pulls in the next panel and its dialogue. This also skips Japanese captions in the page margin, which Magi finds as text too.
     Dialogue split between panels is always shown whole in one of them, though, because the reader needs the words (see "grow_to_fit").
-    "character_growth_limit=None" always fits the whole character (the "Show full characters" setting).
+    "character_growth_limit=None" always fits the whole character ("Show full characters" on a webtoon; a manga page does it at the end, see "show_lost_content").
+    Growing for a character never cuts text, and within the limit never takes another panel's text (see "get_growth_keeping_text_whole").
     """
     grown_panels = [list(panel) for panel in panels]
     position_in_reading_order = {
@@ -427,7 +482,42 @@ def get_grown_panels(
             default=0,
         )
 
-    def grow_to_fit(box, margin, min_share, limit, always_show_whole=False):
+    def get_panel_of_text(text):
+        overlaps = [get_overlap_area(panel, text) for panel in grown_panels]
+        return overlaps.index(max(overlaps)) if overlaps and max(overlaps) > 0 else None
+
+    def get_growth_keeping_text_whole(index, grown_panel):
+        """
+        A panel growing to fit a character never cuts text: text it reaches is fitted whole too. Within the growth limit it also never takes another panel's text: if it reaches some, even whole, it doesn't grow ("None"). With "Show full characters" (no limit) it does, so the whole character is shown even if another panel's lines are shown again.
+        """
+        while True:
+            reached = [
+                text
+                for text in texts
+                if get_overlap_area(grown_panel, text)
+                > get_overlap_area(grown_panels[index], text)
+            ]
+            if character_growth_limit is not None and any(
+                get_panel_of_text(text) not in (None, index) for text in reached
+            ):
+                return None
+            cut = [
+                text for text in reached if get_share_inside(text, grown_panel) < 0.999
+            ]
+            if not cut:
+                return grown_panel
+            for text in cut:
+                with_margin = get_box_with_margin(text)
+                grown_panel = [
+                    min(grown_panel[0], with_margin[0]),
+                    min(grown_panel[1], with_margin[1]),
+                    max(grown_panel[2], with_margin[2]),
+                    max(grown_panel[3], with_margin[3]),
+                ]
+
+    def grow_to_fit(
+        box, margin, min_share, limit, always_show_whole=False, keep_text_whole=False
+    ):
         overlaps = [get_overlap_area(panel, box) for panel in grown_panels]
         box_area = get_box_area(box)
 
@@ -459,6 +549,15 @@ def get_grown_panels(
             ]
             for index in indices
         }
+        if keep_text_whole:
+            grown = {
+                index: kept
+                for index, grown_panel in grown.items()
+                if (kept := get_growth_keeping_text_whole(index, grown_panel))
+            }
+            indices = [index for index in indices if index in grown]
+            if not indices:
+                return
         share_taken = {
             index: get_share_taken_of_another_panel(index, grown[index])
             for index in indices
@@ -487,9 +586,605 @@ def get_grown_panels(
         grow_to_fit(text, TEXT_MARGIN, 0, PANEL_GROWTH_LIMIT, always_show_whole=True)
 
     for character in characters:
-        grow_to_fit(character, 0, CHARACTER_MIN_SHARE, character_growth_limit)
+        grow_to_fit(
+            character,
+            0,
+            CHARACTER_MIN_SHARE,
+            character_growth_limit,
+            keep_text_whole=True,
+        )
 
     return grown_panels
+
+
+def get_share_inside(box, other_box):
+    """
+    How much of "box" is inside "other_box" (0 to 1).
+    """
+    return get_overlap_area(box, other_box) / (get_box_area(box) or 1)
+
+
+def get_share_covered(box, panels):
+    """
+    How much of "box" is inside any of "panels" together (0 to 1), counting the parts where they overlap once.
+    """
+    from shapely.geometry import box as shape
+    from shapely.ops import unary_union
+
+    if not panels:
+        return 0
+    covered = unary_union([shape(*panel) for panel in panels])
+    return covered.intersection(shape(*box)).area / (get_box_area(box) or 1)
+
+
+def get_box_with_margin(box, margin=TEXT_MARGIN):
+    return [box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin]
+
+
+def get_box_without(box, region, texts_to_keep, texts):
+    """
+    "box" with one edge moved so it no longer overlaps "region": the move that keeps the most of it. "None" if every move would leave out part of "texts_to_keep", cut through one of "texts", or leave less than half of "box".
+    """
+    x0, y0, x1, y1 = box
+    moves = [
+        [x0, y0, x1, min(y1, region[1])],
+        [x0, max(y0, region[3]), x1, y1],
+        [x0, y0, min(x1, region[0]), y1],
+        [max(x0, region[2]), y0, x1, y1],
+    ]
+    allowed = [
+        moved
+        for moved in moves
+        if get_box_area(moved) >= get_box_area(box) / 2
+        and all(get_share_inside(text, moved) >= 0.999 for text in texts_to_keep)
+        and not any(0.001 < get_share_inside(text, moved) < 0.999 for text in texts)
+    ]
+    return max(allowed, key=get_box_area, default=None)
+
+
+def bring_back_lost_panels(panels, dropped, texts, is_dialogue):
+    """
+    Magi leaves out a panel when more than half of it is inside panels it already kept. That's how it skips a panel found twice, but a character drawn across two panels makes a real panel overlap that much too (Shachou ch. 1 page 4: the boss, with 2 lines nobody would see). "dropped" is the boxes it left out (scoring at least "PANEL_DETECTION_THRESHOLD"), best score first. A dropped box comes back when:
+    - It holds dialogue that's in no kept panel ("lost" lines), and isn't around several kept panels and mostly inside them ("LOST_LINE_BOX_MAX_COVERED"). Of the boxes that hold one, the one least inside the kept panels comes back (a box found twice holds more of them).
+    - Or enough of it is in no panel ("LOST_ART_MIN_SHARE"), and it isn't several panels together or mostly one of them.
+    A panel that comes back is trimmed so it doesn't show the kept panels' dialogue. Where a kept panel reaches into it, the overlap is cut from whichever of the two keeps more of itself, if that cuts no dialogue. Only dialogue counts: other text, like a sign, is part of the art. Each trim keeps at least half of the panel as it is then (the boss panel needs two: Magi's box held other panels' lines on two sides).
+    Returns the kept panels with the ones brought back after them, and how many came back.
+    """
+    panels = [list(panel) for panel in panels]
+    kept_count = len(panels)
+    candidates = [list(box) for box in dropped if get_box_area(box) > 0]
+    texts = [list(text) for text, dialogue in zip(texts, is_dialogue) if dialogue]
+
+    def get_lost_texts():
+        return [
+            text
+            for text in texts
+            if all(get_share_inside(text, panel) < 0.5 for panel in panels)
+        ]
+
+    def get_texts_in_no_panel(box):
+        return [
+            text
+            for text in texts
+            if get_share_inside(text, box) >= 0.5
+            and all(get_share_inside(text, panel) < 0.5 for panel in panels)
+        ]
+
+    def bring_back(candidate):
+        candidates.remove(candidate)
+        own_texts = get_texts_in_no_panel(candidate)
+        # The other panels' text, with room for its outline, is trimmed off the panel coming back.
+        for text in texts:
+            if text in own_texts or get_overlap_area(text, candidate) == 0:
+                continue
+            if any(get_share_inside(text, panel) >= 0.5 for panel in panels):
+                trimmed = get_box_without(
+                    candidate, get_box_with_margin(text), own_texts, texts
+                )
+                if trimmed:
+                    candidate = trimmed
+        # Where a kept panel reaches into it, cut the overlap from whichever keeps more of itself.
+        for index, panel in enumerate(panels):
+            overlap = [
+                max(panel[0], candidate[0]),
+                max(panel[1], candidate[1]),
+                min(panel[2], candidate[2]),
+                min(panel[3], candidate[3]),
+            ]
+            if get_box_area(overlap) == 0:
+                continue
+            panel_texts = [
+                text for text in texts if get_share_inside(text, panel) >= 0.5
+            ]
+            options = [
+                (
+                    get_box_without(panel, overlap, panel_texts, texts),
+                    index,
+                ),
+                (
+                    get_box_without(candidate, overlap, own_texts, texts),
+                    None,
+                ),
+            ]
+            options = [
+                (trimmed, which, get_box_area(trimmed) / get_box_area(original))
+                for (trimmed, which), original in zip(options, (panel, candidate))
+                if trimmed
+            ]
+            if options:
+                trimmed, which, _ = max(options, key=lambda option: option[2])
+                if which is None:
+                    candidate = trimmed
+                else:
+                    panels[which] = trimmed
+        panels.append(candidate)
+
+    def holds_several_panels(candidate):
+        return sum(get_share_inside(panel, candidate) >= 0.5 for panel in panels) >= 2
+
+    # Lost lines first. Not in a box around several kept panels and mostly inside them (a panel found twice, 92% covered on Trigun ch. 2 page 21): the last step finds a better one (see "show_lost_content"). A box mostly in no panel is a real one, cut down to it below (Ouran ch. 2 page 33: 53% covered).
+    while lost_texts := get_lost_texts():
+        holding = [
+            candidate
+            for candidate in candidates
+            if any(get_share_inside(text, candidate) >= 0.5 for text in lost_texts)
+            and not (
+                holds_several_panels(candidate)
+                and get_share_covered(candidate, panels) >= LOST_LINE_BOX_MAX_COVERED
+            )
+        ]
+        if not holding:
+            break
+        bring_back(
+            min(holding, key=lambda candidate: get_share_covered(candidate, panels))
+        )
+
+    # Then lost art, best score first.
+    for candidate in list(candidates):
+        is_lost_art = 1 - get_share_covered(candidate, panels) >= LOST_ART_MIN_SHARE
+        # Several panels together, or mostly one of them: a panel found twice. A small panel inside it (an inset) doesn't count.
+        panels_inside = [
+            panel for panel in panels if get_share_inside(panel, candidate) >= 0.5
+        ]
+        is_found_twice = holds_several_panels(candidate) or any(
+            get_share_inside(candidate, panel) >= 0.5 for panel in panels_inside
+        )
+        if is_lost_art and not is_found_twice:
+            bring_back(candidate)
+
+    return panels, len(panels) - kept_count
+
+
+def get_text_problems(panels, texts):
+    """
+    For each text box, with the panel images ("panels", as cut from the page) in reading order: "lost" (less than half of it in any image), "cut" (in one, but not whole in any), "twice" (in 2 images that aren't next to each other, or in 3 or more), or "" (fine). A line in 2 images next to each other is fine: the voice doesn't say it again (see "remove_lines_said_in_the_image_before").
+    """
+    problems = []
+    for text in texts:
+        shares = [get_share_inside(text, panel) for panel in panels]
+        inside = [index for index, share in enumerate(shares) if share >= 0.5]
+        if not inside:
+            problems.append("lost")
+        elif max(shares) < 0.95:
+            problems.append("cut")
+        elif len(inside) > 2 or (len(inside) == 2 and inside[1] - inside[0] > 1):
+            problems.append("twice")
+        else:
+            problems.append("")
+    return problems
+
+
+def get_gap(box, other_box):
+    """
+    How far apart two boxes are (0 if they touch or overlap).
+    """
+    dx = max(0, box[0] - other_box[2], other_box[0] - box[2])
+    dy = max(0, box[1] - other_box[3], other_box[1] - box[3])
+    return (dx**2 + dy**2) ** 0.5
+
+
+def show_lost_content(
+    page_result,
+    page,
+    reading_direction="rtl",
+    skip_side_text=False,
+    full_characters=False,
+):
+    """
+    The last step for a manga page: every dialogue line and every character in no panel image still gets shown, even if that shows something twice (the user's call, spec 49). Each line not whole in any image, and each character less than half shown by the images together (not specks: "LOST_CHARACTER_MIN_SIZE"), in turn:
+    - The smallest box Magi barely saw as a panel ("maybe_panels", scoring at least "LOST_PANEL_MIN_SCORE") that holds it, cuts no line once widened to hold the lines it cuts, and is mostly in no image yet is added as an image.
+    - Else an image grows to hold it (see "grow_an_image": the nearest one that can).
+    - Else it gets its own image.
+    With "full_characters" ("Show full characters"), each character not whole in one image is then shown whole: the nearest image grows, or else it gets its own image.
+    Then a title (text right above an image: "TITLE_MAX_GAP") is shown by growing that image.
+    Then any drawing that no image shows ("get_drawing_in_no_image"), in a box Magi barely saw (like the bottom of a tall panel where the art fades) or in a character (any part of it, feet too), is shown the same way: an image grows to hold the missing part (by at most "LOST_DRAWING_MAX_GROWTH" of its size), or else the missing part is added (wide enough for any text it would cut), unless it would show a line again that's already shown.
+    A page where Magi found no panel at all but has lines or characters (a cover, an afterword) is shown whole instead. A character drawn across panels (like someone standing across every row) is shown in pieces, so it isn't added again: showing it whole is what "Show full characters" is for. Boxes are counted only inside the page, as the images are cut. A new image goes in reading order, and the others keep theirs. Returns the page's result with the new panels, and how many lines, characters and drawings were shown.
+    """
+    from magi_model.utils import sort_panels
+
+    panels = [list(panel) for panel in page_result["panels"]]
+    page_width = page.shape[1]
+    flags = page_result.get("is_essential_text") or []
+    lines = get_boxes_on_page(
+        [
+            text
+            for text, dialogue in zip(page_result.get("texts") or [], flags)
+            if dialogue
+        ],
+        page,
+    )
+    characters = [
+        character
+        for character in get_boxes_on_page(page_result.get("characters") or [], page)
+        if min(character[2] - character[0], character[3] - character[1])
+        >= LOST_CHARACTER_MIN_SIZE * page_width
+    ]
+
+    def get_images():
+        return [get_panel_crop_box(panel, page) or [0, 0, 0, 0] for panel in panels]
+
+    def cuts_a_line(box):
+        return any(0.05 < get_share_inside(line, box) < 0.95 for line in lines)
+
+    def is_shown(item, is_line, images):
+        if is_line:
+            return any(get_share_inside(item, image) >= 0.95 for image in images)
+        return get_share_covered(item, images) >= 0.5
+
+    def add(new_panel):
+        # Placed before the panel that comes right after it when all of them are sorted again. On a page where Magi's order and a new sort differ, it still goes next to a neighbor.
+        boxes = [*panels, new_panel]
+        if reading_direction in ("ltr", "4koma"):
+            order = get_panel_reading_order(boxes, reading_direction)
+        else:
+            order = list(sort_panels(boxes))
+        after = order[order.index(len(panels)) + 1 :]
+        panels.insert(after[0] if after else len(panels), new_panel)
+
+    def grow_an_image(item, margin=0, max_growth=None, only=None):
+        """
+        Grows the nearest image that can hold "item" whole: the images are tried nearest first, and the first one whose growth takes at most "PANEL_GROWTH_LIMIT" of every other image and cuts no line it didn't already cut grows. With "max_growth", an image may also grow by at most that share of its own size; with "only", only those images are tried. False if none can.
+        """
+        images = get_images()
+        candidates = [
+            i
+            for i, image in enumerate(images)
+            if get_box_area(image) > 0 and (only is None or i in only)
+        ]
+        for nearest in sorted(candidates, key=lambda i: get_gap(images[i], item)):
+            grown = [
+                min(images[nearest][0], item[0] - margin),
+                min(images[nearest][1], item[1] - margin),
+                max(images[nearest][2], item[2] + margin),
+                max(images[nearest][3], item[3] + margin),
+            ]
+            takes_too_much = any(
+                (
+                    get_overlap_area(grown, image)
+                    - get_overlap_area(images[nearest], image)
+                )
+                / get_box_area(image)
+                > PANEL_GROWTH_LIMIT
+                for i, image in enumerate(images)
+                if i != nearest and get_box_area(image) > 0
+            )
+            grows_too_much = max_growth is not None and get_box_area(grown) > (
+                1 + max_growth
+            ) * get_box_area(images[nearest])
+            # A line the image already cut doesn't count: growing doesn't make it worse.
+            cuts_a_new_line = any(
+                0.05 < get_share_inside(line, grown) < 0.95
+                and not 0.05 < get_share_inside(line, images[nearest]) < 0.95
+                for line in lines
+            )
+            if not takes_too_much and not grows_too_much and not cuts_a_new_line:
+                panels[nearest] = grown
+                return True
+        return False
+
+    maybe_panels = get_boxes_on_page(page_result.get("maybe_panels") or [], page)
+    shown = [0, 0, 0]
+    # A page where Magi found no panel (a cover, an afterword) is shown whole, not one small image per line.
+    if not panels and (lines or characters):
+        panels.append([0, 0, page.shape[1], page.shape[0]])
+        shown = [len(lines), len(characters), 0]
+    # "Skip text outside panels": in some series, the side margins are full of notes and blurbs (Tonikaku Kawaii, Yotsuba to!). Magi's images of them are dropped, and a lost line there isn't shown. A bubble between or beside panels still is, and so is a title.
+    if skip_side_text:
+        panels = [
+            panel
+            for panel in panels
+            if not (
+                get_box_width(panel) < SIDE_TEXT_MAX_WIDTH * page_width
+                and is_beside(panel, panels, page_width)
+            )
+        ]
+    items = [
+        (line, True)
+        for line in lines
+        if not (skip_side_text and is_beside(line, panels, page_width))
+    ] + [
+        (c, False)
+        for c in characters
+        if not (skip_side_text and is_beside(c, panels, page_width))
+    ]
+    for item, is_line in items:
+        images = get_images()
+        if is_shown(item, is_line, images):
+            continue
+        shown[0 if is_line else 1] += 1
+
+        # A box that cuts a line is widened to hold it (Trigun ch. 2 page 21's small panel cut a bubble by a few pixels).
+        barely_seen = [
+            box
+            for box in (get_box_holding(box, lines) for box in maybe_panels)
+            if is_shown(item, is_line, [box])
+            and get_share_covered(box, images) < 0.5
+            and not cuts_a_line(box)
+        ]
+        if barely_seen:
+            add(min(barely_seen, key=get_box_area))
+        elif grow_an_image(item, TEXT_MARGIN if is_line else 0):
+            pass
+        elif is_line:
+            # Room for the speech bubble around the line.
+            margin_x = LOST_LINE_MARGIN * (item[2] - item[0])
+            margin_y = LOST_LINE_MARGIN * (item[3] - item[1])
+            add(
+                [
+                    item[0] - margin_x,
+                    item[1] - margin_y,
+                    item[2] + margin_x,
+                    item[3] + margin_y,
+                ]
+            )
+        else:
+            add(get_box_with_margin(item))
+
+    # "Show full characters": a character not whole in one image makes the nearest image grow to fit it, if that takes little of the others. Else it gets an image of its own, wide enough for any text it would cut, which replaces any image almost all inside it (Kamisama Hajimemashita ch. 2 page 18: growing the bottom image for the girl with the briefcase took in half the page).
+    if full_characters:
+        texts_on_page = get_boxes_on_page(page_result.get("texts") or [], page)
+        for character in characters:
+            images = get_images()
+            if any(get_share_inside(character, image) >= 0.99 for image in images):
+                continue
+            if grow_an_image(character):
+                continue
+            own = get_box_holding(get_box_with_margin(character), texts_on_page)
+            keep = texts_on_page + [c for c in characters if c is not character]
+            # An image almost all inside hers goes, if everything in it is whole in hers.
+            for index in reversed(range(len(panels))):
+                if get_share_inside(images[index], own) >= 0.9 and all(
+                    get_share_inside(box, own) >= 0.95
+                    for box in keep
+                    if get_share_inside(box, images[index]) > 0.05
+                ):
+                    del panels[index]
+            add(own)
+            # The images beside it are trimmed so they don't show her again (Kamisama page 18's bottom image stops past the kids), without cutting or leaving out a text or another character.
+            for index, panel in enumerate(panels):
+                if panel is not own:
+                    panels[index] = get_trimmed_off(panel, own, keep)
+
+    # A title: text in no image (dialogue only with "Skip text outside panels", else already shown), right above an image (within "TITLE_MAX_GAP" of the page's height, over its width), like the strip titles of Tomo-chan wa Onnanoko or Death Fate's "page 2 Power". The image below grows to hold it. Side notes and page numbers aren't above an image, so they stay out.
+    for text in page_result.get("texts") or []:
+        text = get_panel_crop_box(text, page)
+        images = get_images()
+        if text is None or any(
+            get_share_inside(text, image) >= 0.95 for image in images
+        ):
+            continue
+        middle = (text[0] + text[2]) / 2
+        below = [
+            index
+            for index, image in enumerate(images)
+            if image[0] <= middle <= image[2]
+            and -0.01 <= (image[1] - text[3]) / page.shape[0] <= TITLE_MAX_GAP
+        ]
+        if below:
+            grow_an_image(text, TEXT_MARGIN, only=below)
+
+    # Drawing in a box Magi barely saw as a panel, or in a character, that no image shows (like the bottom of a tall panel where the art fades, or a face's mouth in the gap between two images: Ouran ch. 2 page 33). Only the missing part is shown, not Magi's whole box, which often spans several panels.
+    # A character's box counts a smaller missing share: in a tall box, a missing mouth and chin is only 5% of it (Kamisama Hajimemashita ch. 2 page 18's man).
+    boxes = [(box, LOST_DRAWING_MIN_SHARE) for box in maybe_panels] + [
+        (box, LOST_CHARACTER_DRAWING_MIN_SHARE)
+        for box in characters
+        if not (skip_side_text and is_beside(box, panels, page_width))
+    ]
+    for box, min_share in boxes:
+        missing = get_drawing_in_no_image(box, get_images(), page, min_share)
+        # Side text is drawing too: with "Skip text outside panels", the side margins are left out.
+        if missing is None or (
+            skip_side_text and is_beside(missing, panels, page_width)
+        ):
+            continue
+        already_shown = [line for line in lines if is_shown(line, True, get_images())]
+        if grow_an_image(missing, max_growth=LOST_DRAWING_MAX_GROWTH):
+            shown[2] += 1
+            continue
+        # Else its own image, wide enough for any text it would cut (like the credits on Shimeji Simulation ch. 2 page 10), unless that would show a line again that's already shown.
+        missing = get_box_holding(
+            missing, get_boxes_on_page(page_result.get("texts") or [], page)
+        )
+        if not any(get_share_inside(line, missing) > 0.05 for line in already_shown):
+            add(missing)
+            shown[2] += 1
+
+    return {**page_result, "panels": panels}, shown
+
+
+def get_gray_page(page):
+    """
+    "page" in grayscale (still 3 channels), for finding panels. Magi learned on black-and-white pages (its own README opens them with ".convert("L").convert("RGB")"), and it's less sure of panels in color: One Piece ch. 567 page 10's strip scores about 0.1 in color and 0.26 in gray.
+    """
+    return numpy.asarray(Image.fromarray(page).convert("L").convert("RGB"))
+
+
+def get_drawing_in_no_image(box, images, page, min_share=LOST_DRAWING_MIN_SHARE):
+    """
+    The box around the drawing in "box" that no image shows, if at least "min_share" of "box" is in no image and at least "LOST_DRAWING_MIN_DETAIL" of that part is drawing ("get_detail": lines, text, screentone), not blank paper or one flat color. Else "None". Slivers thinner than "LOST_DRAWING_MIN_THICKNESS" of the page's width don't count: they're a panel's border just past an image's edge.
+    """
+    from scipy import ndimage
+
+    x0, y0, x1, y1 = map(int, box)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    missing = numpy.ones((y1 - y0, x1 - x0), bool)
+    for image in images:
+        missing[
+            max(0, image[1] - y0) : max(0, image[3] - y0),
+            max(0, image[0] - x0) : max(0, image[2] - x0),
+        ] = False
+    # Checked before and after the opening, which only takes pixels away: most boxes stop here, quickly.
+    if missing.mean() < min_share:
+        return None
+    thickness = max(1, int(LOST_DRAWING_MIN_THICKNESS * page.shape[1]))
+    missing = ndimage.binary_opening(
+        missing, structure=numpy.ones((thickness, thickness), bool)
+    )
+    if missing.mean() < min_share:
+        return None
+    gray = numpy.asarray(Image.fromarray(page[y0:y1, x0:x1]).convert("L"), dtype=int)
+    drawn = get_detail(gray) & missing
+    if drawn.sum() < LOST_DRAWING_MIN_DETAIL * missing.sum():
+        return None
+    rows, columns = numpy.nonzero(drawn)
+    return [
+        x0 + int(columns.min()),
+        y0 + int(rows.min()),
+        x0 + int(columns.max()) + 1,
+        y0 + int(rows.max()) + 1,
+    ]
+
+
+def is_beside(box, panels, page_width):
+    """
+    Whether most of "box" is left or right of the area the wide images span (wider than "SIDE_TEXT_MAX_WIDTH" of the page): in the side margin, like Tonikaku Kawaii's blurbs.
+    """
+    wide = [
+        panel
+        for panel in panels
+        if get_box_width(panel) >= SIDE_TEXT_MAX_WIDTH * page_width
+    ]
+    if not wide or get_box_width(box) <= 0:
+        return False
+    left, right = min(p[0] for p in wide), max(p[2] for p in wide)
+    inside = max(0, min(box[2], right) - max(box[0], left))
+    return inside < 0.5 * get_box_width(box)
+
+
+def get_trimmed_off(image, own, keep):
+    """
+    "image" with one edge moved in to the edge of "own" (a character's own image), so it doesn't show her again, then back out past anything in "keep" (texts, other characters) it would cut. The move that takes the most away, if it keeps at least half of "image" and what it takes away is mostly ("TRIM_MIN_INSIDE") inside "own", with everything of "keep" in it whole in "own", so nothing is lost. Else "image" as it is.
+    """
+    best = image
+    # Each side: which edge moves, where to, and whether it moves toward the start (left or up).
+    for edge, target, inward in (
+        (2, own[0], True),
+        (0, own[2], False),
+        (3, own[1], True),
+        (1, own[3], False),
+    ):
+        moved = list(image)
+        moved[edge] = min(image[edge], target) if inward else max(image[edge], target)
+        while True:
+            # An edge that cuts a kept box moves back out past it.
+            cut = [
+                box
+                for box in keep
+                if box[edge % 2] < moved[edge] < box[edge % 2 + 2]
+                and get_overlap_area(box, image) > 0
+            ]
+            if not cut:
+                break
+            far = [box[edge % 2 + 2] if inward else box[edge % 2] for box in cut]
+            moved[edge] = max(far) if inward else min(far)
+        taken = list(image)
+        if inward:
+            taken[edge - 2] = moved[edge]
+        else:
+            taken[edge + 2] = moved[edge]
+        if (
+            get_box_area(taken) > 0
+            and get_box_area(moved) >= get_box_area(image) / 2
+            and get_share_inside(taken, own) >= TRIM_MIN_INSIDE
+            # What it leaves out that isn't in hers can only be background.
+            and all(
+                get_share_inside(box, own) >= 0.95
+                for box in keep
+                if get_overlap_area(box, taken) > 0
+            )
+            and get_box_area(moved) < get_box_area(best)
+        ):
+            best = moved
+    return best
+
+
+def get_box_holding(box, texts):
+    """
+    "box" widened to hold whole every text it holds part of (more than 5%).
+    """
+    for text in texts:
+        if get_share_inside(text, box) > 0.05:
+            box = [
+                min(box[0], text[0]),
+                min(box[1], text[1]),
+                max(box[2], text[2]),
+                max(box[3], text[3]),
+            ]
+    return box
+
+
+def get_boxes_on_page(boxes, page):
+    """
+    The part of each box inside the page (Magi's boxes can stick out past its edge, but the images are cut inside it), leaving out any box entirely outside.
+    """
+    return [
+        on_page
+        for on_page in (get_panel_crop_box(box, page) for box in boxes)
+        if on_page is not None
+    ]
+
+
+def report_text_problems(per_page_results, chapter_pages, report_twice=True):
+    """
+    Say in the Log which pages have dialogue in no panel image, cut, or shown twice apart, so it doesn't go unnoticed. "report_twice=False" with "Show full characters", which shows lines twice on purpose to show whole characters.
+    """
+    descriptions = {
+        "lost": "in no panel",
+        "cut": "cut",
+        "twice": "in 2 panels that aren't next to each other",
+    }
+    if not report_twice:
+        del descriptions["twice"]
+    for page_number, (page, page_result) in enumerate(
+        zip(chapter_pages, per_page_results), 1
+    ):
+        flags = page_result.get("is_essential_text")
+        if flags is None:
+            continue
+        panels = [
+            crop_box
+            for crop_box in (
+                get_panel_crop_box(panel, page) for panel in page_result["panels"]
+            )
+            if crop_box is not None
+        ]
+        dialogue = get_boxes_on_page(
+            [
+                text
+                for text, is_dialogue in zip(page_result["texts"], flags)
+                if is_dialogue
+            ],
+            page,
+        )
+        problems = get_text_problems(panels, dialogue)
+        counts = [
+            f"{problems.count(problem)} line(s) {description}"
+            for problem, description in descriptions.items()
+            if problems.count(problem)
+        ]
+        if counts:
+            print(f"Page {page_number}: {', '.join(counts)}.")
 
 
 def get_distance_between_centers(box, other_box):
@@ -679,8 +1374,8 @@ def reorder_page_result_four_koma(page_result):
                 get_panel_index_of_text(texts[index], panels)
             ],
         )
-        # The text, what it says and whether it's dialogue all have to stay together.
-        for key in ("texts", "ocr", "is_essential_text"):
+        # The text, what it says, whether it's dialogue, and its speaker and tail all have to stay together.
+        for key in ("texts", "ocr", "is_essential_text", "speakers", "tails"):
             values = page_result.get(key)
             if values is not None and len(values) == len(texts):
                 page_result[key] = [values[index] for index in text_order]
@@ -798,6 +1493,24 @@ def looks_like_webtoon(chapter_pages):
     return len(tall_images) > len(chapter_pages) / 2
 
 
+def get_row_detail(page, crop_box, texts):
+    """
+    How much each row of "crop_box" on "page" changes, from left to right and from the row above: the lowest rows are the best place to cut it (white space, a panel border). A cut needs a few quiet rows in a row, not one. Rows with text (with a little room for the bubble's outline) are never cut ("inf").
+    """
+    x0, y0, x1, y1 = crop_box
+    gray = page[y0:y1, x0:x1].mean(axis=2)
+    detail = numpy.abs(numpy.diff(gray, axis=1)).sum(axis=1)
+    detail[1:] += numpy.abs(numpy.diff(gray, axis=0)).sum(axis=1)
+    detail = numpy.convolve(detail, numpy.ones(15) / 15, "same")
+
+    for text in texts:
+        if text[0] < x1 and text[2] > x0:
+            detail[max(0, int(text[1]) - 12 - y0) : max(0, int(text[3]) + 12 - y0)] = (
+                numpy.inf
+            )
+    return detail
+
+
 def split_tall_panel(panel, page, texts):
     """
     A panel taller than "TALL_PANEL_SCREENS" phone screens (as wide as the page) is split into phone-screen-sized pieces, so on a phone it fills the screen instead of being a thin, unreadable strip. Nothing is left out: the pieces together are the whole panel.
@@ -814,19 +1527,7 @@ def split_tall_panel(panel, page, texts):
     if height <= TALL_PANEL_SCREENS * screen_height:
         return [panel]
 
-    gray = page[y0:y1, x0:x1].mean(axis=2)
-    # How much each row changes, from left to right and from the row above. A cut needs a few quiet rows in a row, not one.
-    detail = numpy.abs(numpy.diff(gray, axis=1)).sum(axis=1)
-    detail[1:] += numpy.abs(numpy.diff(gray, axis=0)).sum(axis=1)
-    detail = numpy.convolve(detail, numpy.ones(15) / 15, "same")
-
-    # Never through text (with a little room for the bubble's outline).
-    for text in texts:
-        if text[0] < x1 and text[2] > x0:
-            detail[max(0, int(text[1]) - 12 - y0) : max(0, int(text[3]) + 12 - y0)] = (
-                numpy.inf
-            )
-
+    detail = get_row_detail(page, crop_box, texts)
     pieces = int(numpy.ceil(height / screen_height))
     cuts = [0]
     for piece in range(1, pieces):
@@ -964,6 +1665,165 @@ def remove_repeated_webtoon_panels(strip, panels, texts):
     return kept
 
 
+def join_floating_bubbles(strip, panels, texts, links, characters):
+    """
+    Webtoons put speech bubbles in the white space between panels, and Magi boxes them as a panel of their own, away from the character saying them. Each such bubble-only panel (dialogue, no character, and little else that isn't white: "BUBBLE_ONLY_MAX_ART") is split into pieces between its bubbles, never through text, and each piece joins the panel it belongs to:
+    1. the panel of the character who says it (Magi's speaker link);
+    2. else (or if that doesn't fit) the panel its tail points into;
+    3. else the panel below it.
+    Text that isn't dialogue (a thought, a narration) goes with the dialogue nearest to it. A piece only joins a panel if it's near it ("FLOATING_BUBBLE_MAX_GAP"), the joined image stays at most "TALL_PANEL_SCREENS" phone screens tall, and it takes no more than "PANEL_GROWTH_LIMIT" of any other panel; otherwise it stays an image of its own. Nothing is left out.
+    "links" is, for each of "texts": (whether it's dialogue, its speaker's box, its tail's box), from "find_panels". "characters" is every character's box.
+    """
+    max_height = TALL_PANEL_SCREENS * PHONE_SCREEN_HEIGHT_RATIO * strip.shape[1]
+    max_gap = FLOATING_BUBBLE_MAX_GAP * strip.shape[1]
+    panels = [list(panel) for panel in panels]
+
+    # Text seen in two windows is listed twice: once is enough here.
+    bubbles = []
+    # The biggest first: a bubble cut off by a window's edge is also seen whole in the next one.
+    for text, link in sorted(
+        zip(texts, links), key=lambda bubble: -get_box_area(bubble[0])
+    ):
+        if not any(get_share_inside(text, other) > 0.6 for other, _ in bubbles):
+            bubbles.append((list(text), link))
+
+    def get_texts_in(panel):
+        return [
+            (text, link)
+            for text, link in bubbles
+            if get_share_inside(text, panel) >= 0.5
+        ]
+
+    def has_little_art(panel):
+        crop_box = get_panel_crop_box(panel, strip)
+        if crop_box is None:
+            return False
+        x0, y0, x1, y1 = crop_box
+        is_art = strip[y0:y1, x0:x1].mean(axis=2) < 235
+        # The bubbles around the text (their outline and tail) aren't art.
+        margin = int(0.08 * strip.shape[1])
+        for text, _ in get_texts_in(panel):
+            is_art[
+                max(0, int(text[1]) - margin - y0) : max(0, int(text[3]) + margin - y0),
+                max(0, int(text[0]) - margin - x0) : max(0, int(text[2]) + margin - x0),
+            ] = False
+        return is_art.mean() <= BUBBLE_ONLY_MAX_ART
+
+    def is_bubble_only(panel):
+        return (
+            any(link[0] for _, link in get_texts_in(panel))
+            and not any(
+                get_share_inside(character, panel) >= 0.5 for character in characters
+            )
+            and has_little_art(panel)
+        )
+
+    bubble_only = [index for index, panel in enumerate(panels) if is_bubble_only(panel)]
+    art_panels = [index for index in range(len(panels)) if index not in bubble_only]
+
+    def get_panel_of(box):
+        overlaps = {index: get_overlap_area(box, panels[index]) for index in art_panels}
+        best = max(overlaps, key=lambda index: overlaps[index], default=None)
+        return best if best is not None and overlaps[best] > 0 else None
+
+    def get_panel_below(panel):
+        below = [index for index in art_panels if panels[index][1] >= panel[3] - 4]
+        return min(below, key=lambda index: panels[index][1], default=None)
+
+    def try_to_join(piece, target, placed):
+        """
+        Join "piece" to panel "target" if it fits. "placed" is the pieces of the same bubble-only panel already placed, with the panel each joined ("None" if none): the joined image may not cover one that went elsewhere, or it would be shown twice.
+        """
+        target_box = panels[target]
+        joined = [
+            min(target_box[0], piece[0]),
+            min(target_box[1], piece[1]),
+            max(target_box[2], piece[2]),
+            max(target_box[3], piece[3]),
+        ]
+        gap = max(target_box[1] - piece[3], piece[1] - target_box[3])
+        if joined[3] - joined[1] > max_height or gap > max_gap:
+            return False
+        if any(
+            destination != target and get_overlap_area(joined, other) > 0
+            for other, destination in placed
+        ):
+            return False
+        for index in art_panels:
+            other = panels[index]
+            if index == target or get_box_area(other) == 0:
+                continue
+            taken = get_overlap_area(joined, other) - get_overlap_area(
+                target_box, other
+            )
+            if taken / get_box_area(other) > PANEL_GROWTH_LIMIT:
+                return False
+        panels[target] = joined
+        return True
+
+    leftover_pieces = []
+    joined_count = 0
+    for index in bubble_only:
+        panel = panels[index]
+        own = sorted(get_texts_in(panel), key=lambda bubble: bubble[0][1])
+        # For each text, the panels it could join, best first (a speaker too far away may not fit).
+        targets = []
+        for _, (is_dialogue, speaker, tail) in own:
+            choices = [get_panel_of(box) for box in (speaker, tail) if box]
+            choices.append(get_panel_below(panel))
+            targets.append(
+                tuple(dict.fromkeys(c for c in choices if c is not None))
+                if is_dialogue
+                else ()
+            )
+        # Text that isn't dialogue goes with the nearest dialogue.
+        dialogue = [i for i, (_, link) in enumerate(own) if link[0]]
+        targets = [
+            targets[i]
+            if own[i][1][0]
+            else targets[min(dialogue, key=lambda d: abs(own[d][0][1] - own[i][0][1]))]
+            for i in range(len(own))
+        ]
+
+        # One piece for each run of text going to the same panel, cut at the quietest rows between them.
+        crop_box = get_panel_crop_box(panel, strip)
+        if crop_box is None:
+            leftover_pieces.append(panel)
+            continue
+        detail = get_row_detail(strip, crop_box, [text for text, _ in own])
+        cuts, piece_targets = [crop_box[1]], [targets[0]]
+        for i in range(1, len(own)):
+            if targets[i] == targets[i - 1]:
+                continue
+            low = int(own[i - 1][0][3]) - crop_box[1]
+            high = int(own[i][0][1]) - crop_box[1]
+            if low < high and numpy.isfinite(detail[low:high]).any():
+                cuts.append(crop_box[1] + low + int(numpy.argmin(detail[low:high])))
+                piece_targets.append(targets[i])
+        cuts.append(crop_box[3])
+
+        placed = []
+        for top, bottom, choices in zip(cuts, cuts[1:], piece_targets):
+            piece = [crop_box[0], top, crop_box[2], bottom]
+            target = next(
+                (target for target in choices if try_to_join(piece, target, placed)),
+                None,
+            )
+            placed.append((piece, target))
+            joined_count += target is not None
+            # A piece another piece's joined image already shows whole isn't shown again.
+            if target is None and not any(
+                get_share_inside(piece, panels[i]) >= 0.999 for i in art_panels
+            ):
+                leftover_pieces.append(piece)
+
+    if bubble_only:
+        print(
+            f"Joined {joined_count} piece(s) of {len(bubble_only)} bubble-only panel(s) to the panels next to them ({len(leftover_pieces)} piece(s) left as their own image)."
+        )
+    return [panels[index] for index in art_panels] + leftover_pieces
+
+
 def apply_reading_direction(per_page_results, chapter_pages, reading_direction):
     if reading_direction == "4koma":
         return [
@@ -980,9 +1840,46 @@ def apply_reading_direction(per_page_results, chapter_pages, reading_direction):
     ]
 
 
+def get_text_links(
+    model, obj_tokens, t2c_token, text_indices, character_indices, tail_indices
+):
+    """
+    For each text box on one page: whether it's dialogue, the index of the character who says it, and the index of its tail ("None" when Magi isn't sure enough). Uses Magi's own small parts and thresholds, on the tokens finding the panels already computed, the same way as Magi's "predict_detections_and_associations".
+    """
+    if not text_indices:
+        return [], [], []
+
+    with torch.no_grad():
+        texts = obj_tokens[text_indices]
+        is_dialogue = model._get_text_classification([texts], apply_sigmoid=True)[0]
+        speaker_scores = model._get_text_character_affinity_matrices(
+            [obj_tokens[character_indices]], [texts], [t2c_token], apply_sigmoid=True
+        )[0]
+        tail_scores = model._get_text_tail_affinity_matrices(
+            [texts], [obj_tokens[tail_indices]], apply_sigmoid=True
+        )[0]
+
+    def get_best(scores, threshold):
+        if scores.shape[1] == 0:
+            return [None] * scores.shape[0]
+        values, indices = scores.max(dim=1)
+        return [
+            index if value > threshold else None
+            for value, index in zip(values.tolist(), indices.tolist())
+        ]
+
+    return (
+        [bool(score > DIALOGUE_THRESHOLD) for score in is_dialogue.tolist()],
+        get_best(speaker_scores, SPEAKER_THRESHOLD),
+        get_best(tail_scores, TAIL_THRESHOLD),
+    )
+
+
 class Magi:
     # Pages to Panels' "Split very tall panels for phones" setting (see "split_tall_panel").
     split_tall_panels = True
+    # Pages to Panels' "Skip text outside panels" setting (see "show_lost_content").
+    skip_side_text = False
 
     def __init__(self):
         # Each model is only loaded the first time it's needed.
@@ -1058,16 +1955,30 @@ class Magi:
         window_tops = list(range(0, max(1, height - width), width))
         windows = [strip[top : top + window_height] for top in window_tops]
         whole_panels, cut_off_panels, texts = [], [], []
+        # For each text: (whether it's dialogue, its speaker's box, its tail's box), and every character, for "join_floating_bubbles".
+        links, characters = [], []
+
+        def shift(box, top):
+            return box and [box[0], box[1] + top, box[2], box[3] + top]
 
         # Webtoons are read left to right, like comics.
         for top, window, result in zip(
-            window_tops, windows, self.find_panels(windows, "ltr")
+            window_tops,
+            windows,
+            self.find_panels(windows, "ltr", bring_back_panels=False),
         ):
             # Text seen in two windows is listed twice, which is fine: it's only used to not split a panel through text.
-            texts += [
-                [text[0], text[1] + top, text[2], text[3] + top]
-                for text in result.get("texts", [])
+            window_texts = result.get("texts", [])
+            texts += [shift(text, top) for text in window_texts]
+            links += [
+                (is_dialogue, shift(speaker, top), shift(tail, top))
+                for is_dialogue, speaker, tail in zip(
+                    result.get("is_essential_text") or [False] * len(window_texts),
+                    result.get("speakers") or [None] * len(window_texts),
+                    result.get("tails") or [None] * len(window_texts),
+                )
             ]
+            characters += [shift(box, top) for box in result.get("characters", [])]
             for panel in result["panels"]:
                 is_cut_off = (panel[1] < 4 and top > 0) or (
                     panel[3] > window.shape[0] - 4 and top + window.shape[0] < height
@@ -1108,15 +2019,18 @@ class Magi:
             if not any(is_same_panel(panel, kept) for kept in panels)
         ]
 
-        panels = remove_repeated_webtoon_panels(
-            strip, get_webtoon_safety_net(strip, panels), texts
+        panels = join_floating_bubbles(
+            strip, get_webtoon_safety_net(strip, panels), texts, links, characters
         )
+        panels = remove_repeated_webtoon_panels(strip, panels, texts)
         panels = sorted(panels, key=lambda panel: (panel[1], panel[0]))
         return {"panels": panels, "texts": texts}
 
-    def find_panels(self, chapter_pages, reading_direction="rtl"):
+    def find_panels(
+        self, chapter_pages, reading_direction="rtl", bring_back_panels=True
+    ):
         """
-        Find the panels on each page, in manga reading order ("apply_reading_direction" changes it for other formats). "reading_direction" decides which panel a speech bubble split between two panels goes in (see "get_grown_panels"). Only runs the part of Magi that finds panels, which is about 18x faster than the full model (it skips reading the text and finding characters).
+        Find the panels on each page, in manga reading order ("apply_reading_direction" changes it for other formats). "reading_direction" decides which panel a speech bubble split between two panels goes in (see "get_grown_panels"). "bring_back_panels" brings back panels Magi left out (see "bring_back_lost_panels"); not for webtoon windows, where text between panels is normal (see "join_floating_bubbles"). Only runs the part of Magi that finds panels, which is about 18x faster than the full model (it skips reading the text and finding characters).
         """
         from transformers.image_transforms import center_to_corners_format
         from magi_model.utils import sort_panels
@@ -1133,12 +2047,17 @@ class Magi:
 
             with torch.no_grad():
                 inputs = model.move_to_device(
-                    model.processor.preprocess_inputs_for_detection(pages)
+                    model.processor.preprocess_inputs_for_detection(
+                        [get_gray_page(page) for page in pages]
+                    )
                 )
                 detection_output = model._get_detection_transformer_output(**inputs)  # pyright: ignore[reportCallIssue]
                 scores, boxes = model._get_predicted_bboxes_and_classes(
                     detection_output
                 )
+                # Kept on the device for "get_text_links".
+                obj_tokens = model._get_predicted_obj_tokens(detection_output)
+                t2c_tokens = model._get_predicted_t2c_tokens(detection_output)
                 # The rest is done on the CPU, with the page sizes.
                 scores, boxes = scores.cpu(), boxes.cpu()
 
@@ -1172,29 +2091,77 @@ class Magi:
                 boxes,
                 TEXT_AND_CHARACTER_DETECTION_THRESHOLD,
             )
+            tail_indices = model.processor._get_indices_of_tails_to_keep(
+                batch_scores, batch_labels, boxes, TAIL_DETECTION_THRESHOLD
+            )
 
             for page_number in range(len(pages)):
+                page_boxes = boxes[page_number]
                 # Kept so a very tall panel is never split through text (see "split_tall_panel").
-                texts = boxes[page_number][text_indices[page_number]].tolist()
-                if len(panel_indices[page_number]) == 0:
-                    per_page_results.append({"panels": [], "texts": texts})
-                    continue
-
-                panel_boxes = boxes[page_number][panel_indices[page_number]]
-                if len(panel_boxes):
-                    panel_boxes = panel_boxes[sort_panels(panel_boxes)]
-                per_page_results.append(
-                    {
-                        "panels": get_grown_panels(
-                            panel_boxes.tolist(),
-                            texts,
-                            boxes[page_number][character_indices[page_number]].tolist(),
-                            None if self.show_full_characters else PANEL_GROWTH_LIMIT,
-                            reading_direction=reading_direction,
-                        ),
-                        "texts": texts,
-                    }
+                texts = page_boxes[text_indices[page_number]].tolist()
+                characters = page_boxes[character_indices[page_number]].tolist()
+                tails = page_boxes[tail_indices[page_number]].tolist()
+                is_dialogue, speakers, text_tails = get_text_links(
+                    model,
+                    obj_tokens[page_number],
+                    t2c_tokens[page_number],
+                    text_indices[page_number],
+                    character_indices[page_number],
+                    tail_indices[page_number],
                 )
+                # For each text box: whether it's dialogue (the same name as the full model's), and its speaker's and tail's boxes ("None" if not found).
+                page_result = {
+                    "texts": texts,
+                    "is_essential_text": is_dialogue,
+                    "speakers": [
+                        None if index is None else characters[index]
+                        for index in speakers
+                    ],
+                    "tails": [
+                        None if index is None else tails[index] for index in text_tails
+                    ],
+                    "characters": characters,
+                }
+
+                panel_boxes = page_boxes[panel_indices[page_number]].tolist()
+                if bring_back_panels:
+                    # Label 2 is a panel, as in Magi's "_get_indices_of_panels_to_keep".
+                    page_scores = batch_scores[page_number]
+                    dropped = [
+                        page_boxes[index].tolist()
+                        for index in page_scores.argsort(descending=True).tolist()
+                        if batch_labels[page_number][index] == 2
+                        and page_scores[index] >= PANEL_DETECTION_THRESHOLD
+                        and index not in panel_indices[page_number]
+                    ]
+                    panel_boxes, brought_back = bring_back_lost_panels(
+                        panel_boxes, dropped, texts, is_dialogue
+                    )
+                    # For the last step, which shows anything still in no image (see "show_lost_content").
+                    page_result["maybe_panels"] = [
+                        page_boxes[index].tolist()
+                        for index in page_scores.argsort(descending=True).tolist()
+                        if batch_labels[page_number][index] == 2
+                        and page_scores[index] >= LOST_PANEL_MIN_SCORE
+                        and index not in panel_indices[page_number]
+                    ]
+                    if brought_back:
+                        print(
+                            f"Page {batch_start + page_number + 1}: brought back {brought_back} panel(s) Magi left out."
+                        )
+                if panel_boxes:
+                    panel_boxes = [panel_boxes[i] for i in sort_panels(panel_boxes)]
+                page_result["panels"] = get_grown_panels(
+                    panel_boxes,
+                    texts,
+                    characters,
+                    # On a manga page, "Show full characters" is done at the end, where a character can get its own image (see "show_lost_content"); webtoon windows don't have that step.
+                    None
+                    if self.show_full_characters and not bring_back_panels
+                    else PANEL_GROWTH_LIMIT,
+                    reading_direction=reading_direction,
+                )
+                per_page_results.append(page_result)
 
             report_progress(
                 pages_done=len(per_page_results), pages_total=len(chapter_pages)
@@ -1523,6 +2490,26 @@ class Magi:
 
         per_page_results = remove_junk_panels(
             per_page_results, chapter_pages_image_numpy_array
+        )
+        if reading_direction != "webtoon":
+            for page_number, page in enumerate(chapter_pages_image_numpy_array):
+                per_page_results[page_number], (lines, characters, drawings) = (
+                    show_lost_content(
+                        per_page_results[page_number],
+                        page,
+                        reading_direction,
+                        skip_side_text=self.skip_side_text,
+                        full_characters=self.show_full_characters,
+                    )
+                )
+                if lines or characters or drawings:
+                    print(
+                        f"Page {page_number + 1}: showed {lines} line(s), {characters} character(s) and {drawings} drawing(s) that were in no panel."
+                    )
+        report_text_problems(
+            per_page_results,
+            chapter_pages_image_numpy_array,
+            report_twice=not self.show_full_characters,
         )
 
         # Remove this chapter's panels from any previous run first. Otherwise, if this run finds fewer panels or pages, the old leftover panels would get mixed in with the new ones. (It's never the folder being split: see the check at the top.)

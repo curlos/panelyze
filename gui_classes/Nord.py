@@ -12,8 +12,8 @@ SURFACE_HIGH = "#434c5e"
 # Text (Nord's "Snow Storm").
 TEXT = "#d8dee9"
 TEXT_BRIGHT = "#eceff4"
-# Lighter than Nord's own grays, which are too dark to read as text (this one is easy to read on every background above).
-TEXT_MUTED = "#a9afba"
+# Lighter than Nord's own grays, which are too dark to read as text. It passes WCAG AA (4.5:1) on every background above, the lightest (a dialog's SURFACE_HIGH) included.
+TEXT_MUTED = "#b8bec8"
 
 # Accents (Nord's "Frost"). ACCENT is the app's main color: the main buttons, the selected tab, checkboxes and anything focused with the keyboard.
 TEAL = "#8fbcbb"

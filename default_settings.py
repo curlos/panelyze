@@ -143,6 +143,8 @@ DEFAULT_SETTINGS = {
     # Pages to Panels
     "group_panels_by_page": False,
     "show_full_characters": False,
+    # On for series with notes and blurbs in the side margins (Tonikaku Kawaii, Yotsuba to!): Magi's narrow images of them are dropped, and lost lines, characters and drawing there aren't shown (see "show_lost_content").
+    "skip_side_text": False,
     "split_tall_panels": True,
     # A chapter whose panels are already up to date (same pages and settings, see "panels-info.json") is skipped, unless this is on.
     "split_panels_again": False,

@@ -393,7 +393,17 @@ def sort_texts_within_panel(rects):
     # sort points by closest to reference point
     polygons_and_index = sorted(polygons_and_index, key=lambda x: reference_point.distance(x[0]))
     indices = [x[1] for x in polygons_and_index]
-    return indices
+
+    # Added by Panelyze (spec 35 part C): a text is never read before a text right above it (above it, and overlapping it from left to right). Otherwise a wide caption at the bottom left could be closer to the corner, and read before the bubble above it.
+    def is_right_above(a, b):
+        return rects[a][3] <= rects[b][1] and rects[a][1] < rects[b][1] and min(rects[a][2], rects[b][2]) > max(rects[a][0], rects[b][0])
+
+    sorted_indices = []
+    while indices:
+        next_index = next(i for i in indices if not any(is_right_above(j, i) for j in indices))
+        sorted_indices.append(next_index)
+        indices.remove(next_index)
+    return sorted_indices
 
 def x1y1wh_to_x1y1x2y2(bbox):
     x1, y1, w, h = bbox
