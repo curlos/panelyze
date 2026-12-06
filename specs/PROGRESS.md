@@ -8,12 +8,12 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 |---|---|---|---|---|
 | [ ] | 1 | [Translate raw Japanese pages](01-translate-japanese-pages.md) | 🔨 | |
 | [ ] | 2 | [Check the untested things](02-untested-checks.md) | ⬜ | |
-| [ ] | 3 | [Whole-series runs](03-whole-series-runs.md) | ⬜ | |
+| [x] | 3 | [Whole-series runs](03-whole-series-runs.md) | ✅ | 2026-12-05 |
 | [ ] | 4 | [Magi on the Neural Engine](04-magi-neural-engine.md) | ⬜ | |
 | [ ] | 5 | [Faster "Best" for color](05-faster-best-color.md) | ⬜ | |
 | [ ] | 6 | [Upscale to video size](06-upscale-to-video-size.md) | ⚪ dropped (2026-12-01) | |
 | [ ] | 7 | [Highlight text boxes on the fast path](07-page-reading-highlight-boxes.md) | ⬜ | |
-| [ ] | 8 | [Smaller files](08-smaller-files.md) (WebP part, with 13) | 🔨 | |
+| [x] | 8 | [Smaller files](08-smaller-files.md) (WebP part with 13, the rest with 41) | ✅ | 2026-12-05 |
 | [ ] | 9 | [Blurry scans](09-blurry-scan-upscaling.md) | ⬜ | |
 | [x] | 10 | [AMD gaming PC](10-amd-gaming-pc.md) | ✅ | 2026-11-24 |
 | [ ] | 11 | [Smaller ideas](11-smaller-ideas.md) | ⬜ | |
@@ -46,7 +46,7 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 39 | [Highlighter-style text highlighting](39-highlighter-text-highlighting.md) | ⬜ | |
 
 | [ ] | 40 | [Housekeeping and the first release](40-housekeeping-and-release.md) (23, 12, 18, 25, 02, 21, 19) | 🔨 | |
-| [ ] | 41 | [Durability test and whole-series benchmarks](41-durability-test.md) | ⬜ | |
+| [x] | 41 | [Durability test and whole-series benchmarks](41-durability-test.md) | ✅ | 2026-12-05 |
 | [ ] | 42 | [One-program app with `flet build`](42-one-program-app-with-flet-build.md) | ⬜ | |
 | [ ] | 43 | [Rename "Panel-By-Panel" to "Pages to Panels"](43-rename-panel-by-panel.md) | ⬜ | |
 | [ ] | 44 | [Animate the panels (very experimental)](44-animate-panels.md) | ⬜ | |
@@ -57,6 +57,7 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 49 | [Every panel and every line shown exactly once](49-every-panel-and-line-once.md) | 🔨 | |
 | [ ] | 50 | [Split upscaled webtoon strips into pieces](50-split-webtoon-strips.md) | ⬜ | |
 | [ ] | 51 | [A "?" with a picture for every hard setting](51-setting-help-dialogs.md) (with 49, 28 and 35 C) | 🔨 | |
-| [ ] | 52 | [540p, 720p and 900p Sharpness](52-720p-sharpness.md) (built with 41) | 🔨 | |
+| [x] | 52 | [540p, 720p and 900p Sharpness](52-720p-sharpness.md) (built with 41) | ✅ | 2026-12-05 |
+| [ ] | 53 | [Best keeps panels that are already sharp as they are](53-no-cleanup-for-sharp-panels.md) | 🔨 | |
 
 Number 34 isn't used yet.
