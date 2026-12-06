@@ -8,6 +8,7 @@ from ollama_setup import make_sure_ollama_runs
 from storage import get_hugging_face_cache
 from translate import (
     OLLAMA_MODELS,
+    TRANSLATION_FILE_NAME,
     check_engine_ready,
     format_gb,
     get_model_size_gb,
@@ -25,12 +26,26 @@ from translate import (
     unload_ollama_models,
 )
 from utils import (
+    TRANSLATE_INFO_FILE_NAME,
     DownloadCancelled,
     check_free_space,
+    get_file_hash,
+    get_images_info,
     get_last_directory,
     get_relative_output_path,
     pluralize,
-    save_folder_as_cbz,
+    read_info_file,
+    write_info_file,
+)
+
+# The settings that change a translated page (not the API key), saved in each chapter's "translate-info.json".
+TRANSLATE_INFO_SETTINGS = (
+    "engine",
+    "model",
+    "target_language",
+    "keep_honorifics",
+    "font",
+    "send_page_image",
 )
 
 
@@ -64,7 +79,10 @@ class TranslateView(JobView):
     failed_text = "Translation failed."
     next_view_names = ("MagiPanelByPanelView", "UpscaleImagesView", "ImagesToVideoView")
     open_output_directory_when_finished = True
-    cancel_message = "Cancelling after the page being translated..."
+    cancel_message = "Stopping after the page being translated..."
+    do_again_setting = "translate_again"
+    kept_text = "Already translated (kept)"
+    kept_words = "already translated"
 
     def __init__(self, parent_gui):
         # While the model is downloaded before translating (see "download_model_if_needed").
@@ -87,7 +105,7 @@ class TranslateView(JobView):
             else ""
         )
         if not self.skipped_pages:
-            return self.finished_text + used
+            return JobView.get_finished_text(self, chapter_count) + used
         listed = ", ".join(self.skipped_pages[:5]) + (
             ", ..." if len(self.skipped_pages) > 5 else ""
         )
@@ -110,10 +128,13 @@ class TranslateView(JobView):
             )
         return finished
 
+    def get_unfinished_chapters(self):
+        return self.failed_chapters + self.chapters_with_skipped_pages
+
     def get_cancel_message(self):
         # A model download (or Ollama's start or install) stops at once; translating stops between pages.
         return (
-            "Cancelling the download..."
+            "Stopping the download..."
             if self.is_downloading_model
             else self.cancel_message
         )
@@ -122,6 +143,8 @@ class TranslateView(JobView):
         self.settings = get_translate_settings(self.parent_gui.page.client_storage)
         # The pages that couldn't be translated and were kept as they were (see "translate_chapter"), said at the end.
         self.skipped_pages = []
+        # The chapters with such pages: not done, so they get no "translate-info.json" and a Pipeline's clean-up keeps their images (see "get_unfinished_chapters").
+        self.chapters_with_skipped_pages = []
         # Hayai OCR and LaMa (about 840 MB) are downloaded the first time they're needed, into the Hugging Face cache: checked first, so a job doesn't stop half-way for lack of room (nor after downloading a translator).
         check_free_space(
             get_hugging_face_cache(),
@@ -183,7 +206,7 @@ class TranslateView(JobView):
         name = OLLAMA_MODELS.get(model, {}).get("name", model)
         size = format_gb(get_model_size_gb(model)) if model in OLLAMA_MODELS else ""
         print(
-            f"{name} isn't downloaded yet, so it's downloaded first ({size}). Cancel stops the download; what's downloaded is kept for next time."
+            f"{name} isn't downloaded yet, so it's downloaded first ({size}). Stop ends the download; what's downloaded is kept for next time."
         )
         report_progress(
             chapter=1,
@@ -215,7 +238,7 @@ class TranslateView(JobView):
             )
         if not finished:
             raise DownloadCancelled(
-                f"Cancelled the download of {name}. What was downloaded is kept, so translating again carries on."
+                f"Stopped the download of {name}. What was downloaded is kept, so translating again carries on."
             )
         print(f"Downloaded {name}.")
 
@@ -230,9 +253,42 @@ class TranslateView(JobView):
         is_series_folder = os.path.normpath(series_folder) != os.path.normpath(
             output_directory
         )
+        page_names = [image_info["name"] for image_info in images]
+        reading_direction = self.parent_gui.page.client_storage.get("reading_direction")
+        # A chapter already translated from the same pages with the same settings is kept (e.g. when a long job is run again after it stopped), unless "Translate again" is on.
+        translation_path = os.path.join(output_folder, TRANSLATION_FILE_NAME)
+        # Also its "translation.json" (made by the run): a line fixed there by hand is lettered on its own the next time.
+        translate_info = {
+            "pages": get_images_info(image_folder, page_names),
+            **{key: self.settings[key] for key in TRANSLATE_INFO_SETTINGS},
+            "translation": get_file_hash(translation_path),
+        }
+        if (
+            not self.parent_gui.page.client_storage.get("translate_again")
+            and read_info_file(output_folder, TRANSLATE_INFO_FILE_NAME)
+            == translate_info
+        ):
+            print(f"{self.kept_text}: {output_folder}")
+            self.kept_chapters.append(os.path.basename(os.path.normpath(image_folder)))
+            report_progress(detail=self.kept_text)
+            self.save_comic_file(output_folder, reading_direction=reading_direction)
+            return
+        # Not up to date: its old pages go (so a chapter that fails now doesn't leave old ones for the next step), and its info file until this run finished the chapter. Not "translation.json": the lines already translated are reused (see "translate_chapter"), so nothing is asked again.
+        # Also the pages of the run before (a chapter downloaded again can have fewer pages, or other names).
+        old_info = read_info_file(
+            output_folder, TRANSLATE_INFO_FILE_NAME, needs_images=False
+        )
+        old_pages = [page[0] for page in (old_info or {}).get("pages", [])]
+        # With "Translate again", also "translation.json", so every line is translated again (otherwise its lines are reused, e.g. when only the font changed).
+        if self.parent_gui.page.client_storage.get("translate_again"):
+            old_pages.append(TRANSLATION_FILE_NAME)
+        for name in [TRANSLATE_INFO_FILE_NAME, *page_names, *old_pages]:
+            if os.path.isfile(os.path.join(output_folder, name)):
+                os.remove(os.path.join(output_folder, name))
+
         skipped = translate_chapter(
             image_folder,
-            [image_info["name"] for image_info in images],
+            page_names,
             output_folder,
             self.settings,
             glossary_folder=series_folder if is_series_folder else output_folder,
@@ -243,13 +299,17 @@ class TranslateView(JobView):
             f"{os.path.basename(os.path.normpath(image_folder))}/{page}"
             for page in skipped
         ]
-
-        comic_file_size = self.parent_gui.page.client_storage.get("save_as_cbz")
-        if comic_file_size:
-            save_folder_as_cbz(
-                output_folder,
-                size=comic_file_size,
-                reading_direction=self.parent_gui.page.client_storage.get(
-                    "reading_direction"
-                ),
+        # A page that couldn't be translated was kept as it was: the chapter is done again next time, so it keeps its pages (even with "Keep only the comic files").
+        if skipped:
+            self.chapters_with_skipped_pages.append(
+                os.path.basename(os.path.normpath(image_folder))
             )
+        else:
+            translate_info["translation"] = get_file_hash(translation_path)
+            write_info_file(output_folder, TRANSLATE_INFO_FILE_NAME, translate_info)
+
+        self.save_comic_file(
+            output_folder,
+            delete_images=not skipped,
+            reading_direction=reading_direction,
+        )

@@ -215,7 +215,9 @@ class SettingsMangaDexDownloader(SettingsBase):
 
         # Something that's already downloaded (and still has all its pages) isn't downloaded again. This downloads it again. One checkbox for every site, so it always shows the setting as it is.
         self.replace_checkbox = self.get_checkbox(
-            "Download again even if already downloaded", "replace_existing_manga"
+            "Download again even if already downloaded",
+            "replace_existing_manga",
+            help_key="replace_existing_manga",
         )
         # Every site's Options section: "Download again", then MangaDex's own options (only for MangaDex, see "show_settings_for").
         self.options = ft.Column(
@@ -278,11 +280,12 @@ class SettingsMangaDexDownloader(SettingsBase):
             control.visible = control in shown_controls
         self.mangadex_options.visible = source == "MangaDex"
 
-    def get_checkbox(self, label, setting_key):
+    def get_checkbox(self, label, setting_key, help_key=None):
         return WrappingCheckbox(
             label=label,
             value=bool(self.client_storage.get(setting_key)),
             on_change=lambda e: self.change_setting(setting_key, e.data),
+            help_key=help_key,
         )
 
     def get_start_and_end_row(

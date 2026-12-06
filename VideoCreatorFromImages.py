@@ -11,9 +11,10 @@ from moviepy import (
     concatenate_videoclips,
     AudioFileClip,
     CompositeAudioClip,
-    CompositeVideoClip,
 )
+import numpy as np
 import os
+from PIL import Image
 
 from TextToSpeech import TextToSpeech
 from SpeechTextParser import SpeechTextParser
@@ -122,8 +123,6 @@ def is_long_line(line):
 
 
 def get_image_size(image_path):
-    from PIL import Image
-
     with Image.open(image_path) as image:
         return image.size
 
@@ -653,19 +652,24 @@ class VideoCreatorFromImages:
 
     def get_image_clip_fit_to_video_frame(self, image_path):
         """
-        Scale the image so that it fits inside the video frame and center it on a black background. Without this, one very wide or very tall panel would change the size of the whole video.
+        Scale the image so that it fits inside the video frame and center it on a black background. Without this, one very wide or very tall panel would change the size of the whole video. The frame is made here once, so each clip holds only that one image (about 6 MB at 1080p) until the video is written: moviepy's own resizing and placing kept the panel, its scaled copy, a background and a mask for each one (about 50 MB, so 9 GB for a chapter of 170 panels).
         """
         video_width, video_height = self.get_video_frame_size()
-        image_clip = ImageClip(image_path)
-
-        scale = min(video_width / image_clip.w, video_height / image_clip.h)
-        image_clip = image_clip.resized(scale)
-
-        return CompositeVideoClip(
-            [image_clip.with_position("center")],  # pyright: ignore[reportAttributeAccessIssue]
-            size=(video_width, video_height),
-            bg_color=(0, 0, 0),
+        with Image.open(image_path) as image:
+            image = image.convert("RGBA")
+        scale = min(video_width / image.width, video_height / image.height)
+        image = image.resize(
+            (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
+            Image.Resampling.LANCZOS,
         )
+        frame = Image.new("RGB", (video_width, video_height), "black")
+        # A transparent part shows the black background.
+        frame.paste(
+            image,
+            ((video_width - image.width) // 2, (video_height - image.height) // 2),
+            image,
+        )
+        return ImageClip(np.array(frame))
 
     def get_essential_text_and_magi_data(
         self, image_folder, full_output_directory, image_count=None

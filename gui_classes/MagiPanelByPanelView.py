@@ -17,7 +17,6 @@ from utils import (
     is_image_file,
     pluralize,
     read_saved_reading_direction,
-    save_folder_as_cbz,
 )
 
 
@@ -26,9 +25,12 @@ class MagiPanelByPanelView(JobView):
     loading_text = "Splitting into panels..."
     finished_text = "Splitting into panels finished!"
     failed_text = "Splitting into panels failed."
-    cancel_message = "Cancelling after the chapter being split into panels..."
+    cancel_message = "Stopping after the chapter being split into panels..."
     open_output_directory_when_finished = True
     next_view_names = ("UpscaleImagesView", "ImagesToVideoView")
+    do_again_setting = "split_panels_again"
+    kept_text = "Already split into panels (kept)"
+    kept_words = "already split"
 
     def __init__(self, parent_gui):
         storage = parent_gui.page.client_storage
@@ -36,9 +38,6 @@ class MagiPanelByPanelView(JobView):
         self.ignore_group_by_page = False
         # The Pipeline turns this on when it will also make a video, so the text is read from the pages here.
         self.read_text_for_video = False
-        # The chapters that were already split into panels (and kept) in this run (see "before_job").
-        self.kept_chapters = []
-
         super().__init__(
             parent_gui,
             settings_container=ft.Container(
@@ -170,20 +169,6 @@ class MagiPanelByPanelView(JobView):
             return "already split, nothing new to split"
         return f"only {pluralize(len(image_folders) - kept, 'new chapter')} to split"
 
-    def before_job(self):
-        self.kept_chapters = []
-
-    def get_finished_text(self, chapter_count):
-        # Like the Download tab's "Already downloaded".
-        if not self.kept_chapters:
-            return self.finished_text
-        if len(self.kept_chapters) == chapter_count:
-            if chapter_count == 1:
-                return f"Already split into panels (kept): {self.kept_chapters[0]}"
-            return f"Already split into panels (kept): {pluralize(chapter_count, 'chapter')}"
-        verb = "was" if len(self.kept_chapters) == 1 else "were"
-        return f"{self.finished_text} {len(self.kept_chapters)} of {pluralize(chapter_count, 'chapter')} {verb} already split (kept)."
-
     def get_output_folder(self, output_directory, relative_path):
         group_by_page = bool(
             self.parent_gui.page.client_storage.get("group_panels_by_page")
@@ -220,9 +205,9 @@ class MagiPanelByPanelView(JobView):
             and read_panels_info(panels_folder) == panels_info
         )
         if is_already_split:
-            print(f"Already split into panels (kept): {panels_folder}")
+            print(f"{self.kept_text}: {panels_folder}")
             self.kept_chapters.append(os.path.basename(image_folder))
-            report_progress(detail="Already split into panels (kept)")
+            report_progress(detail=self.kept_text)
         else:
             magi = get_magi()
             magi.show_full_characters = bool(storage.get("show_full_characters"))
@@ -245,17 +230,15 @@ class MagiPanelByPanelView(JobView):
                 ) as file:
                     json.dump(panels_info, file)
 
-        if storage.get("save_as_cbz"):
-            reading_direction = storage.get("reading_direction")
-            if reading_direction in (None, "", "auto"):
-                # On "Automatic", Magi uses the direction saved next to the panels, or manga order if there isn't one.
-                reading_direction = read_saved_reading_direction(panels_folder) or "rtl"
-            save_folder_as_cbz(
-                panels_folder,
-                size=storage.get("save_as_cbz"),
-                reading_direction=reading_direction,
-                one_image_at_a_time=True,
-            )
+        reading_direction = storage.get("reading_direction")
+        if reading_direction in (None, "", "auto"):
+            # On "Automatic", Magi uses the direction saved next to the panels, or manga order if there isn't one.
+            reading_direction = read_saved_reading_direction(panels_folder) or "rtl"
+        self.save_comic_file(
+            panels_folder,
+            reading_direction=reading_direction,
+            one_image_at_a_time=True,
+        )
 
 
 def get_panels_info(image_folder, images, storage, group_by_page, read_text):

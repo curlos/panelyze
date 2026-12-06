@@ -340,10 +340,10 @@ def download_from_comix(
         set_cancel_click(
             cancel_button,
             lambda: (cancel_event.set(), cancel_downloads()),
-            "Cancelling after the chapter being loaded in the browser (the finished chapters are kept)...",
+            "Stopping after the chapter being loaded in the browser (the finished chapters are kept)...",
         )
 
-    def stop_if_cancelled(message="Download cancelled"):
+    def stop_if_cancelled(message="Download stopped"):
         if cancel_event.is_set():
             raise DownloadCancelled(message)
 
@@ -533,7 +533,7 @@ def download_from_comix(
             if successful
             else ""
         )
-        raise DownloadCancelled(f"Download cancelled.{kept}")
+        raise DownloadCancelled(f"Download stopped.{kept}")
     if not successful:
         raise RuntimeError(
             "No chapters could be downloaded from comix.to (see the errors above)."

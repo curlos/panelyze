@@ -160,6 +160,13 @@ class SettingsTranslate(SettingsBase):
                 on_change=self.handle_font_picked,
             ),
             self.font_sample,
+            # A chapter already translated from the same pages with the same settings is kept (see "translate-info.json"), unless this is on.
+            WrappingCheckbox(
+                label="Translate again even if already translated",
+                value=bool(self.client_storage.get("translate_again")),
+                on_change=lambda e: self.change_setting("translate_again", e.data),
+                help_key="translate_again",
+            ),
         ]
 
         self.content = self.get_full_content()

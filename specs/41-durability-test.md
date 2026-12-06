@@ -13,6 +13,18 @@ Each runs in three sizes: **10 chapters → 50 chapters → the whole series**, 
 
 **Where:** the 10-chapter runs on the Mac, by Claude. The 50-chapter and whole-series runs on the **Windows PC** (32 GB, stronger GPU), by the user, with steps written out for them. A long run doesn't damage a GPU (it slows itself down when hot), but the PC has the memory and speed for it, and the user prefers not to tie up the Mac for a night.
 
+## Decision (2026-12-02): Windows only, each tab and the Pipeline, up to 50 chapters
+Built together with [03](03-whole-series-runs.md) (resume) and the rest of [08](08-smaller-files.md) (keep only the comic files), in this worktree. The user decided:
+- **Windows only.** The Mac isn't tied up; a 10–50 chapter Mac check can be a spec of its own later. Claude runs on the Windows PC now, so Claude does the runs up to 50 chapters; the user does the whole-series runs in the app, overnight, and sends the log and the monitor's CSV.
+- **Series:** Dragon Ball (Official Colored) for color (IllustrationJaNai) and **Eyeshield 21** for black and white (MangaJaNai; 334 chapters, 6,704 pages, all hosted on MangaDex, `30460ee1-e7c1-4b1a-90a0-6861f9992c17`), both from MangaDex. Slam Dunk on comix.to only for a download check. No 1,000-chapter run (One Piece has 1 English chapter hosted on MangaDex; One Piece (Official Colored) has 763).
+- **Sizes:** 1 → 10 → 50 chapters (more steps for the Pipeline), each passing before the next.
+- **Each tab is benchmarked on its own first**, then the Pipeline: many people use one tab (e.g. Upscale on 1,000 images), not the Pipeline. Translate on 1–20 chapters (local Ollama). Every run goes in a table in [benchmarks/long-runs.md](../benchmarks/long-runs.md), with the chapters, pages and steps.
+- **Comic files on** for the runs: a whole series is for reading.
+- **One bad chapter doesn't stop a job:** it's skipped, said at the end, and done again on the next run. A full disk or no memory still stops it.
+- **Parallel work** only where it's measured to help, and stays small: the GPU is one, so two AI steps at once don't get faster.
+
+Corrections to section 3 (checked 2026-12-02): the "already done" files are `panels-info.json` and `download-info.json` (no `.panelyze` files); the log is one file for each time Panelyze is opened (the last 9 are kept), not one per run; upscaled images are WebP since spec 08; on the PC "Best" is faster than Standard; a chapter's error stopped the whole job (`JobView.start_job`), now fixed; `scripts/` doesn't exist, so the scripts are in `benchmarks/scripts/`.
+
 ## 2. Is it doable?
 **Yes.** Nothing new is built for the test itself: it's the normal app plus a small script that records memory, time and disk space every minute. Fixes depend on what it finds.
 
@@ -87,17 +99,19 @@ So the whole-series runs need WebP output (spec 08, or picked in the tabs) and p
 | `benchmarks/whole-series.md` (new) | For each series, size and machine: time for each step (download, panels, upscale), time per chapter over the run, memory over the run, disk used |
 
 ## 6. Steps
-- [ ] Before any long run, check in the code: does one bad chapter stop each tab's job or get skipped; what each tab saves by default (PNG or WebP).
-- [ ] Keep the computer awake while a job runs (Mac and Windows), with a test.
-- [ ] Write the monitor script (Mac and Windows).
-- [ ] **10 chapters, on the Mac (Claude, user nearby, about 1 h each):** Dragon Ball ch. 1–10 (MangaDex) and Slam Dunk ch. 1–10 (comix.to) through the Pipeline, Upscale on Best. During each: resize the window across the narrow width a few times, switch tabs, turn the Wi-Fi off for a minute during the download, cancel during Upscale and run it again. Time each step.
-- [ ] Fix what the 10-chapter runs found.
-- [ ] Write the user's steps for the Windows PC: how to start each run, start the monitor, and send back its CSV and the log.
-- [ ] **50 chapters, on the PC (the user, overnight or during the day):** both series, ch. 1–50. Memory must stay flat after the first chapters.
-- [ ] Fix what the 50-chapter runs found.
-- [ ] **The whole series, on the PC (the user, one night each):** all of Dragon Ball (Official Colored) and all of Slam Dunk. WebP output; in batches if the disk is too small.
-- [ ] *(Optional)* Internet Archive: one long public-domain item the user picks.
-- [ ] Write `benchmarks/whole-series.md` with the numbers, update spec 03 with anything it should add (resuming), and the README if a limit should be mentioned (e.g. disk space for a whole series).
+- [x] Check in the code: one bad chapter stopped each tab's job (now skipped); what each tab saves (WebP since spec 08).
+- [x] Keep the computer awake while a job runs (`keep_awake.py`, from `gui.set_job_running`: Windows `SetThreadExecutionState` on a thread of its own, Mac `caffeinate -i -w`), with a test.
+- [x] Skip a chapter that fails (`JobView.start_job`), with tests.
+- [x] Write the monitor script (`benchmarks/scripts/durability_monitor.py`, Windows) and the runner (`benchmarks/scripts/long_run.py`: any tab or the Pipeline, no window, each chapter timed).
+- [x] A simulated long job in the fast tests (200 chapters, fake models: memory stays flat).
+- [x] Each tab on its own, 1 → 10 → 50 chapters (Translate 1 → 5 → 10, Images to Video 1 → 10), color and black and white.
+- [x] The Pipeline, 1 → 5 → 10 → 20 → 50 chapters (Dragon Ball 3 h 11 min, Eyeshield 21 4 h 58 min in all; memory flat at 2.6–2.9 GB).
+- [x] comix.to: 10 chapters of Slam Dunk (9 at first, ch. 1 skipped after timing out; the re-run got it).
+- [x] Fix what the runs found: a series' cover made a comic file of the whole series; Upscale left the GPU idle while saving (now 4 threads, 10% faster); Images to Video kept ~50 MB a panel in memory (13 GB for a chapter, now ~6 MB); the Pipeline's clean-up missed the series' cover.
+- [x] Write the user's steps for the whole-series runs (`benchmarks/long-runs.md`).
+- [x] Write `benchmarks/long-runs.md`, update the README.
+- [x] The whole series, in the app (the user): Eyeshield 21, Download and Pages to Panels for all 334 chapters, Upscale for the oneshot + ch. 1–111 overnight (8 h 50 min, memory flat at ~3 GB, no failures, Stop worked). Stopped there by choice (decided with the user, 2026-12-05): enough for this spec (`benchmarks/long-runs.md`).
+- *(Optional, later, the user)* The rest of Eyeshield 21 (ch. 112–333, ~16 h of upscaling), and a run over several nights with the packaged app.
 
 ## 7. How to test
 | What | Passes when |

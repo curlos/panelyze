@@ -185,8 +185,19 @@ def test_folder_scan_sorts_images_naturally(tmp_path):
         (50, 50, 3840, 32),  # at most 32x (waifu2x's limit); a resize does the rest
         (300, 400, 7680, 16),  # 8K on a small image: no limit, 6400px
         (500, 700, 1920, 2),  # 1080p: 1400px, a bit short of 1920px
+        (
+            330,
+            458,
+            1280,
+            2,
+        ),  # 720p, a typical panel: 916px, a bit short of 1280px (1080p needs 4x)
+        (700, 1100, 1280, 2),  # 720p, a big panel: still one pass, then made smaller
+        (415, 371, 960, 2),  # 540p: one pass where 720p needs two
+        (415, 371, 1600, 4),  # 900p
+        (988, 629, 960, 1),  # 540p: already that big, only cleaned up
         # Strips (webtoons) are measured by their width, against the short side of the screen (2160px for 4K, 4320px for 8K).
         (800, 17600, 3840, 2),  # 1600px wide
+        (690, 4000, 1280, 2),  # 720p: one pass, to 720px wide
         (800, 17600, 7680, 4),  # 3200px wide
         (3000, 17600, 3840, 1),  # already wider than 2160px
         # A long, thin strip at 8K: 32x would be 921 megapixels, more than an image can have, so 16x.
@@ -212,6 +223,7 @@ def test_upscale_ratio_for_a_sharpness(width, height, sharpness, expected_ratio)
         (12000, 2400, 3840, (3840, 768)),  # very wide: not a strip, so it's resized too
         (126, 400, 3840, (1210, 3840)),  # small and tall: not a strip either
         (1600, 35200, 3840, (2160, 47520)),  # a strip: its width, for 4K 2,160 px
+        (690, 4000, 1280, (720, 4174)),  # a strip at 720p: 720 px wide
         # A very long strip at 8K: 4,320 px wide would be more pixels than an image can have.
         (690, 22400, 7680, (2876, 93351)),
         # A comically long strip: shrunk to the most pixels an image can have, even at 4K.
@@ -517,6 +529,21 @@ def test_a_folder_is_saved_as_a_comic_file_in_reading_order(tmp_path):
             "page_2/panel_10.png",
             "page_10/panel_1.png",
         ]
+
+
+def test_a_series_folder_s_comic_file_has_only_its_own_images(tmp_path):
+    import zipfile
+
+    from utils import save_folder_as_cbz
+
+    # A downloaded series: its cover, and a folder for each chapter (each has a comic file of its own).
+    series = tmp_path / "Dragon Ball"
+    (series / "Ch 1").mkdir(parents=True)
+    (series / "cover.jpg").write_bytes(b"cover")
+    (series / "Ch 1" / "01.png").write_bytes(b"page")
+
+    with zipfile.ZipFile(save_folder_as_cbz(str(series)) or "") as cbz:
+        assert [cbz.read(name) for name in cbz.namelist()] == [b"cover"]
 
 
 def test_a_panel_comic_file_shows_one_panel_at_a_time_and_reads_right_to_left(tmp_path):
@@ -877,7 +904,7 @@ def test_a_cbr_is_counted_as_a_chapter_without_its_pages(tmp_path):
 def test_a_cancel_clicked_before_the_job_set_what_it_stops_stops_it_right_away():
     from types import SimpleNamespace
 
-    # Clicked while it was still starting: the button already says "Cancelling..." and can't be clicked again.
+    # Clicked while it was still starting: the button already says "Stopping..." and can't be clicked again.
     cancel_button = SimpleNamespace(
         on_click=None, disabled=True, text=utils.CANCELLING_TEXT
     )
@@ -1664,3 +1691,11 @@ def test_a_shortcut_back_up_the_folders_doesn_t_find_a_chapter_again(tmp_path):
         os.path.join("Series", "Ch 1"),
         os.path.join("Series", "Extras A"),
     ]
+
+
+def test_every_sharpness_level_has_a_description():
+    from gui_classes.SettingsUpscaleImages import SHARPNESS_DESCRIPTIONS
+
+    assert [int(side) for side in SHARPNESS_DESCRIPTIONS] == list(
+        utils.SHARPNESS_LEVELS
+    )

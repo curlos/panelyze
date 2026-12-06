@@ -57,5 +57,6 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 49 | [Every panel and every line shown exactly once](49-every-panel-and-line-once.md) | 🔨 | |
 | [ ] | 50 | [Split upscaled webtoon strips into pieces](50-split-webtoon-strips.md) | ⬜ | |
 | [ ] | 51 | [A "?" with a picture for every hard setting](51-setting-help-dialogs.md) (with 49, 28 and 35 C) | 🔨 | |
+| [ ] | 52 | [540p, 720p and 900p Sharpness](52-720p-sharpness.md) (built with 41) | 🔨 | |
 
 Number 34 isn't used yet.

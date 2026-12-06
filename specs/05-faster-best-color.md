@@ -93,3 +93,17 @@ Reuse as-is: `download_model_file`, `get_coreml_upscale_function` (converts and 
 - spandrel on PyPI (0.4.2 is the newest): https://pypi.org/project/spandrel/
 - benchmarks/upscaling.md, HANDOFF.md, `janai.py`
 - Today's test scripts: `/private/tmp/claude-501/-Users-curlos-Desktop-Github-Repos-manga-panel-splitter/8ee4c6a0-1364-4871-bb81-d6088b80b372/scratchpad/convert_check.py`
+
+## 10. Windows (AMD) ideas, from spec 41's whole-series run (2026-12-05)
+
+Not the Mac's problem above: on the Windows PC (RX 6700 XT, PyTorch with AMD's ROCm), **black and white** Best (MangaJaNai) is the long part of a whole series. Eyeshield 21 at 1440p: about 2.9 s a panel, 4.7 min a chapter, ~25 h for the series' 31,400 panels, with the GPU about 77% busy ([benchmarks/long-runs.md](../benchmarks/long-runs.md), "Eyeshield 21, the whole series"). Each idea is to be timed in a scratch script first, on a quiet PC:
+
+| Idea | Expected gain | Catch |
+|---|---|---|
+| Get the next panel ready (open, pad into tiles) and save the last one while the GPU works | up to ~20% | the GPU is already ~77% busy: only the gaps can be won |
+| Half precision for black and white (MangaJaNai) only | ~20% | IllustrationJaNai overflows in half precision (why `janai.py` runs full precision), so color stays full; check B&W panels for broken images |
+| Several 512 px tiles in one call (batching) | 0–10% on this card; much more on a big NVIDIA card (one tile leaves most of it idle) | every tile is already one size on AMD, so it's easy to add |
+| Less padding on small panels (smaller tiles for them) | some | AMD is slow the first time it sees each new size, which is why every tile is 512 px |
+| A lighter model | 2–4× | visibly worse, against the point of Best |
+
+**Today, for anyone in a hurry:** Sharpness **1080p** is about 1.7× faster than 1440p on Eyeshield 21 (~14.5 h instead of ~25 h) and still sharp on phones, and **720p** (spec 52) about 2.7× (~9 h). "Standard" (waifu2x) is *slower* than Best on this PC (about 1.7×, spec 13), unlike on the Mac. A faster graphics card is the other way: an RTX 3060 Ti maybe 1.5–3×, an RTX 5090 maybe 5–10× (estimates from the specs, not measured).

@@ -116,7 +116,7 @@ def download_internet_archive_item(url, cancel_event=None):
             with open(comic_path, "wb") as comic_file:
                 for chunk in file_response.iter_content(chunk_size=1024 * 1024):
                     if cancel_event and cancel_event.is_set():
-                        raise DownloadCancelled("Download cancelled")
+                        raise DownloadCancelled("Download stopped")
 
                     comic_file.write(chunk)
                     downloaded_bytes += len(chunk)

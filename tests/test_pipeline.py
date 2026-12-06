@@ -46,18 +46,24 @@ class FakeStepView:
         self.cancel_event = threading.Event()
         # Translate's pages kept as they were (see "TranslateView.get_finished_text").
         self.skipped_pages = []
+        # The chapters that failed and were skipped (see "JobView.start_job").
+        self.failed_chapters = []
+
+    def get_unfinished_chapters(self):
+        return self.failed_chapters
 
     def get_finished_text(self, chapter_count):
         return f"{len(self.skipped_pages)} pages couldn't be translated"
 
     def get_cancel_message(self):
-        return "Cancelling..."
+        return "Stopping..."
 
     def cancel_job(self):
         pass
 
-    def start_job(self, input_directory, output_directory):
+    def start_job(self, input_directory, output_directory, only_folders=()):
         self.ran_steps.append((self.name, input_directory))
+        self.only_folders = list(only_folders)
 
         if self.get_output_chapter_directory:
             copy_images(
@@ -117,6 +123,39 @@ def get_step_statuses(view):
         (row.controls[1].value, row.controls[0].name)
         for row in view.step_status_column.controls
     ]
+
+
+def test_later_steps_only_do_the_chapters_of_this_run(tmp_path, monkeypatch):
+    ran_steps = []
+    view, error_messages = make_pipeline_view(tmp_path, monkeypatch, ran_steps)
+    # Left in the panels folder by an earlier run (the folders are kept between runs, to carry on), e.g. with another Sharpness.
+    output = tmp_path / "output"
+    save_image(str(output / "3-panels" / "One Piece" / "Ch 0" / "panel_1.png"))
+    for chapter in ("Ch 2", "Ch 10"):
+        save_image(str(tmp_path / "One Piece" / chapter / "page_1.png"))
+
+    view.run_pipeline(["Pages to Panels", "Upscale Images"], view.input_directory)
+
+    # Every step gets the chapters this run was given, in number order, and Upscale not Ch 0.
+    chapters = ["Ch 1", "Ch 2", "Ch 10"]
+    assert view.parent_gui.MagiPanelByPanelView.only_folders == [
+        str(tmp_path / "One Piece" / chapter) for chapter in chapters
+    ]
+    assert view.parent_gui.UpscaleImagesView.only_folders == [
+        str(output / "3-panels" / "One Piece" / chapter) for chapter in chapters
+    ]
+    assert error_messages == []
+
+
+def test_the_chapters_of_a_run_skip_hidden_folders_and_keep_a_series_cover(tmp_path):
+    series = tmp_path / "One Piece"
+    save_image(str(series / "Ch 1" / "page_1.png"))
+    save_image(str(series / ".thumbnails" / "page_1.png"))
+    assert pipeline_module.get_run_chapter_names(str(series)) == ["Ch 1"]
+
+    # Images right in the input (a series' cover, or a single chapter): every folder is done, as before, the cover too.
+    save_image(str(series / "cover.png"))
+    assert pipeline_module.get_run_chapter_names(str(series)) == []
 
 
 def test_each_step_reads_the_folder_the_step_before_it_saved_to(tmp_path, monkeypatch):
@@ -191,7 +230,7 @@ def test_pipeline_stops_when_a_step_fails(tmp_path, monkeypatch):
     ran_steps = []
     view, error_messages = make_pipeline_view(tmp_path, monkeypatch, ran_steps)
     view.parent_gui.MagiPanelByPanelView.start_job = (
-        lambda input_directory, output_directory: False
+        lambda input_directory, output_directory, only_folders=(): False
     )
     raw_output = SimpleNamespace(controls=[], update=lambda: None)
     view.parent_gui.terminal_output.terminal_output_list_view = raw_output
@@ -395,24 +434,6 @@ def test_settings_review_says_where_the_reading_direction_comes_from():
     )
 
 
-def test_old_images_from_a_previous_run_are_not_used(tmp_path, monkeypatch):
-    ran_steps = []
-    view, error_messages = make_pipeline_view(
-        tmp_path, monkeypatch, ran_steps, upscale_saves_images=False
-    )
-    # Leftover from an earlier run.
-    save_image(
-        str(
-            tmp_path / "output" / "4-upscaled-images" / "One Piece" / "Ch 1" / "old.png"
-        )
-    )
-
-    view.run_pipeline(["Upscale Images", "Images to Video"], view.input_directory)
-
-    assert [step for step, _ in ran_steps] == ["Upscale Images"]
-    assert "didn't save any images" in error_messages[-1]
-
-
 def get_review_texts(gui):
     from tests.fake_gui import get_all_controls
     import flet as ft
@@ -559,7 +580,7 @@ def run_panel_by_panel_on_picked_input(gui, tmp_path, monkeypatch):
     given_pages = []
     given_folders = []
 
-    def fake_start_job(input_directory, output_directory):
+    def fake_start_job(input_directory, output_directory, only_folders=()):
         given_folders.append(input_directory)
         for directory, _, file_names in os.walk(input_directory):
             for file_name in sorted(file_names):
@@ -749,8 +770,8 @@ def test_cancel_stops_the_step_that_is_running_and_the_steps_after_it(
 
     pipeline.handle_run_pipeline(fake_event())
 
-    # Shown and clickable while it runs, "Cancelling..." once clicked, and the chapter after the current one isn't split.
-    assert seen == [(True, False), ("Cancelling...", True)]
+    # Shown and clickable while it runs, "Stopping..." once clicked, and the chapter after the current one isn't split.
+    assert seen == [(True, False), ("Stopping...", True)]
     assert split == ["Ch 1"]
     assert get_step_statuses(pipeline) == [
         ("Pages to Panels", "do_not_disturb_on"),
@@ -758,7 +779,7 @@ def test_cancel_stops_the_step_that_is_running_and_the_steps_after_it(
     ]
     # Shown as cancelled (with its timer), not as an error.
     panel = gui.terminal_output.progress_panel
-    assert panel.title.startswith('Pipeline cancelled at "Pages to Panels"')
+    assert panel.title.startswith('Pipeline stopped at "Pages to Panels"')
     assert panel.state == "cancelled" and panel.ended_at is not None
     # Hidden and ready for the next run.
     assert not pipeline.cancel_button.visible and gui.is_job_running is False
@@ -801,9 +822,7 @@ def test_cancel_stops_the_download_step(make_gui, tmp_path, monkeypatch):
         ("Pages to Panels", "radio_button_unchecked"),
     ]
     assert gui.terminal_output.progress_panel.state == "cancelled"
-    assert (
-        not pipeline.cancel_button.visible and pipeline.cancel_button.text == "Cancel"
-    )
+    assert not pipeline.cancel_button.visible and pipeline.cancel_button.text == "Stop"
 
 
 def test_a_step_that_finishes_after_cancel_still_stops_the_next_one(
@@ -852,7 +871,7 @@ def test_the_pipeline_refuses_an_input_inside_a_step_folder_it_would_clear(
         gui.terminal_output, "update_terminal_with_error_message", errors.append
     )
     pipeline = gui.PipelineView
-    # Upscaled panels from an earlier run, picked as the input of a new run whose Upscale step clears "4-upscaled-images".
+    # Upscaled panels from an earlier run, picked as the input of a new run whose Upscale step saves to "4-upscaled-images" (and deletes old images there).
     picked = (
         tmp_path / "out" / get_step_output_directory("", "Upscale Images") / "One Piece"
     )
@@ -868,7 +887,7 @@ def test_the_pipeline_refuses_an_input_inside_a_step_folder_it_would_clear(
     pipeline.handle_run_pipeline(fake_event())
 
     assert ran == []
-    assert len(errors) == 1 and "the Pipeline clears" in errors[0]
+    assert len(errors) == 1 and "the Pipeline saves to" in errors[0]
     assert (picked / "panel_1.png").read_bytes() == b"hours of upscaling"
     assert gui.is_job_running is False
 
@@ -920,3 +939,128 @@ def test_picked_comic_files_inside_a_step_folder_are_fine_since_they_are_copied_
     pipeline.output_directory = str(tmp_path / "out")
 
     assert pipeline.get_error_before_running(pipeline.get_selected_steps()) is None
+
+
+@pytest.mark.parametrize(
+    "url, refused",
+    [
+        ("https://mangadex.org/chapter/a87c5bcd-2bea-46eb-84d8-a7cc167fa881/14", True),
+        ("https://comix.to/title/w25zn-slam-dunk/2256865-chapter-274", True),
+        ("https://www.mangadex.org/chapter/abc", True),
+        ("https://mangadex.org/title/7991e715-40ae-4c3e-b0e0-aa8bee90ece7", False),
+        ("https://comix.to/title/w25zn-slam-dunk", False),
+    ],
+)
+def test_a_one_chapter_link_with_a_chapter_range_is_refused(url, refused):
+    from gui_classes.MangaDexDownloaderView import check_chapter_range_fits_link
+
+    with_range = {
+        "use_start_and_end_chapters": True,
+        "start_chapter": "3",
+        "end_chapter": "4",
+    }
+    if refused:
+        with pytest.raises(ValueError, match='"chapters 3 to 4"'):
+            check_chapter_range_fits_link(url, with_range)
+    else:
+        check_chapter_range_fits_link(url, with_range)
+    if refused:
+        # Only one end filled in is a range too.
+        with pytest.raises(ValueError, match='"chapters 3 to last"'):
+            check_chapter_range_fits_link(url, {**with_range, "end_chapter": ""})
+    # Without a range (unticked, or ticked but empty), any link is fine.
+    check_chapter_range_fits_link(
+        url, {**with_range, "use_start_and_end_chapters": False}
+    )
+    check_chapter_range_fits_link(
+        url, {**with_range, "start_chapter": "", "end_chapter": ""}
+    )
+
+
+def test_the_pipeline_refuses_a_one_chapter_link_with_a_chapter_range(
+    make_gui, tmp_path
+):
+    gui = make_gui()
+    pipeline = gui.PipelineView
+    storage = gui.page.client_storage
+    storage.set("use_start_and_end_chapters", True)
+    storage.set("start_chapter", "3")
+    storage.set("end_chapter", "4")
+    pipeline.output_directory = str(tmp_path)
+    pipeline.mangadex_url_text_field.value = "https://mangadex.org/chapter/abc/14"
+    assert "one chapter" in pipeline.get_error_before_running(["Download"])
+
+
+def test_after_a_download_only_the_chapters_the_link_asked_for_are_worked_on(
+    tmp_path,
+):
+    from utils import DownloadSummary
+
+    downloads = tmp_path / "1-downloads"
+    # Left by earlier runs ("1-downloads" is kept): another chapter, and another series.
+    for chapter in ("Shachou/Ch 48", "Shachou/Ch 3", "Shachou/Ch 4", "Slam Dunk/Ch 1"):
+        save_image(str(downloads / chapter / "001.png"))
+    shachou = str(downloads / "Shachou")
+
+    # Ch. 3 downloaded now, ch. 4 already there: both are this run's, not ch. 48.
+    summary = DownloadSummary(
+        "Downloaded",
+        shachou,
+        [os.path.join(shachou, "Ch 4"), os.path.join(shachou, "Ch 3")],
+    )
+    assert pipeline_module.get_downloaded_input(str(downloads), summary) == (
+        shachou,
+        ["Ch 3", "Ch 4"],
+    )
+
+    # Several series (a MangaDex list): those series, from the downloads folder (a step names a chapter after its series folder, so the next steps get whole series; not another series left there).
+    save_image(str(downloads / "Yotsuba" / "Ch 1" / "001.png"))
+    summary = DownloadSummary(
+        "Downloaded",
+        str(downloads),
+        [os.path.join(shachou, "Ch 3"), str(downloads / "Slam Dunk" / "Ch 1")],
+    )
+    assert pipeline_module.get_downloaded_input(str(downloads), summary) == (
+        str(downloads),
+        ["Shachou", "Slam Dunk"],
+    )
+
+    # Only a folder with images right in it (a web page, an Internet Archive item): that folder, all of it.
+    summary = DownloadSummary("Downloaded", str(downloads / "Slam Dunk" / "Ch 1"))
+    assert pipeline_module.get_downloaded_input(str(downloads), summary) == (
+        str(downloads / "Slam Dunk" / "Ch 1"),
+        None,
+    )
+
+    # A series folder but none of the link's chapters (nothing it asked for is there): nothing, so the Pipeline stops instead of doing ch. 48.
+    summary = DownloadSummary("Nothing new to download", shachou)
+    assert pipeline_module.get_downloaded_input(str(downloads), summary) == (
+        None,
+        None,
+    )
+
+
+def test_the_download_step_keeps_what_earlier_runs_downloaded(
+    make_gui, tmp_path, monkeypatch
+):
+    from tests.fake_gui import fake_event
+    from gui_classes import MangaDexDownloaderView
+
+    def download(
+        url, output_directory, terminal_output_list_view, storage, cancel_button=None
+    ):
+        save_image(os.path.join(output_directory, "Shachou", "Ch 3", "001.png"))
+
+    monkeypatch.setattr(MangaDexDownloaderView, "download_from_mangadex", download)
+    earlier = tmp_path / "out" / "1-downloads" / "Shachou" / "Ch 48" / "001.png"
+    save_image(str(earlier))
+    gui = make_gui()
+    pipeline = gui.PipelineView
+    pipeline.step_checkboxes["Download"].value = True
+    pipeline.mangadex_url_text_field.value = "https://mangadex.org/title/abc"
+    pipeline.output_directory = str(tmp_path / "out")
+
+    pipeline.handle_run_pipeline(fake_event())
+
+    # Kept, so the downloader can skip it the next time it's asked for.
+    assert earlier.exists()

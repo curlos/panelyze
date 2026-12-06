@@ -8,6 +8,7 @@ import default_settings
 from default_settings import APP_VERSION, PANELYZE_FOLDER, get_panelyze_folder_inside
 from gui_classes.AppOutput import LOG_FILE_PATH, LOG_FOLDER
 from gui_classes.StorageSection import StorageSection
+from gui_classes.WrappingCheckbox import WrappingCheckbox
 from utils import open_directory, open_picker
 
 # "No" is saved as "" (no comic file), but a dropdown choice with an empty key shows nothing in the box, so it's "no" there.
@@ -160,19 +161,30 @@ class AppSettingsView(ft.Container):
                 ft.dropdown.Option(key="full", text="Full quality"),
             ],
             value=self.parent_gui.page.client_storage.get("save_as_cbz") or "no",
-            on_change=lambda e: self.parent_gui.page.client_storage.set(
-                "save_as_cbz", "" if e.data == "no" else e.data
-            ),
+            on_change=self.handle_cbz_change,
             descriptions=CBZ_DESCRIPTIONS,
             help_key="save_as_cbz",
         )
+        # Only with comic files: what to keep when they're made.
+        self.keep_only_comic_files_checkbox = WrappingCheckbox(
+            label="Keep only the .cbz files (delete the images once they're in a .cbz)",
+            help_key="keep_only_comic_files",
+            value=bool(
+                self.parent_gui.page.client_storage.get("keep_only_comic_files")
+            ),
+            on_change=lambda e: self.parent_gui.page.client_storage.set(
+                "keep_only_comic_files", e.data == "true"
+            ),
+        )
+        self.keep_only_comic_files_checkbox.visible = self.cbz_dropdown.value != "no"
         comic_file_section = get_section(
             ".cbz files",
             [
                 get_help_text(
-                    ".cbz files are made for downloaded chapters (the Download tab, not a Pipeline's Download step), panels (Pages to Panels) and upscaled images (Upscale). Open them in a comic reader app like Panels (iPhone and iPad) or Mihon (Android)."
+                    ".cbz files are made for downloaded chapters (the Download tab), translated pages (Translate), panels (Pages to Panels) and upscaled images (Upscale). A Pipeline makes them only in its last of those steps. Open them in a comic reader app like Panels (iPhone and iPad) or Mihon (Android)."
                 ),
                 self.cbz_dropdown.with_description(),
+                self.keep_only_comic_files_checkbox,
             ],
         )
         # Filled in the first time this page is opened (see "show_device").
@@ -328,6 +340,17 @@ class AppSettingsView(ft.Container):
             scroll=ft.ScrollMode.ALWAYS,
         )
 
+    def handle_cbz_change(self, e):
+        self.parent_gui.page.client_storage.set(
+            "save_as_cbz", "" if e.data == "no" else e.data
+        )
+        self.keep_only_comic_files_checkbox.visible = e.data != "no"
+        # This page might not be on screen.
+        try:
+            self.keep_only_comic_files_checkbox.update()
+        except Exception:
+            pass
+
     def show_reset_settings(self):
         """
         After "Reset All Settings": shows this page's settings as they are now (the other tabs are made again instead, but this page is kept so it doesn't scroll back to the top), then the message next to the button (above it in a narrow window) for a few seconds.
@@ -335,6 +358,10 @@ class AppSettingsView(ft.Container):
         storage = self.parent_gui.page.client_storage
         self.start_tab_dropdown.value = self.parent_gui.get_start_tab()
         self.cbz_dropdown.value = storage.get("save_as_cbz") or "no"
+        self.keep_only_comic_files_checkbox.value = bool(
+            storage.get("keep_only_comic_files")
+        )
+        self.keep_only_comic_files_checkbox.visible = self.cbz_dropdown.value != "no"
         self.cbz_dropdown.helper_text = CBZ_DESCRIPTIONS.get(
             self.cbz_dropdown.value, ""
         )

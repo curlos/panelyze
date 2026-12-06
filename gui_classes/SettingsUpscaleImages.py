@@ -1,6 +1,7 @@
 import flet as ft
 from gui_classes.DropdownTextOptions import DropdownTextOptions
 from gui_classes.SettingsBase import SettingsBase
+from gui_classes.WrappingCheckbox import WrappingCheckbox
 from default_settings import get_upscale_model
 from utils import SMOOTHING_LEVELS, SHARPNESS_LEVELS
 
@@ -13,7 +14,10 @@ UPSCALE_MODEL_DESCRIPTIONS = {
 }
 # How sharp the upscaled images look, like a video's quality setting: each image's longest side is made this many pixels (see SHARPNESS_LEVELS). Higher is sharper but slower, with bigger files.
 SHARPNESS_DESCRIPTIONS = {
-    "1920": "Sharp on phones and laptops. The fastest.",
+    "960": "A little soft even on phones. The fastest, on series with small panels.",
+    "1280": "Fine on phones and handhelds like the Steam Deck. Up to twice as fast as 1080p.",
+    "1600": "Looks like 1080p on phones, and faster on series with small panels",
+    "1920": "Sharp on phones and laptops",
     "2560": "Sharp on tablets like an iPad, and on most monitors",
     "3840": "Sharp on any screen, even a 4K monitor",
     "7680": "For zooming in a lot or printing. Much slower, with bigger files.",
@@ -75,6 +79,15 @@ class SettingsUpscaleImages(SettingsBase):
                 help_key="sharpness",
             ).with_description(),
             self.smoothing_column,
+            # A chapter already upscaled from the same images with the same settings is kept (see "upscale-info.json"), unless this is on.
+            WrappingCheckbox(
+                label="Upscale again even if already upscaled",
+                value=self.page.client_storage.get("upscale_again"),
+                on_change=lambda e: self.change_setting(
+                    "upscale_again", e.data == "true"
+                ),
+                help_key="upscale_again",
+            ),
         ]
 
         self.content = self.get_full_content()

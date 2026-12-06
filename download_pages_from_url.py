@@ -175,7 +175,7 @@ def download_pages_from_url(url, cancel_event=None, min_side=0):
     try:
         for position, image_url in enumerate(image_urls, start=1):
             if cancel_event and cancel_event.is_set():
-                raise DownloadCancelled("Download cancelled")
+                raise DownloadCancelled("Download stopped")
 
             # With a minimum size, some images are left out once they're looked at, so it counts the images checked and says how many were kept.
             report_progress(

@@ -1,6 +1,7 @@
 from gui_classes.JobView import JobView
 from gui_classes.ProgressPanel import report_progress
 import os
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import tempfile
 from gui_classes.SettingsUpscaleImages import SettingsUpscaleImages
@@ -12,15 +13,18 @@ from utils import (
     DownloadCancelled,
     PANEL_TEXT_FILE_NAME,
     READING_DIRECTION_FILE_NAME,
+    UPSCALE_INFO_FILE_NAME,
     ProcessManager,
+    get_images_info,
     get_last_directory,
     get_relative_output_path,
     get_sharpness_size,
     get_upscale_ratio,
     pluralize,
+    read_info_file,
     replace_extension,
-    save_folder_as_cbz,
     save_image,
+    write_info_file,
 )
 from waifu2x import download_waifu2x, get_waifu2x_model, upscale_with_waifu2x
 from PIL import Image
@@ -30,6 +34,9 @@ Image.MAX_IMAGE_PIXELS = MAX_UPSCALED_PIXELS
 
 # The biggest side a WebP image can have.
 WEBP_MAX_SIDE = 16383
+# How many upscaled images are resized and saved at the same time (see "save_upscaled_images"), unless one is bigger than BIG_IMAGE_PIXELS (then one at a time).
+SAVING_THREADS = 4
+BIG_IMAGE_PIXELS = 40_000_000
 
 
 class UpscaleImagesView(JobView):
@@ -41,6 +48,9 @@ class UpscaleImagesView(JobView):
     open_output_directory_when_finished = True
     # Any images can be upscaled, not just manga pages.
     group_label = "Folder"
+    do_again_setting = "upscale_again"
+    kept_text = "Already upscaled (kept)"
+    kept_words = "already upscaled"
 
     def __init__(self, parent_gui):
         self.process_manager = None
@@ -73,7 +83,7 @@ class UpscaleImagesView(JobView):
     def get_cancel_message(self):
         # MangaJaNai runs inside the app, so it can only stop between images. waifu2x is a program of its own and is stopped at once.
         if self.janai_is_running:
-            return "Cancelling after the image being upscaled (MangaJaNai can't stop in the middle of one)..."
+            return "Stopping after the image being upscaled (MangaJaNai can't stop in the middle of one)..."
         # The images that finished are then still resized (see "process_image_folder"), which can take a little while.
         return "Stopping waifu2x, then resizing the images that finished..."
 
@@ -106,6 +116,33 @@ class UpscaleImagesView(JobView):
         # Smoothing is hidden with "Best" (its models smooth by themselves), so a choice left from Standard doesn't change it: the few images waifu2x only cleans up get the default.
         if upscale_model == "best":
             noise_level = DEFAULT_SETTINGS["noise_level"]
+
+        # A chapter already upscaled from the same images with the same settings is kept (e.g. when a long job is run again after it stopped), unless "Upscale again" is on.
+        upscale_info = get_upscale_info(
+            image_folder, images, upscale_model, sharpness, noise_level
+        )
+        upscale_again = self.parent_gui.page.client_storage.get("upscale_again")
+        saved_info = read_info_file(full_image_output_directory, UPSCALE_INFO_FILE_NAME)
+        if not upscale_again and saved_info == upscale_info:
+            print(f"{self.kept_text}: {full_image_output_directory}")
+            self.kept_chapters.append(os.path.basename(os.path.normpath(image_folder)))
+            report_progress(detail=self.kept_text)
+            copy_panel_text(image_folder, full_image_output_directory)
+            self.save_upscaled_comic_file(full_image_output_directory, images)
+            return
+
+        # A chapter upscaled from the same images with the same settings where some images failed (e.g. waifu2x crashed): only the images that aren't saved are done again, not the whole chapter.
+        only_missing_images = (
+            not upscale_again
+            and isinstance(saved_info, dict)
+            and bool(saved_info.get("failed_images"))
+            and {
+                key: value
+                for key, value in saved_info.items()
+                if key != "failed_images"
+            }
+            == upscale_info
+        )
 
         # How much the AI upscales each image, so every image comes out about as sharp as the "Sharpness" setting (small panels more, big pages less).
         image_upscale_ratios = {}
@@ -166,18 +203,39 @@ class UpscaleImagesView(JobView):
                     image_format = "png"
                     break
 
-        for file_name in image_upscale_ratios:
-            # An output image left over from a previous run is removed, so a failed image doesn't leave an old one behind (also a WebP one when this run saves PNG, so the folder doesn't have both).
-            for extension in {image_format, "png", "webp"}:
-                output_image = os.path.join(
-                    full_image_output_directory, replace_extension(file_name, extension)
+        # Only the images that failed last time or aren't saved (see "only_missing_images"); the chapter's other images are kept. The failed ones are redone even if there's a file: one being saved when the app was killed can be cut off.
+        images_to_upscale = images
+        if only_missing_images and isinstance(saved_info, dict):
+            images_to_upscale = [
+                image_info
+                for image_info in images
+                if image_info["name"] in saved_info["failed_images"]
+                or not os.path.exists(
+                    os.path.join(
+                        full_image_output_directory,
+                        replace_extension(image_info["name"], image_format),
+                    )
                 )
-                try:
-                    if os.path.exists(output_image):
-                        os.remove(output_image)
-                except OSError:
-                    # E.g. open in a viewer (Windows can't delete it then): saving the new one over it is reported below.
-                    pass
+            ]
+            if images_to_upscale:
+                print(
+                    f"Upscaling only the {pluralize(len(images_to_upscale), 'image')} that failed last time (the other {len(images) - len(images_to_upscale):,} are kept)."
+                )
+
+        # What a previous run saved for this chapter is removed (it wasn't kept above, so it's out of date): its images, so a failed image doesn't leave an old one behind (also a WebP one when this run saves PNG, so the folder doesn't have both), and its info file until this run finished. Only those: the output folder can be picked and may hold other images.
+        # (A chapter doing only its failed images keeps its info file, so a stop now still leaves only those to do.)
+        for name in ([] if only_missing_images else [UPSCALE_INFO_FILE_NAME]) + [
+            replace_extension(image_info["name"], extension)
+            for image_info in images_to_upscale
+            for extension in {image_format, "png", "webp"}
+        ]:
+            try:
+                os.remove(os.path.join(full_image_output_directory, name))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                # E.g. open in a viewer (Windows can't delete it then): saving the new one over it is reported below.
+                pass
 
         # The AI's images go in a working folder first, and each one lands in the output folder only once it's resized and saved small. So the output folder never shows a half-done image, and opening one there (e.g. in Photos, which locks it on Windows) can't get in the way of the run. One left by a run that was killed is removed first.
         for name in os.listdir(full_image_output_directory):
@@ -190,11 +248,14 @@ class UpscaleImagesView(JobView):
         )
         try:
             self.save_upscaled_images(
-                images,
+                images_to_upscale,
                 image_folder,
                 working_folder,
                 full_image_output_directory,
-                image_upscale_ratios,
+                {
+                    image_info["name"]: image_upscale_ratios[image_info["name"]]
+                    for image_info in images_to_upscale
+                },
                 sharpness_sizes,
                 noise_level,
                 image_format,
@@ -203,38 +264,51 @@ class UpscaleImagesView(JobView):
         finally:
             shutil.rmtree(working_folder, ignore_errors=True)
 
-        # The text Pages to Panels read for these images, and their reading direction, go along with them, so Images to Video can still use them. An old one from an earlier run is removed so it can't be used for different images.
-        for file_name in (PANEL_TEXT_FILE_NAME, READING_DIRECTION_FILE_NAME):
-            input_file = os.path.join(image_folder, file_name)
-            output_file = os.path.join(
-                output_directory, series_and_chapter_name_directory, file_name
-            )
-            if os.path.exists(input_file):
-                os.makedirs(os.path.dirname(output_file), exist_ok=True)
-                shutil.copy(input_file, output_file)
-            elif os.path.exists(output_file):
-                os.remove(output_file)
+        copy_panel_text(image_folder, full_image_output_directory)
 
-        comic_file_size = self.parent_gui.page.client_storage.get("save_as_cbz")
-        if comic_file_size:
-            # Panels from Pages to Panels (named "panel_1.png", ...) are shown one at a time, like Pages to Panels' own comic files.
-            save_folder_as_cbz(
-                full_image_output_directory,
-                size=comic_file_size,
-                # A direction picked in the app, or (on "Automatic") the one saved next to the images.
-                reading_direction=self.parent_gui.page.client_storage.get(
-                    "reading_direction"
-                ),
-                one_image_at_a_time=all(
-                    image_info["name"].startswith("panel_") for image_info in images
-                ),
+        # Only once the chapter got to the end, so a chapter that stopped half-way (cancelled, a crash, the computer turned off) is done again next time. With failed images, they're named in it, so next time only they are done again (see "only_missing_images").
+        failed_images = [
+            file_name
+            for file_name in image_upscale_ratios
+            if not os.path.exists(
+                os.path.join(
+                    full_image_output_directory,
+                    replace_extension(file_name, image_format),
+                )
             )
-
-        print(
-            f"Waifu2X: Finished upscaling all images to {output_directory}/{series_and_chapter_name_directory}"
+        ]
+        every_image_saved = not failed_images
+        write_info_file(
+            full_image_output_directory,
+            UPSCALE_INFO_FILE_NAME,
+            {**upscale_info, "failed_images": failed_images}
+            if failed_images
+            else upscale_info,
         )
-        print(
-            f"PIL: Finished resizing images in {output_directory}/{series_and_chapter_name_directory}"
+
+        # With a failed image, the chapter is said at the end and its images are kept (even with "Keep only the comic files", and also by a Pipeline's clean-up), so it's done again next time.
+        if not every_image_saved:
+            self.failed_chapters.append(
+                os.path.basename(os.path.normpath(image_folder))
+            )
+        self.save_upscaled_comic_file(
+            full_image_output_directory, images, delete_images=every_image_saved
+        )
+
+        print(f"Upscale Images: Finished {full_image_output_directory}")
+
+    def save_upscaled_comic_file(self, folder, images, delete_images=True):
+        self.save_comic_file(
+            folder,
+            delete_images=delete_images,
+            # A direction picked in the app, or (on "Automatic") the one saved next to the images.
+            reading_direction=self.parent_gui.page.client_storage.get(
+                "reading_direction"
+            ),
+            # Panels from Pages to Panels (named "panel_1.png", ...) are shown one at a time, like Pages to Panels' own comic files.
+            one_image_at_a_time=all(
+                image_info["name"].startswith("panel_") for image_info in images
+            ),
         )
 
     def save_upscaled_images(
@@ -267,7 +341,7 @@ class UpscaleImagesView(JobView):
             # The images that finished before the cancel are still resized to the sharpness below and saved small, so none is left bigger than asked. The others are skipped quietly.
             cancelled = error
 
-        for image_info in images:
+        def save_one(image_info):
             file_name = image_info["name"]
             input_image = f"{image_folder}/{file_name}"
             upscaled_image = os.path.join(
@@ -284,7 +358,7 @@ class UpscaleImagesView(JobView):
                     self.parent_gui.terminal_output.update_terminal_with_error_message(
                         f"Upscale: Failed to upscale {input_image}. Skipping it."
                     )
-                continue
+                return
             try:
                 # Its file is closed right after it's read (the image stays in memory), so the working folder can be deleted on Windows.
                 with Image.open(upscaled_image) as pil_image:
@@ -295,7 +369,7 @@ class UpscaleImagesView(JobView):
                     self.parent_gui.terminal_output.update_terminal_with_error_message(
                         f"Upscale: Failed to upscale {input_image}. Skipping it."
                     )
-                continue
+                return
 
             # The AI went a bit past the picked sharpness (e.g. 1000px x 4 = 4000px for 4K) or stopped a bit short of it, so it's resized to exactly that. Images that weren't upscaled (already that sharp) keep their size.
             if image_upscale_ratio > 1:
@@ -313,6 +387,14 @@ class UpscaleImagesView(JobView):
                 self.parent_gui.terminal_output.update_terminal_with_error_message(
                     f"Upscale: Couldn't save {output_image} ({error}). If it's open in another app, close it and upscale again."
                 )
+
+        # Each image is read, resized and saved on its own thread, a few at a time: that's work for the processor (Pillow lets the threads run side by side), and doing it one image at a time left the graphics card waiting about 15% of the time with Best. One at a time for very big images (e.g. webtoon strips), so they don't all take memory at once.
+        biggest_image = max(
+            (width * height for width, height in sharpness_sizes.values()), default=0
+        )
+        workers = 1 if biggest_image > BIG_IMAGE_PIXELS else SAVING_THREADS
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            list(executor.map(save_one, images))
 
         if cancelled:
             raise cancelled
@@ -402,17 +484,22 @@ class UpscaleImagesView(JobView):
                     print(f"Couldn't save {file_name}: {error}")
                 count_finished_image()
 
-        for upscale_ratio in sorted(set(waifu2x_image_upscale_ratios.values())):
+        def run_waifu2x(file_names, upscale_ratio, extra_pixels=0):
             # waifu2x upscales a whole folder, so the images with this ratio go in a temporary folder of their own. Hard links take no time or space (waifu2x skips symlinks).
             group_folder = tempfile.mkdtemp(
                 prefix="panelyze-upscale-", dir=output_folder
             )
             try:
-                for (
-                    file_name,
-                    image_upscale_ratio,
-                ) in waifu2x_image_upscale_ratios.items():
-                    if image_upscale_ratio == upscale_ratio:
+                for file_name in file_names:
+                    if extra_pixels:
+                        save_with_extra_pixels(
+                            os.path.join(image_folder, file_name),
+                            os.path.join(
+                                group_folder, replace_extension(file_name, "png")
+                            ),
+                            extra_pixels,
+                        )
+                    else:
                         link_or_copy_file(
                             os.path.join(image_folder, file_name),
                             os.path.join(group_folder, file_name),
@@ -434,6 +521,132 @@ class UpscaleImagesView(JobView):
                 self.raise_if_cancelled()
             finally:
                 shutil.rmtree(group_folder, ignore_errors=True)
+
+        for upscale_ratio in sorted(set(waifu2x_image_upscale_ratios.values())):
+            file_names = [
+                file_name
+                for file_name, image_upscale_ratio in waifu2x_image_upscale_ratios.items()
+                if image_upscale_ratio == upscale_ratio
+            ]
+            run_waifu2x(file_names, upscale_ratio)
+            # waifu2x crashes (Windows' "access violation", 3221225477) on some exact sizes, whatever the image: its clean-up model on 1047 x 1201 px (Shachou ch. 3's panel 61), while 1046 or 1048 px wide is fine. The crash also loses the images after it in the folder. So the ones it didn't make are tried again, each on its own and a pixel bigger (up to 3, in case that size is a bad one too), cut off again afterwards.
+            missing = [
+                file_name
+                for file_name in file_names
+                if not os.path.exists(
+                    os.path.join(
+                        output_folder, replace_extension(file_name, image_format)
+                    )
+                )
+            ]
+            if missing:
+                print(
+                    f"waifu2x didn't make {pluralize(len(missing), 'image')}: trying each on its own, a few pixels bigger."
+                )
+            for file_name in missing:
+                upscaled_path = os.path.join(
+                    output_folder, replace_extension(file_name, image_format)
+                )
+                # 1, then 2, then 3 pixels bigger, in case that size is a bad one too.
+                broken = False
+                for extra_pixels in (1, 2, 3):
+                    try:
+                        try:
+                            run_waifu2x([file_name], upscale_ratio, extra_pixels)
+                        finally:
+                            # Also when stopped: an image that finished is still saved, at its own size.
+                            cut_off_the_extra_pixels(
+                                os.path.join(image_folder, file_name),
+                                upscaled_path,
+                                upscale_ratio,
+                            )
+                    except OSError as error:
+                        # A stop that came with it (its image cut off while being written) still stops.
+                        self.raise_if_cancelled()
+                        # E.g. a broken image (cut off): it's reported as failed afterwards, and the others are still tried.
+                        print(f"Couldn't upscale {file_name}: {error}")
+                        broken = True
+                        break
+                    if os.path.exists(upscaled_path):
+                        break
+                # It made none of them, and not this (readable) one on its own either: it can't work at all (e.g. no graphics card), so trying the others only takes longer.
+                if (
+                    len(missing) == len(file_names)
+                    and not broken
+                    and not os.path.exists(upscaled_path)
+                ):
+                    break
+
+
+def save_with_extra_pixels(image_path, padded_path, extra_pixels=1):
+    """
+    The image with "extra_pixels" more columns on the right and rows at the bottom, copies of its edge (see "cut_off_the_extra_pixels"), saved as PNG.
+    """
+    with Image.open(image_path) as image:
+        image.load()
+    if image.mode not in ("L", "RGB", "RGBA"):
+        image = image.convert("RGBA" if image.has_transparency_data else "RGB")
+    width, height = image.size
+    padded = Image.new(image.mode, (width + extra_pixels, height + extra_pixels))
+    padded.paste(image, (0, 0))
+    padded.paste(
+        image.crop((width - 1, 0, width, height)).resize(
+            (extra_pixels, height), Image.Resampling.NEAREST
+        ),
+        (width, 0),
+    )
+    padded.paste(
+        padded.crop((0, height - 1, width + extra_pixels, height)).resize(
+            (width + extra_pixels, extra_pixels), Image.Resampling.NEAREST
+        ),
+        (0, height),
+    )
+    padded.save(padded_path)
+
+
+def cut_off_the_extra_pixels(image_path, upscaled_path, upscale_ratio):
+    """
+    The upscaled image of one saved with "save_with_extra_pixels", cut back to the image's own size times "upscale_ratio". Nothing if it wasn't made.
+    """
+    if not os.path.exists(upscaled_path):
+        return
+    with Image.open(image_path) as image:
+        size = (image.width * upscale_ratio, image.height * upscale_ratio)
+    with Image.open(upscaled_path) as upscaled:
+        upscaled.load()
+    # Only when it's bigger (the extra pixels times the ratio), so a smaller one never gets a black edge.
+    if (
+        upscaled.size != size
+        and upscaled.width >= size[0]
+        and upscaled.height >= size[1]
+    ):
+        upscaled.crop((0, 0, *size)).save(upscaled_path)
+
+
+def copy_panel_text(image_folder, output_folder):
+    """
+    The text Pages to Panels read for these images, and their reading direction, go along with them, so Images to Video can still use them. An old one from an earlier run is removed so it can't be used for different images.
+    """
+    for file_name in (PANEL_TEXT_FILE_NAME, READING_DIRECTION_FILE_NAME):
+        input_file = os.path.join(image_folder, file_name)
+        output_file = os.path.join(output_folder, file_name)
+        if os.path.exists(input_file):
+            os.makedirs(output_folder, exist_ok=True)
+            shutil.copy(input_file, output_file)
+        elif os.path.exists(output_file):
+            os.remove(output_file)
+
+
+def get_upscale_info(image_folder, images, upscale_model, sharpness, noise_level):
+    """
+    What a chapter's upscaled images are made from: its images (names and sizes) and every setting that changes them. Saved next to them ("upscale-info.json"), so the next run can tell they're still up to date, like Pages to Panels' "panels-info.json".
+    """
+    return {
+        "images": get_images_info(image_folder, [image["name"] for image in images]),
+        "upscale_model": upscale_model,
+        "sharpness": sharpness,
+        "noise_level": int(noise_level or 0),
+    }
 
 
 def link_or_copy_file(source, destination):

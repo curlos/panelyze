@@ -8,6 +8,14 @@ Roadmap item [#8](../ROADMAP.md#8-smaller-files-by-default). Related: [03 – Wh
 
 Why: upscaled PNGs are about 200 MB per chapter, which is too much for whole-series runs on a Mac with 26 GB free.
 
+## Decision (2026-12-02): "Keep only the comic files", built with specs 03 and 41
+Built in the `41-durability-test` worktree. Different from section 4's option A, as decided with the user:
+- **A Settings checkbox, "Keep only the .cbz files"**, under the comic file dropdown (shown only when Small or Full is picked), setting `keep_only_comic_files`. It works **in every tab that makes comic files** (Download, Translate, Pages to Panels, Upscale), not only the Pipeline: someone who upscales 1,000 images to read them only needs the comic file.
+- **In a tab**, a chapter's images are deleted right after its comic file is made: only what the tab made itself, never the input (`delete_images_kept_in_comic_file` in `utils.py`). A chapter whose comic file is newer than its images counts as done, since its images are gone; the "... again" checkboxes redo it.
+- **In the Pipeline**, only its last image step makes comic files (the ones to read; before, Pages to Panels and Upscale both made them, twice the time and space), and every step's images, **downloads included**, are deleted only once the whole Pipeline has finished: the next step needs them, and a stopped run must be able to carry on. A chapter that failed keeps its images, so a re-run does only that one.
+- **Known limit:** the downloader can't see comic files, so downloading the same chapters again downloads them again.
+- **Its "?" help (2026-12-05):** the label is "Keep only the .cbz files (delete the images once they're in a .cbz)"; the "?" explains Off and On, what's never deleted, the Pipeline's timing and how to redo a finished chapter. Its picture (`assets/help/keep-only-comic-files.webp`) shows one Eyeshield 21 chapter in a single tab (304 MB off, 155 MB on) and through the Pipeline (358 MB off, 155 MB on). Approved by the user, 2026-12-05.
+
 ## Decision (2026-12-01): WebP quality 85 only, built with spec 13
 After the test below, the user decided:
 - **Every upscaled image is saved as lossy WebP, quality 85**, with Fast, Better and Best alike (one helper does all the saving, also for spec 13's final resize).
@@ -150,7 +158,7 @@ Built with spec 13 (decision at the top):
 - [x] Add the measurements above to benchmarks/file-sizes.md.
 
 Later (not in this build):
-- [ ] Add the "keep only comic files" checkbox, and the clean-up at the end of the Pipeline.
+- [x] Add the "keep only comic files" checkbox, and the clean-up (each tab, and the end of the Pipeline). Built with specs 03 and 41 (decision at the top).
 
 ## 7. How to test
 | Test | How |

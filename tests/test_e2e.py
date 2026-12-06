@@ -497,7 +497,7 @@ def test_pipeline_runs_every_step_on_a_real_page(gui, tmp_path):
     storage.set("use_start_and_end_pages", True)
     storage.set("start_page", "1")
     storage.set("end_page", "3")
-    # 1080p, the lowest, to keep the test quick.
+    # 1080p, a low one, to keep the test quick.
     storage.set("sharpness", 1920)
     storage.set("use_reading_speed_wpm", False)
     storage.set("use_image_displayed_duration", True)

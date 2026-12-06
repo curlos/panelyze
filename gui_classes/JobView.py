@@ -1,3 +1,4 @@
+import errno
 import os
 import traceback
 import flet as ft
@@ -8,6 +9,12 @@ from gui_classes.PickInputAndOutputDirectories import PickInputAndOutputDirector
 from utils import (
     get_error_text,
     DownloadCancelled,
+    NotEnoughSpace,
+    delete_images_kept_in_comic_file,
+    get_newest_image_time,
+    is_comic_file_newer_than,
+    is_comic_file_up_to_date,
+    save_folder_as_cbz,
     get_named_image_folders,
     get_input_and_output_error,
     get_last_directory,
@@ -51,7 +58,12 @@ class JobView(ft.Container):
     # The later tabs, in order, that can work on this tab's results. When this tab finishes, their input folders are filled in with the results (see "get_next_tab_input_directory"); earlier tabs aren't (nobody translates panels after splitting them).
     next_view_names = ()
     # Shown as soon as Cancel is clicked: when the job will really stop.
-    cancel_message = "Cancelling after the chapter being worked on..."
+    cancel_message = "Stopping after the chapter being worked on..."
+    # The setting of the "... again even if already ..." checkbox, which makes the chapters that are already done be done again (None: the tab has none).
+    do_again_setting = None
+    # Said for a chapter that was already done and kept, e.g. "Already split into panels (kept)", and in the finished line ("2 of 5 chapters were already split (kept)").
+    kept_text = "Already done (kept)"
+    kept_words = "already done"
 
     def __init__(self, parent_gui, settings_container, output_setting_key=None):
         super().__init__()
@@ -73,6 +85,61 @@ class JobView(ft.Container):
         self.pick_input_output_directories_container.get_cancel_message = (
             self.get_cancel_message
         )
+        # The chapters already done (and kept), and the ones that failed and were skipped, in this run (see "start_job").
+        self.kept_chapters = []
+        self.failed_chapters = []
+        # Set by the Pipeline: no comic file in this step (a later step makes the one to read), and no images deleted after it (the later steps need them; the Pipeline cleans up when it finishes).
+        self.skip_comic_file = False
+        self.keep_images = False
+
+    def deletes_images_after_comic_file(self):
+        """
+        True when "Keep only the comic files" is on (with comic files picked) and this job makes them: each chapter's images are then deleted once its comic file is saved (see "save_comic_file").
+        """
+        storage = self.parent_gui.page.client_storage
+        return bool(
+            storage.get("save_as_cbz")
+            and storage.get("keep_only_comic_files")
+            and not self.skip_comic_file
+            and not self.keep_images
+        )
+
+    def save_comic_file(self, folder, delete_images=True, **options):
+        """
+        Save a chapter's images ("folder") as a comic file next to it, if comic files are picked in Settings. Not again when its comic file is already newer than its images (e.g. a chapter that was kept). With "Keep only the comic files", its images are deleted then (unless "delete_images" is False: e.g. one failed, so the chapter is done again next time).
+        """
+        size = self.parent_gui.page.client_storage.get("save_as_cbz")
+        if not size or self.skip_comic_file:
+            return
+        if not is_comic_file_up_to_date(folder):
+            save_folder_as_cbz(folder, size=size, **options)
+        if delete_images and self.deletes_images_after_comic_file():
+            delete_images_kept_in_comic_file(folder)
+
+    def is_kept_as_comic_file(self, image_folder, naming_folder, output_directory):
+        """
+        With "Keep only the comic files", a chapter's images are deleted once its comic file is made, so a chapter is already done when its images are gone and its comic file is newer than every image it's made from. Only in a tab that keeps finished chapters (it has an "... again" checkbox to redo them). A chapter whose images are still there (e.g. one that had a failed image) is left to the tab's own check.
+        """
+        if (
+            not self.do_again_setting
+            or not self.deletes_images_after_comic_file()
+            or self.parent_gui.page.client_storage.get(self.do_again_setting)
+        ):
+            return False
+        output_folder = self.get_output_folder(
+            output_directory, get_relative_output_path(image_folder, naming_folder)
+        )
+        return get_newest_image_time(
+            output_folder
+        ) is None and is_comic_file_newer_than(
+            f"{output_folder.rstrip(os.sep)}.cbz", image_folder
+        )
+
+    def get_unfinished_chapters(self):
+        """
+        The chapters of this run that aren't fully done, so a Pipeline's clean-up keeps their images (see "delete_images_kept_in_comic_files"): the ones that failed.
+        """
+        return self.failed_chapters
 
     def get_cancel_message(self):
         return self.cancel_message
@@ -84,7 +151,9 @@ class JobView(ft.Container):
 
     def raise_if_cancelled(self):
         if self.cancel_event.is_set():
-            raise DownloadCancelled("Cancelled. The chapters that finished are kept.")
+            raise DownloadCancelled(
+                "Stopped. The chapters that finished are kept: run it again to carry on."
+            )
 
     def set_locked(self, locked):
         self.pick_input_output_directories_container.set_locked(locked)
@@ -196,8 +265,13 @@ class JobView(ft.Container):
 
         terminal_output.show_loading_text(self.loading_text)
 
-        # Images that can't be opened at all (e.g. an iPhone's HEIC photo named .png) are certain to fail, so they're skipped, and said at the end (the input box warned about them too). Anything else that goes wrong still stops the job: it could be the computer (no space or memory left), and then every chapter after it would fail too.
+        # Images that can't be opened at all (e.g. an iPhone's HEIC photo named .png) are certain to fail, so they're skipped, and said at the end (the input box warned about them too). A chapter that fails is skipped too, so one bad chapter doesn't stop a long job (it's tried again next time), unless it's the computer (no space or memory left): then every chapter after it would fail too, so the job stops.
         skipped_images = []
+        self.kept_chapters = []
+        self.failed_chapters = []
+        # How many chapters were worked on (not kept, and with images), and the last chapter's error.
+        tried_chapters = 0
+        last_error = None
         try:
             report_output_folder(output_directory)
             self.before_job()
@@ -225,10 +299,37 @@ class JobView(ft.Container):
                 skipped_images += [
                     image["name"] for image in images if image not in readable_images
                 ]
-                if readable_images:
+                if not readable_images:
+                    continue
+                chapter_name = os.path.basename(os.path.normpath(image_folder))
+                if self.is_kept_as_comic_file(
+                    image_folder, naming_folder, output_directory
+                ):
+                    print(f"{self.kept_text}: {chapter_name}")
+                    self.kept_chapters.append(chapter_name)
+                    report_progress(detail=self.kept_text)
+                    continue
+                tried_chapters += 1
+                try:
                     self.process_image_folder(
                         image_folder, readable_images, naming_folder, output_directory
                     )
+                except (DownloadCancelled, NotEnoughSpace, MemoryError):
+                    raise
+                except Exception as error:
+                    if getattr(error, "errno", None) == errno.ENOSPC:
+                        raise
+                    # The full details go in the log file, and the chapter is said at the end.
+                    write_to_log_file_only(traceback.format_exc())
+                    print(
+                        f"ERROR: Skipped {chapter_name}: {get_error_text(error)}",
+                        flush=True,
+                    )
+                    self.failed_chapters.append(chapter_name)
+                    last_error = error
+            # Every chapter worked on failed: something is wrong with the job itself (e.g. a missing model), so it fails like before.
+            if last_error and len(self.failed_chapters) == tried_chapters:
+                raise last_error
         except DownloadCancelled as cancelled:
             terminal_output.hide_loading_text(
                 str(cancelled), success=False, cancelled=True
@@ -245,6 +346,13 @@ class JobView(ft.Container):
             return False
 
         finished_text = self.get_finished_text(len(image_folders))
+        if self.failed_chapters:
+            names = ", ".join(self.failed_chapters[:3]) + (
+                f" and {len(self.failed_chapters) - 3:,} more"
+                if len(self.failed_chapters) > 3
+                else ""
+            )
+            finished_text += f" Couldn't do {pluralize(len(self.failed_chapters), 'chapter')} ({names}): the reason is in the Log. Run it again to try them again{' (the others are kept)' if self.do_again_setting else ''}."
         if skipped_images:
             names = ", ".join(skipped_images[:3]) + (
                 f" and {len(skipped_images) - 3:,} more"
@@ -257,9 +365,16 @@ class JobView(ft.Container):
 
     def get_finished_text(self, chapter_count):
         """
-        The result line when the job finished, for "chapter_count" folders of images.
+        The result line when the job finished, for "chapter_count" folders of images: with how many were already done and kept (like the Download tab's "Already downloaded").
         """
-        return self.finished_text
+        if not self.kept_chapters:
+            return self.finished_text
+        if len(self.kept_chapters) == chapter_count:
+            if chapter_count == 1:
+                return f"{self.kept_text}: {self.kept_chapters[0]}"
+            return f"{self.kept_text}: {pluralize(chapter_count, 'chapter')}"
+        verb = "was" if len(self.kept_chapters) == 1 else "were"
+        return f"{self.finished_text} {len(self.kept_chapters)} of {pluralize(chapter_count, 'chapter')} {verb} {self.kept_words} (kept)."
 
     def before_job(self):
         """

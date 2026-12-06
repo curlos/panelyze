@@ -74,6 +74,8 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 | Upscale, Best | about 45–60 s | about 4 h |
 | Small comic files | a few seconds | about 15 min |
 
+**Measured (Dec 2026, Windows PC, Best):** 50 chapters of Dragon Ball (Official Colored) took 3 h 11 min, and 51 of Eyeshield 21 took 5 h, almost all of it upscaling (3.3 s a panel, 70–100 panels a chapter). Memory stayed flat, and a run stopped half-way carried on where it was. A whole series takes about 30–35 h, so two nights or more, and 35–45 GB of disk (about 10 GB with "Keep only the .cbz files"). Details in [benchmarks/long-runs.md](benchmarks/long-runs.md).
+
 | Things to check or build | |
 |---|---|
 | Test run | Start with 3 chapters of Slam Dunk, then a whole volume. |
@@ -99,6 +101,7 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 | Flexible tile sizes | Core ML's conversion failed for this model. Tiles fitted to each panel weren't faster in PyTorch. |
 | A lighter color model | Look for a lighter model with similar quality. Real-CUGAN se was good on color at waifu2x cunet speed (26 s), but it smears black-and-white screentone, so it would need the same color/B&W split. |
 | Native 4× | For 4× upscales, use MangaJaNai's 4× models instead of two 2× passes. |
+| Faster on Windows (AMD) | Black and white Best is the long part of a whole series there (~2.9 s a panel, ~25 h for Eyeshield 21). Get the next panel ready while the GPU works, half precision for B&W only, batching tiles: maybe 20–40% in all. Today: Sharpness 1080p is ~1.7× faster, 720p ~2.7× ([spec 52](specs/52-720p-sharpness.md)). See [spec 05 §10](specs/05-faster-best-color.md#10-windows-amd-ideas-from-spec-41s-whole-series-run-2026-12-05). |
 
 ## 6. Upscale only as much as the video needs
 **Why:** in a 1080p video, panels are shrunk to fit the frame anyway. Upscaling to 4K first can be wasted time.
