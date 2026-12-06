@@ -127,7 +127,7 @@ def save_used_files(waifu2x_zip, folder, progress_name=None):
 
 def get_waifu2x_model(upscale_model, upscale_ratio):
     """
-    The waifu2x model for the "Upscale Model" setting ("fast" or "best"). "best" mostly uses MangaJaNai instead (see "janai.py"), and only uses waifu2x for images that aren't made bigger.
+    The waifu2x model for the "Upscale Model" setting ("fast" or "best"). "best" uses MangaJaNai instead (see "janai.py"), and keeps images that aren't made bigger as they are (spec 53), so it doesn't use waifu2x.
     """
     # The fast model can only make images bigger. Images that aren't made bigger (only cleaned up) need cunet.
     if upscale_model == "fast" and int(upscale_ratio) > 1:

@@ -194,7 +194,7 @@ def test_folder_scan_sorts_images_naturally(tmp_path):
         (700, 1100, 1280, 2),  # 720p, a big panel: still one pass, then made smaller
         (415, 371, 960, 2),  # 540p: one pass where 720p needs two
         (415, 371, 1600, 4),  # 900p
-        (988, 629, 960, 1),  # 540p: already that big, only cleaned up
+        (988, 629, 960, 1),  # 540p: already that big, not made bigger
         # Strips (webtoons) are measured by their width, against the short side of the screen (2160px for 4K, 4320px for 8K).
         (800, 17600, 3840, 2),  # 1600px wide
         (690, 4000, 1280, 2),  # 720p: one pass, to 720px wide
@@ -204,7 +204,7 @@ def test_folder_scan_sorts_images_naturally(tmp_path):
         (100, 9000, 7680, 16),
         # A comically long strip: 4x would be 480 megapixels, so 2x, at any sharpness.
         (600, 50000, 3840, 2),
-        # Already 120 megapixels: even 2x would be too many, so it's only cleaned up.
+        # Already 120 megapixels: even 2x would be too many, so it's not made bigger.
         (600, 200000, 3840, 1),
         # A small tall panel isn't a strip (it's not taller than 4K yet): measured by its height.
         (126, 400, 3840, 8),
