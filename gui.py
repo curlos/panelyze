@@ -38,6 +38,7 @@ from gui_classes.AppSettingsView import AppSettingsView
 from gui_classes.PipelineView import PipelineView
 from default_settings import DEFAULT_SETTINGS
 from gui_classes.AppOutput import show_all_output_in_app
+from keep_awake import start_keeping_awake, stop_keeping_awake
 from utils import (
     add_line_to_terminal_output_list_view,
     get_all_mangadex_languages,
@@ -210,6 +211,11 @@ class GUI:
         """
         self.is_job_running = running
         self.running_job_name = job_name
+        # A long job (e.g. a whole series overnight) would pause when the computer goes to sleep.
+        if running:
+            start_keeping_awake()
+        else:
+            stop_keeping_awake()
         # The new tabs aren't focused (the old ones are gone without telling).
         self.focused_tab = None
         # A new app bar, with the other tabs faded or back to normal.

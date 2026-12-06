@@ -18,9 +18,14 @@ def small_sharpness(monkeypatch):
     monkeypatch.setitem(default_settings.DEFAULT_SETTINGS, "upscale_model", "fast")
 
 
-def make_fake_waifu2x(monkeypatch, runs, fail_on=()):
+def output_images(folder):
+    # Without the "upscale-info.json" saved next to them (see "get_upscale_info").
+    return sorted(name for name in os.listdir(folder) if name != "upscale-info.json")
+
+
+def make_fake_waifu2x(monkeypatch, runs, fail_on=(), fail_times=None, fail_on_width=()):
     """
-    A fake waifu2x that "upscales" a whole folder: it saves each image at the given ratio, in the output format, and prints a "done" line for each, like the real one.
+    A fake waifu2x that "upscales" a whole folder: it saves each image at the given ratio, in the output format, and prints a "done" line for each, like the real one. The images in "fail_on" aren't made (in its first "fail_times" runs only, if given, like a crash that doesn't happen again; counted over every run in "runs", not per image). Images whose width is in "fail_on_width" aren't made either (like waifu2x's crash on some exact sizes).
     """
 
     def fake_upscale(
@@ -30,9 +35,11 @@ def make_fake_waifu2x(monkeypatch, runs, fail_on=()):
         runs.append({"ratio": upscale_ratio, "model": model, "files": file_names})
 
         for file_name in file_names:
-            if file_name in fail_on:
+            if file_name in fail_on and (fail_times is None or len(runs) <= fail_times):
                 continue
             with Image.open(os.path.join(input_image, file_name)) as image:
+                if image.width in fail_on_width:
+                    continue
                 # Like the real waifu2x, WebP is saved without loss (PNG ignores "lossless").
                 image.resize(
                     (image.width * upscale_ratio, image.height * upscale_ratio)
@@ -159,7 +166,7 @@ def test_images_already_that_sharp_with_no_clean_up_are_saved_without_waifu2x(
     )
 
     assert runs == []
-    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert output_images(output) == ["panel_1.webp", "panel_2.webp"]
     assert Image.open(output / "panel_1.webp").size == (300, 240)
     assert Image.open(output / "panel_2.webp").size == (300, 240)
 
@@ -198,7 +205,7 @@ def test_a_folder_with_an_image_too_big_for_webp_is_saved_as_png(
     # A long webtoon strip, upscaled 2x for its width: 34,000 px tall is more than WebP allows (16383).
     output = run_upscale(gui, tmp_path, [(100, 17000), (100, 80)])
 
-    assert sorted(os.listdir(output)) == ["panel_1.png", "panel_2.png"]
+    assert output_images(output) == ["panel_1.png", "panel_2.png"]
     # A strip is resized to the width for its sharpness (112 px for a sharpness of 200), keeping its shape.
     assert Image.open(output / "panel_1.png").size == (112, 19040)
 
@@ -214,7 +221,7 @@ def test_a_strip_that_fits_in_webp_once_resized_is_saved_as_webp(
     output = run_upscale(gui, tmp_path, [(70, 9000), (100, 80)])
 
     assert runs[0]["ratio"] == 2
-    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert output_images(output) == ["panel_1.webp", "panel_2.webp"]
     assert Image.open(output / "panel_1.webp").size == (112, 14400)
 
 
@@ -231,7 +238,7 @@ def test_webp_images_left_from_an_earlier_run_are_removed_when_the_folder_is_sav
 
     run_upscale(gui, tmp_path, [(100, 17000)])
 
-    assert sorted(os.listdir(output)) == ["panel_1.png"]
+    assert output_images(output) == ["panel_1.png"]
 
 
 def test_images_finished_before_a_cancel_are_still_resized_to_the_sharpness(
@@ -272,7 +279,7 @@ def test_images_finished_before_a_cancel_are_still_resized_to_the_sharpness(
         run_upscale(gui, tmp_path, [(2100, 3170), (2100, 3170), (2100, 3170)])
 
     output = tmp_path / "upscaled" / "panels" / "Ch 1"
-    assert sorted(os.listdir(output)) == ["panel_1.webp"]
+    assert output_images(output) == ["panel_1.webp"]
     assert max(Image.open(output / "panel_1.webp").size) == 3840
     assert errors == []
 
@@ -293,7 +300,7 @@ def test_all_images_are_upscaled_in_one_run_with_the_fast_model(
             "files": ["panel_1.png", "panel_2.png", "panel_3.png"],
         }
     ]
-    assert sorted(os.listdir(output)) == [
+    assert output_images(output) == [
         "panel_1.webp",
         "panel_2.webp",
         "panel_3.webp",
@@ -349,7 +356,7 @@ def test_the_best_model_upscales_each_image_with_janai_except_ones_already_that_
     ]
     # The image that's already sharper than the sharpness is only cleaned up, by waifu2x.
     assert runs == [{"ratio": 1, "model": "better", "files": ["panel_2.png"]}]
-    assert sorted(os.listdir(output)) == [
+    assert output_images(output) == [
         "panel_1.webp",
         "panel_2.webp",
         "panel_3.webp",
@@ -395,7 +402,10 @@ def test_best_skips_a_broken_image_and_still_upscales_the_others(
     )
 
     assert janai_runs == ["panel_1.png"]
-    assert os.listdir(tmp_path / "upscaled" / "panels" / "Ch 1") == ["panel_1.webp"]
+    assert sorted(os.listdir(tmp_path / "upscaled" / "panels" / "Ch 1")) == [
+        "panel_1.webp",
+        "upscale-info.json",
+    ]
     assert len(errors) == 1 and "panel_2.png" in errors[0]
 
 
@@ -464,7 +474,7 @@ def test_images_upscaled_less_get_their_own_run(make_gui, tmp_path, monkeypatch)
     ]
     assert Image.open(output / "panel_2.webp").size == (400, 300)
     # The temporary folders for each run are gone.
-    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert output_images(output) == ["panel_1.webp", "panel_2.webp"]
 
 
 def test_progress_counts_each_finished_image_and_a_failed_one_is_reported(
@@ -489,7 +499,7 @@ def test_progress_counts_each_finished_image_and_a_failed_one_is_reported(
         {"pages_done": 1},
         {"pages_done": 2},
     ]
-    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_3.webp"]
+    assert output_images(output) == ["panel_1.webp", "panel_3.webp"]
     assert len(errors) == 1 and "panel_2.png" in errors[0]
 
 
@@ -636,7 +646,8 @@ def test_an_upscaled_image_left_from_an_earlier_run_is_not_taken_for_a_new_one(
 
     output = run_upscale(gui, tmp_path, [(100, 80)])
 
-    assert os.listdir(output) == []
+    # Only its info file, which names it as failed (so only it is done again next time).
+    assert os.listdir(output) == ["upscale-info.json"]
     assert len(errors) == 1 and "panel_1.png" in errors[0]
 
 
@@ -700,7 +711,7 @@ def test_tiny_and_thin_images_stay_within_waifu2x_s_limits_and_are_saved_as_webp
     output = run_upscale(gui, tmp_path, [(100, 80), (720, 40)])
 
     assert [run["ratio"] for run in runs] == [4, 32]
-    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert output_images(output) == ["panel_1.webp", "panel_2.webp"]
     assert Image.open(output / "panel_1.webp").size == (3840, 3072)
     assert Image.open(output / "panel_2.webp").size == (3840, 213)
 
@@ -758,7 +769,7 @@ def test_the_ai_writes_into_a_working_folder_and_only_final_images_reach_the_out
 
     assert images_in_output_while_upscaling == []
     # Only the final images are left: the working folder is gone.
-    assert sorted(os.listdir(output)) == ["panel_1.webp", "panel_2.webp"]
+    assert output_images(output) == ["panel_1.webp", "panel_2.webp"]
     assert Image.open(output / "panel_1.webp").size == (200, 160)
 
 
@@ -779,3 +790,44 @@ def test_the_working_folder_is_removed_after_an_error_and_an_old_one_before_a_ru
         run_upscale(gui, tmp_path, [(100, 80)])
 
     assert os.listdir(output) == []
+
+
+def test_an_image_waifu2x_crashes_on_is_tried_a_few_pixels_bigger_then_cut_back(
+    tmp_path,
+):
+    # waifu2x crashes on some exact sizes (e.g. 1047 x 1201): one pixel more is fine.
+    image = Image.new("RGB", (5, 4), "white")
+    image.putpixel((4, 3), (255, 0, 0))
+    image.save(tmp_path / "panel.png")
+    upscale_module.save_with_extra_pixels(
+        str(tmp_path / "panel.png"), str(tmp_path / "padded.png")
+    )
+    with Image.open(tmp_path / "padded.png") as padded:
+        # Its edge copied: the new corner is the old corner's color.
+        assert padded.size == (6, 5)
+        assert padded.getpixel((5, 4)) == (255, 0, 0)
+        padded.resize((12, 10)).save(tmp_path / "upscaled.png")
+    upscale_module.save_with_extra_pixels(
+        str(tmp_path / "panel.png"), str(tmp_path / "padded.png"), 3
+    )
+    with Image.open(tmp_path / "padded.png") as padded:
+        assert padded.size == (8, 7)
+        assert padded.getpixel((7, 6)) == (255, 0, 0)
+        assert padded.getpixel((0, 6)) == (255, 255, 255)
+
+    upscale_module.cut_off_the_extra_pixels(
+        str(tmp_path / "panel.png"), str(tmp_path / "upscaled.png"), 2
+    )
+    with Image.open(tmp_path / "upscaled.png") as upscaled:
+        # Back to its own size times 2, its corner still the red one (the copied edge is gone).
+        assert upscaled.size == (10, 8)
+        assert upscaled.getpixel((9, 7)) == (255, 0, 0)
+        assert upscaled.getpixel((0, 0)) == (255, 255, 255)
+
+    # A smaller one is left as it is (no black edge).
+    Image.new("RGB", (8, 6), "white").save(tmp_path / "small.png")
+    upscale_module.cut_off_the_extra_pixels(
+        str(tmp_path / "panel.png"), str(tmp_path / "small.png"), 2
+    )
+    with Image.open(tmp_path / "small.png") as small:
+        assert small.size == (8, 6)

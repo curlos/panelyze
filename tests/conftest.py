@@ -1,5 +1,6 @@
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -64,6 +65,21 @@ def never_download_waifu2x(monkeypatch):
     from gui_classes import UpscaleImagesView
 
     monkeypatch.setattr(UpscaleImagesView, "download_waifu2x", lambda: "/fake/waifu2x")
+
+
+@pytest.fixture(autouse=True)
+def never_change_the_computers_sleep(monkeypatch):
+    """
+    Every job keeps the computer awake while it runs (see "keep_awake.py"). Tests don't touch the real setting (Windows) or start "caffeinate" (Mac).
+    """
+    import keep_awake
+
+    monkeypatch.setattr(keep_awake, "set_thread_execution_state", lambda flags: None)
+    monkeypatch.setattr(
+        keep_awake,
+        "start_caffeinate",
+        lambda: SimpleNamespace(terminate=lambda: None),
+    )
 
 
 @pytest.fixture(autouse=True)

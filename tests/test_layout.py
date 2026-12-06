@@ -358,6 +358,9 @@ def test_only_a_long_dropdown_list_gets_a_fixed_menu_height():
     # What Flet sends to the window when the dropdown is added.
     short_dropdown = dropdown_with(2)
     assert "menuheight" not in short_dropdown._build_command().attrs
+    # Sharpness' 7 choices fit in 300 px, so a fixed height would leave a gap under them.
+    sharpness_dropdown = dropdown_with(7)
+    assert "menuheight" not in sharpness_dropdown._build_command().attrs
 
     long_dropdown = dropdown_with(20)
     assert long_dropdown._build_command().attrs["menuheight"] == "300"

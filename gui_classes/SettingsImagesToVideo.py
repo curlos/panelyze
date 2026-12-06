@@ -181,6 +181,13 @@ class SettingsImagesToVideo(
             ),
             self.minimum_image_duration_col,
             HighlightTextBoxesInImages(self.page),
+            # A chapter whose video was already made from the same panels with the same settings is kept (see "video-info.json"), unless this is on.
+            WrappingCheckbox(
+                label="Make the video again even if already made",
+                value=self.page.client_storage.get("video_again"),
+                on_change=lambda e: self.change_setting("video_again", e.data),
+                help_key="video_again",
+            ),
         ]
 
         self.content = self.get_full_content()

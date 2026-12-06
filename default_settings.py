@@ -108,6 +108,8 @@ DEFAULT_SETTINGS = {
     "output_directory_pipeline": "",
     # Also save the downloaded chapters (Download tab), panels (Pages to Panels) and upscaled images (Upscale) of each chapter as a comic file to read in comic reader apps: "" (don't), "small" (for phones and tablets) or "full".
     "save_as_cbz": "",
+    # With comic files on: delete each chapter's images once its comic file is made, so only the comic files are kept (a Pipeline: when it finishes, see "delete_images_kept_in_comic_files").
+    "keep_only_comic_files": False,
     # The tab that's open when Panelyze starts (one of the tabs at the top, picked in Settings). Download, since a new user has nothing to split into panels yet.
     "start_tab": "Download",
     # MangaDex Downloader
@@ -138,6 +140,8 @@ DEFAULT_SETTINGS = {
     "translate_api_keys": {},
     "translate_font": "Bubble Sans",
     "translate_send_page_image": True,
+    # A chapter already translated from the same pages with the same settings (see "translate-info.json") is skipped, unless this is on.
+    "translate_again": False,
     # Pages to Panels and Images to Video
     "reading_direction": "auto",
     # Pages to Panels
@@ -154,6 +158,8 @@ DEFAULT_SETTINGS = {
     "noise_level": 0,
     # "best" or "fast" (shown as "Standard", see "UPSCALE_MODELS" in "SettingsUpscaleImages.py"). Best by default: it looks the best.
     "upscale_model": "best",
+    # A chapter already upscaled from the same images with the same settings (see "upscale-info.json") is skipped, unless this is on.
+    "upscale_again": False,
     # Images to Video
     "video_height": 1080,
     "video_aspect_ratio": "16:9",
@@ -170,6 +176,8 @@ DEFAULT_SETTINGS = {
     # A short breath after each panel's voice, so the next panel doesn't start the moment the last word ends.
     "image_post_tts_audio_delay": 0.5,
     "video_extension": "mp4",
+    # A chapter whose video was already made from the same panels with the same settings (see "video-info.json") is skipped, unless this is on.
+    "video_again": False,
     "clean_up_tts_audio_files_folder": True,
     # Images to Video - Text-to-Speech ("edge" is free and the default. "azure" needs your own key. The "azure_" voice settings are used by both engines.)
     "tts_engine": "edge",

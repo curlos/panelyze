@@ -36,6 +36,25 @@ def test_every_panel_fits_in_the_same_16_9_frame(tmp_path):
         assert clip.with_duration(1).get_frame(0).shape == (720, 1280, 3)
 
 
+def test_a_panel_is_centered_on_black_and_its_transparent_parts_are_black(tmp_path):
+    video_creator = VideoCreatorFromImages({"video_height": "720"})
+    video_creator.initialize_flet_client_storage_values({"video_height": "720"})
+    image_path = tmp_path / "panel_1.png"
+    image = Image.new("RGBA", (720, 720), "white")
+    image.paste((0, 0, 0, 0), (0, 0, 360, 720))
+    image.save(image_path)
+
+    frame = video_creator.get_image_clip_fit_to_video_frame(str(image_path)).get_frame(
+        0
+    )
+    assert frame is not None
+
+    # 1280 wide: black bars of 280 on each side, then the transparent half, then white.
+    assert frame[360, 100].tolist() == [0, 0, 0]
+    assert frame[360, 400].tolist() == [0, 0, 0]
+    assert frame[360, 800].tolist() == [255, 255, 255]
+
+
 @pytest.mark.parametrize(
     "aspect_ratio, expected_size",
     [("16:9", (1920, 1080)), ("9:16", (1080, 1920)), ("1:1", (1080, 1080))],

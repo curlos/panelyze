@@ -101,5 +101,5 @@ class DropdownTextOptions(ft.Dropdown):
     def before_update(self):
         # Flet 0.28's "menu_height" is a fixed height, not a maximum: only long lists get one (and scroll), short ones are as tall as their choices.
         # Here so it follows lists that change later (voices, models).
-        self.menu_height = 300 if len(self.options or []) > 6 else None
+        self.menu_height = 300 if len(self.options or []) > 7 else None
         super().before_update()

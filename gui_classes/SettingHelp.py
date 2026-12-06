@@ -50,6 +50,42 @@ SETTING_HELP = {
             "Tip: turn it on after updating Panelyze, to get the panels its newest version makes.",
         ],
     },
+    "replace_existing_manga": {
+        "title": "Download again",
+        "text": [
+            "Whether something that's already in the folder is downloaded again. For every site: MangaDex, comix.to, the Internet Archive and web pages.",
+            "Off: a chapter that's already in the folder, with all its pages, is skipped. On MangaDex, a page that's missing or was changed is downloaded again on its own. On the other sites, a chapter with a page missing is downloaded again whole.",
+            "On: everything the link asks for is downloaded again and replaces what's there. Use it when the source changed: a new upload of a chapter on MangaDex or comix.to, or a web page whose images changed.",
+            "Tip: it stays on until you untick it, so every download is done again until then.",
+        ],
+    },
+    "upscale_again": {
+        "title": "Upscale again",
+        "text": [
+            "Whether a chapter that was already upscaled is upscaled again.",
+            "Off: a chapter already upscaled from the same images with the same settings is skipped, and its images are kept. A job that stopped carries on where it was. A chapter where some images failed only has those done again.",
+            "On: every chapter is upscaled again from the start, and its images are replaced.",
+        ],
+    },
+    "translate_again": {
+        "title": "Translate again",
+        "text": [
+            "Whether a chapter that was already translated is translated again.",
+            "Off: a chapter already translated from the same pages with the same settings is skipped, and its pages are kept. A job that stopped carries on where it was.",
+            "On: every chapter is translated again from the start: the translator reads every page again, and the pages are replaced. Lines fixed by hand are lost, and a cloud translator (Gemini, ChatGPT, Claude) is paid again for every page.",
+            "Tip: it stays on until you untick it, so untick it once the chapters are done.",
+            "Note: with it off, a chapter whose lines were fixed by hand (in its translation.json) is lettered again on its own, with the fix. A change of font or look letters it again too, without asking the translator again.",
+        ],
+    },
+    "video_again": {
+        "title": "Make the video again",
+        "text": [
+            "Whether a chapter whose video was already made gets a new one.",
+            "Off: a chapter whose video was made from the same panels with the same settings is skipped, and its video is kept. A job that stopped carries on where it was.",
+            "On: every chapter's video is made again, and replaces the old one.",
+            "Note: a chapter whose transcript.txt was edited by hand gets a new video on its own, with the edit.",
+        ],
+    },
     "highlight_text_boxes_in_images": {
         "title": "Highlight text boxes in images",
         "image": "highlight-text-boxes.webp",
@@ -106,11 +142,14 @@ SETTING_HELP = {
         "text": [
             "How big, and so how sharp, each upscaled image is. It sets the longest side, like a video's quality.",
             "Higher is sharper when you zoom in or watch on a big screen, but slower, with bigger files.",
-            "1080p: sharp on phones and laptops. The fastest.",
+            "540p: a little soft even on phones. The fastest, on series with small panels.",
+            "720p: fine on phones and handhelds like the Steam Deck, a little soft when zoomed in. Up to twice as fast as 1080p.",
+            "900p: looks like 1080p on phones, and faster on series with small panels.",
+            "1080p: sharp on phones and laptops.",
             "1440p: sharp on tablets and most monitors.",
             "4K: sharp on any screen, even a 4K monitor.",
             "8K: for zooming in a lot or printing.",
-            "In the picture: the same eye at each sharpness, zoomed in to the same size. 8K is the sharpest.",
+            "In the picture: the same eye before upscaling, then at each sharpness, zoomed in to the same size. 540p is the softest, 8K the sharpest.",
         ],
     },
     "noise_level": {
@@ -162,6 +201,19 @@ SETTING_HELP = {
             "Small: WebP 85, no bigger than a tablet's screen. Black and white pages are saved in grayscale, which is smaller and looks the same; color pages stay in color. A page that would come out bigger is kept as it is. It saves the most on big PNG pages: Shachou Ch. 3 went from 27.4 MB to 8.8 MB and looks the same.",
             "Note: pages already saved small save little. Upscaled Dragon Ball Ch. 1 (WebP) went from 44.8 to 37.7 MB, and a small JPG download (Yotsuba to! Ch. 2) only from 3.3 to 3.2 MB (the pages that WebP would make bigger are kept as they are).",
             "In the picture: Shachou Ch. 3 as a .cbz, and the same part of its first page from each file, zoomed in.",
+        ],
+    },
+    "keep_only_comic_files": {
+        "title": "Keep only the .cbz files",
+        "image": "keep-only-comic-files.webp",
+        "source": "Eyeshield 21 Ch. 1, upscaled at 1440p",
+        "text": [
+            "Saves disk space. A .cbz already holds a copy of the chapter's images, so keeping the images as well takes about twice the space.",
+            "Off: the images stay in their folders, next to the .cbz.",
+            "On: a chapter's images are deleted as soon as its .cbz is made, so only the .cbz is left. In a Pipeline, the last step's images go the same way, and the earlier steps' images (downloaded pages, panels) are deleted when the whole run finishes: the next step still needs them, and a stopped run can carry on from them.",
+            "Note: only the tab's own output is deleted, never the images you picked as input. A chapter that failed keeps its images, so running it again redoes just that chapter.",
+            'Note: a chapter with an up-to-date .cbz counts as done and is skipped next time. To redo it with new settings (e.g. another Sharpness), tick "... again" in that tab.',
+            "In the picture: one chapter of Eyeshield 21. In the Upscale Images tab, 304 MB with it off and 155 MB with it on. Through the Pipeline (Download, Pages to Panels, Upscale), 358 MB off and 155 MB on.",
         ],
     },
     "use_web_page_min_size": {

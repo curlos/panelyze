@@ -119,7 +119,7 @@ def wait_or_cancel(seconds, is_cancelled):
     if wait_for_ollama(seconds, is_cancelled):
         return True
     if is_cancelled():
-        raise DownloadCancelled("Cancelled.")
+        raise DownloadCancelled("Stopped.")
     return False
 
 

@@ -1286,6 +1286,7 @@ def test_a_single_chapter_keeps_its_glossary_next_to_it(monkeypatch, tmp_path):
         settings=SETTINGS,
         skipped_pages=[],
         raise_if_cancelled=lambda: None,
+        save_comic_file=lambda *args, **kwargs: None,
         parent_gui=SimpleNamespace(page=SimpleNamespace(client_storage={})),
     )
     process = translate_view_module.TranslateView.process_image_folder
@@ -2791,7 +2792,7 @@ def test_translate_downloads_a_missing_model_first_and_cancel_stops_it(
             8.1,
             "GB",
             "Downloading TranslateGemma 12B before translating",
-            "Cancelling the download...",
+            "Stopping the download...",
         )
     ]
     assert view.get_cancel_message() == view.cancel_message
@@ -2799,7 +2800,7 @@ def test_translate_downloads_a_missing_model_first_and_cancel_stops_it(
     # Cancel stops it, with a message.
     view.cancel_event.set()
     with pytest.raises(
-        DownloadCancelled, match="Cancelled the download of TranslateGemma 12B"
+        DownloadCancelled, match="Stopped the download of TranslateGemma 12B"
     ):
         view.download_model_if_needed()
     view.cancel_event.clear()
@@ -3275,7 +3276,9 @@ def test_the_finished_line_says_which_pages_were_kept_as_they_were():
     view = cast(
         Any,
         SimpleNamespace(
-            finished_text=TranslateView.finished_text, skipped_pages=["Ch 21/12.png"]
+            finished_text=TranslateView.finished_text,
+            skipped_pages=["Ch 21/12.png"],
+            kept_chapters=[],
         ),
     )
     assert (

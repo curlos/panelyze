@@ -13,7 +13,10 @@ from default_settings import (
     can_pick_output_folders,
     get_output_directory,
 )
-from gui_classes.MangaDexDownloaderView import get_downloader
+from gui_classes.MangaDexDownloaderView import (
+    check_chapter_range_fits_link,
+    get_downloader,
+)
 from download_pages_from_url import get_min_image_side
 from gui_classes.PickInputAndOutputDirectories import (
     COMIC_FILES_HELP_TEXT,
@@ -34,12 +37,14 @@ from translate import (
     get_usage_text,
 )
 from utils import (
+    CANCEL_TEXT,
     SMOOTHING_LEVELS,
     SHARPNESS_LEVELS,
     get_error_text,
     COMIC_FILE_EXTENSIONS,
     IMAGE_EXTENSIONS,
     DownloadCancelled,
+    delete_images_kept_in_comic_file,
     reset_cancel_button,
     set_cancel_click,
     add_line_to_terminal_output_list_view,
@@ -47,6 +52,7 @@ from utils import (
     get_last_directory,
     is_comic_file,
     is_image_file,
+    natural_sort_key,
     open_directory,
     is_same_or_inside,
     open_picker,
@@ -79,6 +85,25 @@ PIPELINE_STEP_FOLDER_NAMES = {
 }
 
 
+# The steps that make images (and comic files, if picked in Settings). Only the last of them in a run makes the comic files, from its images: they're the ones to read.
+IMAGE_STEPS = ("Translate", "Pages to Panels", "Upscale Images")
+# The tab that does each step (an attribute of the app's GUI).
+STEP_VIEW_NAMES = {
+    "Translate": "TranslateView",
+    "Pages to Panels": "MagiPanelByPanelView",
+    "Upscale Images": "UpscaleImagesView",
+    "Images to Video": "ImagesToVideoView",
+}
+
+# The steps whose folders are kept between runs (every step), so a run that stopped (Stop, a crash, the computer turned off) carries on where it was when it's run again: these tabs skip the chapters they already did with the same settings (the same pages, by name and size, see their info files), and the downloaders skip what's already downloaded (MangaDex's own "download.db", the app's "download-info.json" for the others). Chapters or series an earlier run left in a folder aren't worked on again (see "get_downloaded_input" and "get_run_chapter_names").
+RESUMABLE_STEPS = (
+    "Download",
+    "Translate",
+    "Pages to Panels",
+    "Upscale Images",
+    "Images to Video",
+)
+
 # What the last step of the pipeline makes, for the "Final result" part of the review.
 FINAL_RESULT_DESCRIPTIONS = {
     "Download": "The downloaded chapters",
@@ -109,6 +134,62 @@ def get_section(label, controls):
     )
 
 
+def get_run_chapter_names(step_input_directory):
+    """
+    The folders at the top of the first step's input (after a download, it's what "get_downloaded_input" gives instead), in number order: what this run works on. The later steps only do these, not the chapters an earlier run left in their folders (they're kept between runs, see "RESUMABLE_STEPS"), which could be redone with today's settings.
+
+    Empty (every folder is done, as before) when the input has images right in it: a single chapter, or a series with its cover, which is done as an item of its own.
+    """
+    names = os.listdir(step_input_directory)
+    if any(is_image_file(name) for name in names):
+        return []
+    return sorted(
+        (
+            name
+            for name in names
+            # Hidden folders are never worked on (see "construct_directory_structure").
+            if not name.startswith(".")
+            and os.path.isdir(os.path.join(step_input_directory, name))
+        ),
+        key=natural_sort_key,
+    )
+
+
+def get_downloaded_input(step_output_directory, summary):
+    """
+    What the steps after Download work on: the folder to read from, and this run's chapters in it (as for "get_run_chapter_names"), from what the downloader says the link asked for (downloaded now or already there, "DownloadSummary.folders"). "1-downloads" is kept between runs, so it can also hold other chapters or series from earlier runs, which aren't this run's.
+    - One series: its folder, and the link's chapters in it (not an older ch. 48).
+    - Several series (a MangaDex list): the downloads folder, and those series (a step names a chapter after the folder it's in, so the next steps can only be given whole series; they skip the chapters they already did).
+    - Only a folder with images right in it (a web page, an Internet Archive item, one chapter): that folder.
+    - A folder without them (nothing the link asked for is there): (None, None), so the Pipeline stops ("no images saved").
+    - Nothing at all (a downloader that doesn't say): the downloads folder, as before.
+    """
+    chapters = [
+        folder
+        for folder in getattr(summary, "folders", None) or ()
+        if os.path.isdir(folder) and is_same_or_inside(folder, step_output_directory)
+    ]
+    series_folders = {os.path.dirname(os.path.normpath(folder)) for folder in chapters}
+    if len(series_folders) == 1:
+        series_folder = series_folders.pop()
+        names = {os.path.basename(os.path.normpath(folder)) for folder in chapters}
+        return series_folder, sorted(names, key=natural_sort_key)
+    if series_folders:
+        input_directory = os.path.commonpath(sorted(series_folders))
+        names = {os.path.relpath(folder, input_directory) for folder in series_folders}
+        return input_directory, sorted(names, key=natural_sort_key)
+    folder = getattr(summary, "folder", None)
+    if folder is not None:
+        if (
+            os.path.isdir(folder)
+            and is_same_or_inside(folder, step_output_directory)
+            and any(is_image_file(name) for name in os.listdir(folder))
+        ):
+            return folder, None
+        return None, None
+    return get_next_step_input_directory("Download", None, step_output_directory), None
+
+
 def get_step_output_directory(pipeline_output_directory, step):
     return os.path.join(pipeline_output_directory, PIPELINE_STEP_FOLDER_NAMES[step])
 
@@ -128,6 +209,10 @@ def get_next_step_input_directory(step, step_input_directory, step_output_direct
 
     # Translate, Pages to Panels (whose panels are never grouped by page in a Pipeline) and Upscale Images.
     return os.path.join(step_output_directory, get_last_directory(step_input_directory))
+
+
+def storage_keeps_only_comic_files(storage):
+    return bool(storage.get("save_as_cbz") and storage.get("keep_only_comic_files"))
 
 
 def folder_has_images(directory):
@@ -425,7 +510,7 @@ class PipelineView(ft.Container):
         )
         # Shown next to Run while the Pipeline runs. Each step sets what it stops (see "run_step").
         self.cancel_button = ft.FilledTonalButton(
-            style=Nord.button_style("danger"), text="Cancel", visible=False
+            style=Nord.button_style("danger"), text=CANCEL_TEXT, visible=False
         )
         # Set when Cancel is clicked, so no step after the current one starts.
         self.cancelled = False
@@ -653,16 +738,20 @@ class PipelineView(ft.Container):
                 return "ERROR: The URL to download must not be empty."
             try:
                 get_downloader(self.mangadex_url_text_field.value)
+                check_chapter_range_fits_link(
+                    self.mangadex_url_text_field.value,
+                    self.parent_gui.page.client_storage,
+                )
             except ValueError as error:
                 return f"ERROR: {error}"
         elif not self.input_directory or not os.path.isdir(self.input_directory):
             return "ERROR: Please pick an input directory."
         elif not (self.input_image_paths or self.input_comic_paths):
-            # Each step's numbered folder is cleared before it runs, so an input inside one would be deleted. (Picked images and comic files are copied to a temporary folder first.)
+            # An input inside a step's numbered folder could be deleted: some steps clear theirs before they run, and the others delete a chapter's old images before doing it again. (Picked images and comic files are copied to a temporary folder first.)
             for step in selected_steps:
                 step_folder = get_step_output_directory(self.output_directory, step)
                 if is_same_or_inside(self.input_directory, step_folder):
-                    return f'ERROR: The input is inside "{os.path.basename(step_folder)}", a folder the Pipeline clears before the "{step}" step. Please move it out, or pick a different output directory.'
+                    return f'ERROR: The input is inside "{os.path.basename(step_folder)}", a folder the Pipeline saves to in the "{step}" step. Please move it out, or pick a different output directory.'
 
         return None
 
@@ -774,6 +863,12 @@ class PipelineView(ft.Container):
 
         # Set by the loop below (there's always at least one step).
         step = step_output_directory = None
+        # (step, input folder, output folder) of each step that finished, to find a chapter's images in every step (see "delete_images_kept_in_comic_files").
+        finished_steps = []
+        # The chapters of this run (see "get_run_chapter_names"), from the first step that reads images.
+        run_chapter_names = None
+        # What the Download step's downloader returned (see "get_downloaded_input").
+        self.download_summary = None
         for step_number, step in enumerate(selected_steps, start=1):
             if self.cancelled:
                 self.show_pipeline_cancelled(step_statuses, step)
@@ -795,15 +890,36 @@ class PipelineView(ft.Container):
                 self.output_directory, step
             )
             try:
-                # Clear this step's folder from any previous pipeline run. Otherwise, if this step fails without raising an error (e.g. waifu2x not installed), the next step would use the old images. Never delete a folder that holds this step's input images.
-                if os.path.exists(step_output_directory) and not (
-                    step_input_directory
-                    and paths_overlap(step_output_directory, step_input_directory)
+                # Clear this step's folder from any previous pipeline run, unless the step can carry on where it was (see "RESUMABLE_STEPS": a chapter that isn't kept is cleared before it's done again, so old images are never used). Otherwise, if this step fails without raising an error (e.g. waifu2x not installed), the next step would use the old images. Never delete a folder that holds this step's input images.
+                if (
+                    step not in RESUMABLE_STEPS
+                    and os.path.exists(step_output_directory)
+                    and not (
+                        step_input_directory
+                        and paths_overlap(step_output_directory, step_input_directory)
+                    )
                 ):
                     shutil.rmtree(step_output_directory)
                 os.makedirs(step_output_directory, exist_ok=True)
 
-                self.run_step(step, step_input_directory, step_output_directory)
+                if step != "Download" and run_chapter_names is None:
+                    run_chapter_names = get_run_chapter_names(step_input_directory)
+                self.run_step(
+                    step,
+                    step_input_directory,
+                    step_output_directory,
+                    makes_comic_files=step
+                    == next(
+                        (s for s in reversed(selected_steps) if s in IMAGE_STEPS), None
+                    ),
+                    only_folders=[
+                        os.path.join(step_input_directory, name)
+                        for name in run_chapter_names or ()
+                    ],
+                )
+                finished_steps.append(
+                    (step, step_input_directory, step_output_directory)
+                )
                 step_time = format_duration(time.monotonic() - step_started_at)
                 step_durations.append(f"{step} {step_time}")
             except Exception as error:
@@ -833,16 +949,24 @@ class PipelineView(ft.Container):
                 break
 
             # A step can finish without saving anything (e.g. a MangaDex download that found no pages), so check before running the next step.
-            step_input_directory = get_next_step_input_directory(
-                step, step_input_directory, step_output_directory
-            )
-            if not folder_has_images(step_input_directory):
+            if step == "Download":
+                step_input_directory, run_chapter_names = get_downloaded_input(
+                    step_output_directory, self.download_summary
+                )
+            else:
+                step_input_directory = get_next_step_input_directory(
+                    step, step_input_directory, step_output_directory
+                )
+            if not step_input_directory or not folder_has_images(step_input_directory):
                 step_statuses[step] = ("failed", "no images saved")
                 self.show_step_statuses(step_statuses)
                 terminal_output.update_terminal_with_error_message(
                     f'ERROR: Pipeline stopped. "{step}" didn\'t save any images to {step_input_directory}'
                 )
                 return
+
+        if storage_keeps_only_comic_files(self.parent_gui.page.client_storage):
+            self.delete_images_kept_in_comic_files(finished_steps)
 
         total_time = format_duration(time.monotonic() - pipeline_started_at)
         self.show_progress_message(
@@ -857,13 +981,63 @@ class PipelineView(ft.Container):
             get_final_step_folder(step, step_input_directory, step_output_directory)
         )
 
+    def delete_images_kept_in_comic_files(self, finished_steps):
+        """
+        With "Keep only the comic files", once the whole Pipeline finished: every chapter in the step folders that has its comic file (this run's, and an earlier run's still there, since the setting is about the whole folder) in the last image step loses its images in every step (downloaded pages, translated pages, panels, upscaled images), so only the comic files are left. A chapter that failed in any step keeps them (even with a comic file left from an earlier run). Running the Pipeline again does every chapter again, since the finished ones have no images left to tell they're done: it's for carrying on after a stop, which deletes nothing. Never the images picked as the input: the first step's input only when the Pipeline downloaded it.
+        """
+        image_steps = [entry for entry in finished_steps if entry[0] in IMAGE_STEPS]
+        if not image_steps:
+            return
+        last_step, last_input_directory, last_output_directory = image_steps[-1]
+        # Also a chapter whose video failed: its panels are needed to try it again.
+        failed_chapters = {
+            name
+            for step, _, _ in finished_steps
+            if step in STEP_VIEW_NAMES
+            for name in getattr(
+                self.parent_gui, STEP_VIEW_NAMES[step]
+            ).get_unfinished_chapters()
+        }
+        # This run's folder (e.g. "4-upscaled-images/One Piece"): the comic files in it, and its own one next to it (made from images right in it, e.g. the series' cover).
+        run_folder = get_next_step_input_directory(
+            last_step, last_input_directory, last_output_directory
+        ).rstrip(os.sep)
+        comic_files = [
+            path
+            for path in [f"{run_folder}.cbz"]
+            + [
+                os.path.join(directory, name)
+                for directory, _, names in os.walk(run_folder)
+                for name in names
+                if name.lower().endswith(".cbz")
+            ]
+            if os.path.isfile(path)
+            and os.path.basename(path)[: -len(".cbz")] not in failed_chapters
+        ]
+        downloaded = finished_steps[0][0] == "Download"
+        for comic_file in comic_files:
+            chapter_folder = comic_file[: -len(".cbz")]
+            # From the last step back to the downloaded pages: each step saved a chapter at the same path inside its folder as the chapter it read (see "get_relative_output_path").
+            for _, step_input_directory, step_output_directory in reversed(image_steps):
+                delete_images_kept_in_comic_file(chapter_folder, comic_file)
+                chapter_folder = os.path.join(
+                    os.path.dirname(os.path.normpath(step_input_directory)),
+                    os.path.relpath(chapter_folder, step_output_directory),
+                )
+            if downloaded and is_same_or_inside(chapter_folder, self.output_directory):
+                delete_images_kept_in_comic_file(chapter_folder, comic_file)
+        if comic_files:
+            self.show_progress_message(
+                f"Kept only the comic files: deleted the images of {len(comic_files):,} chapters."
+            )
+
     def show_pipeline_cancelled(self, step_statuses, step):
         """
-        After Cancel: "step" was stopped (or never started), and so were the ones after it. The folders of the steps that finished are kept.
+        After Stop: "step" was stopped (or never started), and so were the ones after it. The folders of the steps that finished are kept.
         """
         step_statuses[step] = ("cancelled", "")
         self.show_step_statuses(step_statuses)
-        message = f'Pipeline cancelled at "{step}". The steps that finished are kept in {self.output_directory}'
+        message = f'Pipeline stopped at "{step}". The steps that finished are kept in {self.output_directory}: run it again to carry on.'
         # Shown as cancelled, like a tab's own Cancel, not as an error.
         add_line_to_terminal_output_list_view(
             self.parent_gui.terminal_output.terminal_output_list_view,
@@ -920,7 +1094,14 @@ class PipelineView(ft.Container):
             color=Nord.GREEN,
         )
 
-    def run_step(self, step, step_input_directory, step_output_directory):
+    def run_step(
+        self,
+        step,
+        step_input_directory,
+        step_output_directory,
+        makes_comic_files=True,
+        only_folders=(),
+    ):
         if step == "Download":
             terminal_output = self.parent_gui.terminal_output
             # A link pasted with a space before or after it is the same link.
@@ -930,11 +1111,11 @@ class PipelineView(ft.Container):
             terminal_output.show_loading_text(f"Downloading from {source}...")
             # The downloader sets what Cancel stops once it has started (like in the Download tab).
             set_cancel_click(
-                self.cancel_button, self.cancel, "Cancelling the download..."
+                self.cancel_button, self.cancel, "Stopping the download..."
             )
             try:
                 report_output_folder(step_output_directory)
-                summary = download(
+                summary = self.download_summary = download(
                     url,
                     step_output_directory,
                     terminal_output.terminal_output_list_view,
@@ -943,7 +1124,7 @@ class PipelineView(ft.Container):
                 )
             except DownloadCancelled as cancelled:
                 terminal_output.hide_loading_text(
-                    str(cancelled) or f"Download from {source} cancelled.",
+                    str(cancelled) or f"Download from {source} stopped.",
                     success=False,
                     cancelled=True,
                 )
@@ -966,14 +1147,10 @@ class PipelineView(ft.Container):
             return
 
         # The other steps run exactly like they do in their own tabs.
-        step_views = {
-            "Translate": self.parent_gui.TranslateView,
-            "Pages to Panels": self.parent_gui.MagiPanelByPanelView,
-            "Upscale Images": self.parent_gui.UpscaleImagesView,
-            "Images to Video": self.parent_gui.ImagesToVideoView,
-        }
-
-        step_view = step_views[step]
+        step_view = getattr(self.parent_gui, STEP_VIEW_NAMES[step])
+        # Only the last image step makes comic files (the ones to read), and no step deletes its images: the next steps need them, and they're deleted when the whole Pipeline finished (see "delete_images_kept_in_comic_files").
+        step_view.skip_comic_file = not makes_comic_files
+        step_view.keep_images = True
         if step == "Pages to Panels":
             step_view.ignore_group_by_page = True
             step_view.read_text_for_video = self.read_text_for_video
@@ -990,8 +1167,12 @@ class PipelineView(ft.Container):
         # Like the step's own Cancel: e.g. "Cancelling after the chapter being split into panels...".
         set_cancel_click(self.cancel_button, stop_step, step_view.get_cancel_message)
         try:
-            finished = step_view.start_job(step_input_directory, step_output_directory)
+            finished = step_view.start_job(
+                step_input_directory, step_output_directory, only_folders
+            )
         finally:
+            step_view.skip_comic_file = False
+            step_view.keep_images = False
             if step == "Pages to Panels":
                 step_view.ignore_group_by_page = False
                 step_view.read_text_for_video = False

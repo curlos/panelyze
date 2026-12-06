@@ -377,7 +377,7 @@ def download_from_mangadex(
     )
 
     if process_manager.cancelled:
-        raise DownloadCancelled("Download cancelled")
+        raise DownloadCancelled("Download stopped")
 
     # Only after a download that finished (not one that was cancelled or failed).
     process = process_manager.process

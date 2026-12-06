@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 import flet as ft
 from gui_classes import Nord
 from default_settings import can_pick_output_folders, get_output_directory
-from download_from_comix import download_from_comix, is_comix_url
+from download_from_comix import download_from_comix, is_comix_url, parse_comix_url
 from download_from_internet_archive import (
     download_internet_archive_item,
     is_internet_archive_url,
@@ -17,6 +17,7 @@ from gui_classes.ProgressPanel import report_output_folder, report_progress
 from gui_classes.SettingsMangaDexDownloader import SettingsMangaDexDownloader
 from download_from_internet_archive import get_item_identifier
 from utils import (
+    CANCEL_TEXT,
     get_error_text,
     DownloadCancelled,
     open_picker,
@@ -26,6 +27,8 @@ from utils import (
     find_downloaded_folder,
     get_cancel_event,
     get_image_folders,
+    is_comic_file_up_to_date,
+    delete_images_kept_in_comic_file,
     get_library_directory,
     get_newest_subfolder,
     is_download_intact,
@@ -60,33 +63,29 @@ def is_inside(folder, parent):
     return os.path.realpath(folder).startswith(os.path.realpath(parent) + os.sep)
 
 
-def save_downloads_as_comic_files(folder, size):
+def save_downloads_as_comic_files(folder, size, keep_only_comic_files=False):
     """
-    With the "Also save each chapter as a .cbz file" setting, each downloaded chapter is also saved as "<chapter>.cbz" next to it. A chapter is a folder of images in "folder" with no folders of images inside it (so a series folder with a cover.jpg isn't one). A chapter whose comic file is newer than its pages is skipped, so pasting a long series again doesn't make them all again, but one that was downloaded again gets a new one.
+    With the "Also save each chapter as a .cbz file" setting, each downloaded chapter is also saved as "<chapter>.cbz" next to it. A chapter is a folder of images in "folder" with no folders of images inside it (so a series folder with a cover.jpg isn't one). A chapter whose comic file is newer than its pages is skipped, so pasting a long series again doesn't make them all again, but one that was downloaded again gets a new one. With "keep_only_comic_files", each chapter's pages are then deleted (see "delete_images_kept_in_comic_file").
     """
     image_folders = [image_folder for image_folder, _ in get_image_folders(folder)]
     chapter_folders = [
         chapter_folder
         for chapter_folder in image_folders
         if not any(other.startswith(chapter_folder + os.sep) for other in image_folders)
-        and not is_comic_file_up_to_date(chapter_folder)
     ]
-    for number, chapter_folder in enumerate(chapter_folders, start=1):
+    new_chapter_folders = [
+        chapter_folder
+        for chapter_folder in chapter_folders
+        if not is_comic_file_up_to_date(chapter_folder)
+    ]
+    for number, chapter_folder in enumerate(new_chapter_folders, start=1):
         report_progress(
-            detail=f"Saving comic files: {number} of {len(chapter_folders)}"
+            detail=f"Saving comic files: {number} of {len(new_chapter_folders)}"
         )
         save_folder_as_cbz(chapter_folder, size=size)
-
-
-def is_comic_file_up_to_date(chapter_folder):
-    comic_file = f"{chapter_folder.rstrip(os.sep)}.cbz"
-    if not os.path.exists(comic_file):
-        return False
-    newest_page = max(
-        os.path.getmtime(os.path.join(chapter_folder, name))
-        for name in os.listdir(chapter_folder)
-    )
-    return os.path.getmtime(comic_file) >= newest_page
+    if keep_only_comic_files:
+        for chapter_folder in chapter_folders:
+            delete_images_kept_in_comic_file(chapter_folder)
 
 
 def copy_earlier_download(output_directory, storage, replacing, **match):
@@ -218,6 +217,31 @@ def get_downloader(url):
     raise ValueError(f"Not a web link (it should start with https://): {url}")
 
 
+def check_chapter_range_fits_link(url, storage):
+    """
+    Refuses a link to one chapter (MangaDex or comix.to) when a chapter range is set, before anything is downloaded: the range can't be used with it, and the downloader would quietly get only that chapter.
+    """
+    if not storage.get("use_start_and_end_chapters"):
+        return
+    start = str(storage.get("start_chapter") or "").strip()
+    end = str(storage.get("end_chapter") or "").strip()
+    if not (start or end):
+        return
+    url = (url or "").strip()
+    parsed_url = urlparse(url)
+    is_mangadex_chapter = (
+        parsed_url.hostname in ("mangadex.org", "www.mangadex.org")
+        and "/chapter/" in parsed_url.path
+    )
+    is_comix_chapter = is_comix_url(url) and parse_comix_url(url)[1] is not None
+    if is_mangadex_chapter or is_comix_chapter:
+        raise ValueError(
+            f'This link is to one chapter, so "chapters {start or "first"} to {end or "last"}" can\'t be used with it. '
+            "To download those chapters, paste the series' link (the page with its chapter list), "
+            'or untick "Only some chapters" to download just this chapter.'
+        )
+
+
 def get_downloaded_chapters(manga_directory, downloaded_folders):
     """
     The folders of "downloaded_folders" inside "manga_directory", for the later tabs to work on. Nothing (the whole manga) when that's every chapter in it anyway, or there are none.
@@ -295,7 +319,7 @@ class MangaDexDownloaderView(ft.Container):
         # The Cancel button gets its click handler when a download starts (see "download_from_mangadex").
         self.cancel_button = ft.FilledTonalButton(
             style=Nord.button_style("danger"),
-            text="Cancel",
+            text=CANCEL_TEXT,
             visible=False,
         )
 
@@ -435,6 +459,9 @@ class MangaDexDownloaderView(ft.Container):
 
         try:
             source, download = get_downloader(mangadex_url_to_download_from)
+            check_chapter_range_fits_link(
+                mangadex_url_to_download_from, self.parent_gui.page.client_storage
+            )
         except ValueError as error:
             self.parent_gui.terminal_output.update_terminal_with_error_message(
                 f"ERROR: {error}"
@@ -487,7 +514,15 @@ class MangaDexDownloaderView(ft.Container):
                 if self.cancel_button.page:
                     self.cancel_button.update()
                 try:
-                    save_downloads_as_comic_files(downloaded_folder, comic_file_size)
+                    save_downloads_as_comic_files(
+                        downloaded_folder,
+                        comic_file_size,
+                        keep_only_comic_files=bool(
+                            self.parent_gui.page.client_storage.get(
+                                "keep_only_comic_files"
+                            )
+                        ),
+                    )
                 except Exception as error:
                     # The download itself worked, so it's still shown as a success.
                     print(f"Couldn't save the comic files: {error}")
@@ -510,7 +545,7 @@ class MangaDexDownloaderView(ft.Container):
                 open_directory(downloaded_folder)
         except DownloadCancelled as cancelled:
             terminal_output.hide_loading_text(
-                str(cancelled) or f"Download from {source} cancelled.",
+                str(cancelled) or f"Download from {source} stopped.",
                 success=False,
                 cancelled=True,
             )

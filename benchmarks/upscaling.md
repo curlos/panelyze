@@ -145,3 +145,80 @@ The 10 Shachou ch. 3 pages above, cut by Pages to Panels into 46 panels (longest
 | Now: 4K | 1 at 2×, 21 at 4×, 24 at 8× | 677 s, 35.6 MB | 352 s, 57.5 MB |
 
 A whole chapter (about 20 pages, about 100 panels) is roughly double. Small panels now get 4× and 8×, so upscaling takes about 5–10× longer than the old 2×, and the panels come out 2–6× bigger in pixels (all 46 have a longest side of exactly 3,840 px at 4K, 2,560 at 1440p). Best's files are bigger than Fast's at the same sharpness: it keeps the fine screentone dots, which compress less. (The Fast 4K run was made before the strip fix, when two of the panels were still treated as strips.)
+
+## 720p and the other sharpness levels (spec 52, Windows PC, 2026-12-05)
+
+![The same eye at each sharpness, 540p to 8K](../assets/help/sharpness.webp)
+*Shachou ch. 3, page 13, upscaled with Best at each sharpness, the same eye zoomed to the same size, first as downloaded: 540p is the softest, 8K the sharpest.*
+
+Worked out for all 31,401 Eyeshield 21 panels (the whole series, middle panel 458 px on its longest side), each with the app's own ratio logic (`get_upscale_ratio`), with Best. On this PC the AI works in 512 px tiles, so a pass costs about its tiles. The time per tile (0.30 s, plus 0.15 s a panel) is fitted on the real 1440p night (ch. 1–111: 11,098 panels in 8 h 50 min, [benchmarks/long-runs.md](long-runs.md)); a panel already that sharp is only cleaned up, by waifu2x (~2.1 s, plus 0.8 s a chapter). It matches the single-panel timings (below). Only 1440p was run for real.
+
+| Sharpness | Longest side | Panels per AI pass (already that sharp: only cleaned up by waifu2x / 2× / 4× / 8× / 16×+) | 512 px tiles | Eyeshield 21's whole upscale (334 ch.) |
+|---|---|---|---|---|
+| 360p (not added) | 640 px | 9,738 / 21,022 / 636 / 5 / 0 | 26,000 | ~9 h (slower: 9,738 clean-ups) |
+| 480p (not added) | 854 px | 2,274 / 24,625 / 4,464 / 38 / 0 | 51,000 | ~7 h |
+| **540p** | **960 px** | **1,762 / 22,567 / 7,021 / 50 / 1** | **59,000** | **~7 h** |
+| **720p** | **1,280 px** | **426 / 15,935 / 14,418 / 619 / 3** | **91,000** | **~9 h** |
+| **900p** | **1,600 px** | **89 / 12,342 / 15,694 / 3,258 / 18** | **121,000** | **~11.5 h** |
+| 1080p | 1,920 px | 10 / 10,387 / 13,955 / 7,007 / 42 | 158,000 | ~14.5 h |
+| 1440p (default) | 2,560 px | 5 / 2,802 / 13,557 / 14,416 / 621 | 283,000 | ~25 h (~1 day), measured |
+| 4K | 3,840 px | 1 / 460 / 9,936 / 13,955 / 7,049 | 519,000 | ~44 h (~2 days) |
+| 8K | 7,680 px | 0 / 5 / 456 / 9,936 / 21,004 | 1,789,000 | ~150 h (~6 days) |
+
+### On a phone: small panels at 540p to 1440p (spec 52, 2026-12-05)
+
+Two small Shachou ch. 3 panels upscaled with Best, each shown as a phone shows it (the panel fit to a 1,080 px-wide screen), part of it at the screen's real pixels.
+
+![The boss's eyes from a 300 × 407 px panel, not upscaled and at 540p to 1440p](images/sharpness/1-phone-small-face.webp)
+*A 300 × 407 px panel: not upscaled it's stretched 3.6× and blurry; 540p is clean but a little soft (stretched 1.5×); from 720p on it looks the same on a phone.*
+
+![Small lettering from a 347 × 457 px panel, not upscaled and at 540p to 1440p](images/sharpness/2-phone-small-lettering.webp)
+*Lettering: blurry edges not upscaled, clean from 540p on; 720p and up can't be told apart on a phone.*
+
+The time goes into the AI passes, and each pass works on the panel's own size: every level gives a panel at least one 2× pass, and a lower level only saves time when it skips an extra pass. On Shachou ch. 3's panels 1–10 (Best, 10 panels, run twice each): 540p 23.5 s and 23.2 s, 720p 21.9 s and 22.2 s (about 9 s of each is loading the models). At 540p, one 988 px panel was already big enough and was only cleaned up by waifu2x's cunet: 0.8 s to start waifu2x and 2.1 s to clean it, against 2.3 s for a MangaJaNai 2× pass. Giving such a panel one Best 2× pass instead was tried and undone (below).
+
+### Zoomed in: small panels at 540p to 8K (spec 52, 2026-12-05)
+
+The same part of a small panel at each level, zoomed in to the same size (like a tablet, or pinching on a phone). Times are a panel's own with Best, the model loaded.
+
+![Sena's face from a 415 × 371 px Eyeshield 21 panel, 540p to 4K](images/sharpness/3-zoom-eyeshield-face.webp)
+*Eyeshield 21 ch. 1: the download (first) blurry and grainy; 540p (2×, 0.7 s) soft; 720p, 900p and 1080p (4×, ~3 s) clean and alike; 1440p and 4K (8×, ~10 s) a touch crisper; 8K (16×, 20–45 s) looks like 4K at this zoom.*
+
+![The boss's eye from a 300 × 407 px Shachou panel, 540p to 4K](images/sharpness/4-zoom-shachou-eye.webp)
+*Shachou ch. 3: the same steps.*
+
+| Level | Eyeshield 21 panel (415 × 371) | Shachou panel (300 × 407) |
+|---|---|---|
+| 540p | 2×, 0.7 s | 2×, 0.7 s |
+| 720p | 4×, 2.8–2.9 s | 4×, 1.6–2.9 s |
+| 900p | 4×, 2.9–3.0 s | 4×, 2.7 s |
+| 1080p | 4×, 3.1 s | 4×, 2.8–3.3 s |
+| 1440p | 8×, 10.0–10.2 s | 8×, 9.8–10.3 s |
+| 4K | 8×, 10.9 s | 8×, 10.7–10.8 s |
+| 8K | 16×, 43.5–48.6 s | 16×, 19.3–19.8 s |
+
+### Panels already that sharp: Best tried instead of waifu2x, undone (spec 52, 2026-12-05)
+
+![Two Eyeshield 21 ch. 82 panels already 540p-sharp, zoomed in 4×: downloaded, waifu2x's clean-up, Best's 2× pass shrunk back](images/sharpness/5-cleanup-waifu2x-vs-best.webp)
+*Zoomed in 4×: waifu2x's clean-up keeps the download's crisp screentone dots; Best's 2× pass, shrunk back, smooths the lines but turns the dots into a soft grey. Kept waifu2x: it looks more like the print. 3 such panels: 4.8 s with Best, 6.8 s with waifu2x (one run, as the app does it).*
+
+### A whole chapter at every level: Shachou ch. 3 (spec 52, 2026-12-05)
+
+Shachou ch. 3's 97 panels (longest side 336–4,092 px, middle 695 px), upscaled with Best by the app's own code (`benchmarks/scripts/long_run.py upscale`), one level after another on a quiet PC, while the change in "Panels already that sharp" just above was in (since undone): the panels already that sharp got one Best 2× pass, shrunk back, instead of waifu2x's clean-up (13 at 540p, 8 at 720p, 5 at 900p and 1080p). The one 4,092 px panel was too big for that and was cleaned up by waifu2x (except at 8K, where it's made 2×). With waifu2x for all of them, 540p and 720p would take a few seconds more; the other levels are the same. "Time (predicted from 512 px tiles)" is worked out from how many 512 px tiles the AI processes, as in [the whole-series math](#720p-and-the-other-sharpness-levels-spec-52-windows-pc-2026-12-05) before the run.
+
+| Sharpness | Panels made 2× bigger | 4× | 8× | 16× | Time (real) | Time (predicted from 512 px tiles) | Output |
+|---|---|---|---|---|---|---|---|
+| 540p | 96 | – | – | – | 2 min 8 s | 1 min 37 s | 15 MB |
+| 720p | 80 | 16 | – | – | 2 min 22 s | 1 min 50 s | 23 MB |
+| 900p | 67 | 29 | – | – | 2 min 39 s | 2 min 6 s | 32 MB |
+| 1080p | 55 | 41 | – | – | 3 min 4 s | 2 min 29 s | 43 MB |
+| 1440p | 35 | 45 | 16 | – | 4 min 28 s | 3 min 49 s | 66 MB |
+| 4K | 7 | 48 | 41 | – | 8 min 2 s | 7 min 13 s | 118 MB |
+| 8K | 1 | 7 | 48 | 41 | 32 min | 25 min 35 s | 284 MB |
+
+Each row's panel counts add up to 96: the 97th panel (4,092 px) was left to waifu2x (at 8K it's the one made 2×, so all 97 are counted). The 2× column includes the panels already that sharp (in this run, one 2× pass, shrunk back).
+
+- Every run finished with no failed panel.
+- The prediction is about 30 s short at every level up to 4K: loading the model (about 10 s), waifu2x's start-up and clean-up of the big panel, and saving. It's right about the steps between the levels. At 8K it's 25% short: 16× images are huge to resize and save.
+- 720p is only 11% slower than 540p, and 1080p 1.5× faster than 1440p: Shachou's panels are bigger than Eyeshield 21's (middle 695 px against 458 px), so the low levels already need only one pass. On Eyeshield 21 the gaps are bigger (the whole-series table above: 720p ~9 h, 1080p ~14.5 h, 1440p ~25 h).
+- 4K is 1.8× 1440p's time and 8K 7×.

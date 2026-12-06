@@ -7,6 +7,8 @@ import flet as ft
 from gui_classes import Nord
 from default_settings import can_pick_output_folders, get_output_directory
 from utils import (
+    CANCEL_TEXT,
+    CANCELLING_TEXT,
     get_error_text,
     COMIC_FILE_EXTENSIONS,
     IMAGE_EXTENSIONS,
@@ -313,10 +315,10 @@ class PickInputAndOutputDirectories(ft.Container):
         self.cancel_event = threading.Event()
         self.on_cancel: Callable[[], None] | None = None
         # What the Status view says as soon as Cancel is clicked (e.g. "Cancelling after the chapter being split into panels...").
-        self.get_cancel_message: Callable[[], str] = lambda: "Cancelling..."
+        self.get_cancel_message: Callable[[], str] = lambda: CANCELLING_TEXT
         self.cancel_button = ft.FilledTonalButton(
             style=Nord.button_style("danger"),
-            text="Cancel",
+            text=CANCEL_TEXT,
             width=ACTION_BUTTON_WIDTH,
             visible=False,
         )

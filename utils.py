@@ -2,6 +2,7 @@ from collections.abc import Callable
 import contextlib
 import errno
 from functools import wraps
+import hashlib
 import io
 import json
 import re
@@ -282,7 +283,15 @@ def get_last_directory(directory_path):
 
 
 # The "Sharpness" choices of the Upscale tab: the longest side (px) each upscaled image is made, like a video's quality (a 4K screen is 3,840 px wide). More pixels in the same space on the screen is what looks sharper.
-SHARPNESS_LEVELS = {1920: "1080p", 2560: "1440p", 3840: "4K", 7680: "8K"}
+SHARPNESS_LEVELS = {
+    960: "540p",
+    1280: "720p",
+    1600: "900p",
+    1920: "1080p",
+    2560: "1440p",
+    3840: "4K",
+    7680: "8K",
+}
 # The "Smoothing" setting: how much waifu2x cleans up while it upscales (its "noise level", saved as "noise_level"): how much of a download's blockiness and grain is smoothed away. Higher also smooths away real detail, like the dot shading of black and white manga (compared on One Piece ch. 784 and Shachou ch. 3, 2026-12-02). "Best" always cleans up by itself.
 SMOOTHING_LEVELS = {-1: "Off", 0: "Light", 1: "Medium", 2: "Strong", 3: "Strongest"}
 # A strip (a webtoon) is more than this many times taller than it's wide: its width is what has to be sharp, so it's measured against the short side of the screen (2,160 px for 4K).
@@ -959,6 +968,11 @@ CONVERTED_PAGE_EXTENSIONS = (".gif", ".bmp", ".tif", ".tiff")
 PANEL_TEXT_FILE_NAME = "panel-text.json"
 # What a chapter's panels were made from (its pages and the settings), so a chapter that's already split can be skipped (see "get_panels_info").
 PANELS_INFO_FILE_NAME = "panels-info.json"
+# What a chapter's upscaled images were made from (its images and the settings), so a chapter that's already upscaled can be skipped (see "get_upscale_info").
+UPSCALE_INFO_FILE_NAME = "upscale-info.json"
+# The same for a chapter's translated pages, and for a chapter's video (saved in its folder next to the video, with its transcript).
+TRANSLATE_INFO_FILE_NAME = "translate-info.json"
+VIDEO_INFO_FILE_NAME = "video-info.json"
 
 # The reading direction ("rtl", "ltr", "4koma" or "webtoon") the MangaDex download found for a chapter, saved next to its images. Pages to Panels and Images to Video use it when the Reading Direction is "Automatic".
 READING_DIRECTION_FILE_NAME = "reading-direction.txt"
@@ -1133,7 +1147,7 @@ def copy_from_library(folder, library_directory, output_directory, replace=False
 
 class DownloadSummary(str):
     """
-    What a download saved, in one line (it's a string, to show), the folder it was saved in ("folder", to open it in Finder when it's done), and the chapter folders that are new or changed ("folders", what the later tabs then work on), if it knows them.
+    What a download saved, in one line (it's a string, to show), the folder it was saved in ("folder", to open it in Finder when it's done), and the chapter folders the link asked for, new, changed or already there ("folders", what the later tabs and the Pipeline's next steps then work on), if it knows them.
     """
 
     folder: str | None
@@ -1152,15 +1166,16 @@ class DownloadCancelled(Exception):
     """
 
 
-CANCEL_TEXT = "Cancel"
-CANCELLING_TEXT = "Cancelling..."
+# The button that stops a running job: "Stop", since what finished is kept and running it again carries on (not thrown away, as "Cancel" sounds).
+CANCEL_TEXT = "Stop"
+CANCELLING_TEXT = "Stopping..."
 
 
 def set_cancel_click(
-    cancel_button, stop, message: str | Callable[[], str] = "Cancelling..."
+    cancel_button, stop, message: str | Callable[[], str] = CANCELLING_TEXT
 ):
     """
-    What clicking "cancel_button" does: "stop" (what stops the job), and right away it can't be clicked again, says "Cancelling..." and shows "message" (when it will stop, e.g. "Cancelling after the image being upscaled...") in the Status view. The job's tab puts the button back with "reset_cancel_button" when the job is over.
+    What clicking "cancel_button" does: "stop" (what stops the job), and right away it can't be clicked again, says "Stopping..." and shows "message" (when it will stop, e.g. "Stopping after the image being upscaled...") in the Status view. The job's tab puts the button back with "reset_cancel_button" when the job is over.
     """
 
     def handle_click(e):
@@ -1189,7 +1204,7 @@ def reset_cancel_button(cancel_button):
     cancel_button.text = CANCEL_TEXT
 
 
-def get_cancel_event(cancel_button=None, message="Cancelling the download..."):
+def get_cancel_event(cancel_button=None, message="Stopping the download..."):
     """
     A flag that's set when "cancel_button" is clicked, for a download to check as it goes.
     """
@@ -1311,7 +1326,7 @@ def download_file(url, path, name="the file", is_cancelled=None):
             downloaded_size = 0
             while chunk := response.read(1024 * 1024):
                 if is_cancelled and is_cancelled():
-                    raise DownloadCancelled(f"The download of {name} was cancelled.")
+                    raise DownloadCancelled(f"The download of {name} was stopped.")
                 file.write(chunk)
                 downloaded_size += len(chunk)
                 of_total = f" of {format_size(total_size)}" if total_size else ""
@@ -1774,19 +1789,14 @@ def save_folder_as_cbz(
     folder, size="full", reading_direction=None, one_image_at_a_time=False
 ):
     """
-    Save the images in "folder" (and its folders, e.g. one for each page) as a comic file, "<folder>.cbz" next to it, in reading order. Comic reader apps (e.g. Panels on iPhone and iPad, Mihon on Android) open it like a book. Returns its path, or None if there were no images.
+    Save the images of the chapter in "folder" (its own and its pages' folders, see "get_chapter_image_paths") as a comic file, "<folder>.cbz" next to it, in reading order. Comic reader apps (e.g. Panels on iPhone and iPad, Mihon on Android) open it like a book. Returns its path, or None if there were no images.
 
     "size" is "full" (the images as they are) or "small" (WebP 85 sized for phones and tablets, and grayscale for black and white pages; a page that would come out bigger is kept as it is. Measured 2026-12-04: Shachou ch. 3's PNG pages went from 27.4 MB to 8.8 MB, upscaled WebP panels only from 44.8 to 37.7 MB, and small JPG pages from 3.3 to 3.2 MB, where WebP alone would have made them 4.1 MB).
 
     A "ComicInfo.xml" inside tells reader apps that read it how to show the images (see "get_comic_info"). "reading_direction" is the one picked in the app, or for "auto" (or None), the one saved next to the images.
     """
     image_paths = sorted(
-        (
-            os.path.join(directory, file_name)
-            for directory, _, file_names in os.walk(folder)
-            for file_name in file_names
-            if is_image_file(file_name)
-        ),
+        get_chapter_image_paths(folder),
         key=lambda path: [
             natural_sort_key(part)
             for part in os.path.relpath(path, folder).split(os.sep)
@@ -1826,6 +1836,126 @@ def save_folder_as_cbz(
 
     print(f"Saved a comic file to read in comic reader apps: {cbz_path}")
     return cbz_path
+
+
+def get_chapter_image_paths(folder):
+    """
+    The images of the chapter in "folder": its own, and those in its pages' folders (panels grouped by page, "page_1", ...). Not those in any other folder inside it, which is a chapter of its own (e.g. a downloaded series folder holds the series' cover image and a folder for each chapter).
+    """
+    for directory, folders, file_names in os.walk(folder):
+        folders[:] = [name for name in folders if name.startswith("page_")]
+        for file_name in file_names:
+            if is_image_file(file_name):
+                yield os.path.join(directory, file_name)
+
+
+def get_newest_image_time(folder):
+    """
+    When the newest image of the chapter in "folder" was saved (see "get_chapter_image_paths"), or None if it has none.
+    """
+    return max(
+        (os.path.getmtime(path) for path in get_chapter_image_paths(folder)),
+        default=None,
+    )
+
+
+def is_comic_file_newer_than(comic_file, folder):
+    """
+    True if "comic_file" exists and was saved after every image in "folder", so it was made from them as they are now.
+    """
+    if not os.path.isfile(comic_file):
+        return False
+    newest_image = get_newest_image_time(folder)
+    return newest_image is None or os.path.getmtime(comic_file) >= newest_image
+
+
+def is_comic_file_up_to_date(chapter_folder):
+    """
+    True if the chapter's comic file ("<chapter>.cbz" next to it) was made after its images were saved. Only images count: an info file saved next to them afterwards (e.g. "upscale-info.json") doesn't make it old.
+    """
+    return is_comic_file_newer_than(
+        f"{chapter_folder.rstrip(os.sep)}.cbz", chapter_folder
+    )
+
+
+# What Panelyze saves next to a chapter's images, deleted with them when only the comic file is kept.
+CHAPTER_INFO_FILE_NAMES = (
+    PANEL_TEXT_FILE_NAME,
+    PANELS_INFO_FILE_NAME,
+    UPSCALE_INFO_FILE_NAME,
+    TRANSLATE_INFO_FILE_NAME,
+    READING_DIRECTION_FILE_NAME,
+    DOWNLOAD_INFO_FILE_NAME,
+)
+
+
+def get_images_info(image_folder, image_names):
+    """
+    Each image's name and size: what a chapter was made from, saved in its info file (e.g. "upscale-info.json") so the next run can tell it's still up to date.
+    """
+    return [
+        [name, os.path.getsize(os.path.join(image_folder, name))]
+        for name in image_names
+    ]
+
+
+def get_file_hash(path):
+    """
+    A fingerprint of the file at "path" (None if there's none), for a chapter's info file: a file edited by hand afterwards (e.g. "translation.json") then makes the chapter be done again, with the edit.
+    """
+    try:
+        with open(path, "rb") as file:
+            return hashlib.sha1(file.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def read_info_file(folder, file_name, needs_images=True):
+    """
+    A chapter's info file (e.g. "upscale-info.json"), saved once the chapter finished: None if it's missing or unreadable, or (with "needs_images") the images it describes are gone.
+    """
+    if not os.path.isdir(folder) or (
+        needs_images and not any(is_image_file(name) for name in os.listdir(folder))
+    ):
+        return None
+    try:
+        with open(os.path.join(folder, file_name), encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return None
+
+
+def write_info_file(folder, file_name, info):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, file_name), "w", encoding="utf-8") as file:
+        json.dump(info, file)
+
+
+def delete_images_kept_in_comic_file(chapter_folder, comic_file=None):
+    """
+    With "Keep only the comic files": delete a chapter's images (and the info files Panelyze saved next to them) once its comic file is made: "<chapter>.cbz" next to it, or "comic_file" (a Pipeline's last step made it from this chapter). Only images and those files: anything else in the folder (it can be picked) is kept, and so is the folder then. Nothing is deleted when there's no comic file.
+    """
+    comic_file = comic_file or f"{chapter_folder.rstrip(os.sep)}.cbz"
+    if not os.path.isfile(comic_file) or not os.path.isdir(chapter_folder):
+        return
+    for name in os.listdir(chapter_folder):
+        path = os.path.join(chapter_folder, name)
+        if os.path.isdir(path):
+            # Only the folders of a chapter's own pages (panels grouped by page). Any other folder can be another chapter (e.g. inside a series folder that has a cover image of its own), which isn't in this comic file.
+            if name.startswith("page_"):
+                delete_images_kept_in_comic_file(path, comic_file)
+            continue
+        if is_image_file(name) or name in CHAPTER_INFO_FILE_NAMES:
+            try:
+                os.remove(path)
+            except OSError as error:
+                # E.g. open in a viewer (Windows can't delete it then). The comic file is there, so it's only space.
+                print(f"Couldn't delete {path}: {error}")
+    try:
+        # Only an empty folder is removed.
+        os.rmdir(chapter_folder)
+    except OSError:
+        pass
 
 
 def read_saved_reading_direction(folder):

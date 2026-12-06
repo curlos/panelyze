@@ -918,7 +918,7 @@ def test_a_job_can_be_cancelled_and_stops_before_the_next_chapter(
     # Ready for the next job.
     assert (directories.cancel_button.disabled, directories.cancel_button.text) == (
         False,
-        "Cancel",
+        "Stop",
     )
     # Cleared, so a Pipeline that runs this tab later isn't stopped by it.
     assert not tab.cancel_event.is_set()
@@ -979,9 +979,9 @@ def test_clicking_cancel_says_right_away_when_the_job_will_stop_and_can_not_be_c
     directories.cancel_button.on_click(fake_event())
     directories.cancel_button.on_click(fake_event())
 
-    assert panel.title.startswith("Cancelling after the image being upscaled")
+    assert panel.title.startswith("Stopping after the image being upscaled")
     assert directories.cancel_button.disabled is True
-    assert directories.cancel_button.text == "Cancelling..."
+    assert directories.cancel_button.text == "Stopping..."
     assert stopped == [True]
 
 
