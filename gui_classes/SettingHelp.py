@@ -140,7 +140,7 @@ SETTING_HELP = {
         "image": "sharpness.webp",
         "source": "Shachou to Sake to Hoshi Ch. 3, page 13",
         "text": [
-            "How big, and so how sharp, each upscaled image is. It sets the longest side, like a video's quality.",
+            "How big, and so how sharp, each upscaled image is. It sets the longest side, like a video's quality. With Best, an image already that big is kept as it is.",
             "Higher is sharper when you zoom in or watch on a big screen, but slower, with bigger files.",
             "540p: a little soft even on phones. The fastest, on series with small panels.",
             "720p: fine on phones and handhelds like the Steam Deck, a little soft when zoomed in. Up to twice as fast as 1080p.",

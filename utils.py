@@ -292,7 +292,7 @@ SHARPNESS_LEVELS = {
     3840: "4K",
     7680: "8K",
 }
-# The "Smoothing" setting: how much waifu2x cleans up while it upscales (its "noise level", saved as "noise_level"): how much of a download's blockiness and grain is smoothed away. Higher also smooths away real detail, like the dot shading of black and white manga (compared on One Piece ch. 784 and Shachou ch. 3, 2026-12-02). "Best" always cleans up by itself.
+# The "Smoothing" setting: how much waifu2x cleans up while it upscales (its "noise level", saved as "noise_level"): how much of a download's blockiness and grain is smoothed away. Higher also smooths away real detail, like the dot shading of black and white manga (compared on One Piece ch. 784 and Shachou ch. 3, 2026-12-02). "Best"'s models smooth by themselves, and it keeps panels already that sharp as they are (spec 53).
 SMOOTHING_LEVELS = {-1: "Off", 0: "Light", 1: "Medium", 2: "Strong", 3: "Strongest"}
 # A strip (a webtoon) is more than this many times taller than it's wide: its width is what has to be sharp, so it's measured against the short side of the screen (2,160 px for 4K).
 STRIP_SIDE_RATIO = 3

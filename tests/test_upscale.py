@@ -1,3 +1,4 @@
+import json
 import os
 from types import SimpleNamespace
 
@@ -92,28 +93,45 @@ def test_the_noise_level_is_given_to_waifu2x(
     assert noise_levels == [noise_level]
 
 
-def test_best_cleans_up_images_already_that_sharp_at_the_default_level(
+def test_best_keeps_images_already_that_sharp_as_they_are(
     make_gui, tmp_path, monkeypatch
 ):
-    # Smoothing is hidden with "Best", so a choice left from Standard isn't used.
-    noise_levels = []
+    # Smoothing is hidden with "Best", so a choice left from Standard isn't used, and waifu2x's clean-up isn't run (spec 53).
     runs = []
     make_fake_waifu2x(monkeypatch, runs)
-    fake_upscale = upscale_module.upscale_with_waifu2x
-
-    def record_noise_level(*args, noise_level, **kwargs):
-        noise_levels.append(noise_level)
-        return fake_upscale(*args, **kwargs)
-
-    monkeypatch.setattr(upscale_module, "upscale_with_waifu2x", record_noise_level)
     gui = make_gui()
     gui.page.client_storage.set("upscale_model", "best")
     gui.page.client_storage.set("noise_level", "3")
+    chapter = tmp_path / "panels" / "Ch 1"
+    chapter.mkdir(parents=True)
+    # Already sharper than the 200 px sharpness, with blocks of color to compare.
+    image = Image.new("RGB", (400, 300), "white")
+    image.paste((200, 30, 30), (0, 0, 200, 150))
+    image.paste((20, 20, 20), (200, 150, 400, 300))
+    image.save(chapter / "panel_1.png")
+    # 16-bit gray (a scan): kept gray, not cut to white.
+    Image.new("I;16", (400, 300), 40000).save(chapter / "panel_2.png")
 
-    # Already sharper than the 200 px sharpness: only cleaned up, by waifu2x.
-    run_upscale(gui, tmp_path, [(400, 300)])
+    gui.UpscaleImagesView.process_image_folder(
+        str(chapter),
+        [{"name": "panel_1.png"}, {"name": "panel_2.png"}],
+        str(tmp_path / "panels"),
+        str(tmp_path / "upscaled"),
+    )
 
-    assert noise_levels == [0]
+    assert runs == []
+    output = tmp_path / "upscaled" / "panels" / "Ch 1"
+    with Image.open(output / "panel_1.webp") as saved:
+        assert saved.size == (400, 300)
+        for point, color in (((100, 75), (200, 30, 30)), ((300, 225), (20, 20, 20))):
+            pixel = saved.convert("RGB").getpixel(point)
+            assert isinstance(pixel, tuple)
+            assert all(abs(a - b) <= 6 for a, b in zip(pixel, color))
+    with Image.open(output / "panel_2.webp") as saved:
+        gray = saved.convert("L").getpixel((200, 150))
+        assert isinstance(gray, int) and abs(gray - 156) <= 3
+    info = json.loads((output / "upscale-info.json").read_text())
+    assert info["noise_level"] == -1
 
 
 def test_smoothing_is_only_shown_for_standard(make_gui):
@@ -354,14 +372,15 @@ def test_the_best_model_upscales_each_image_with_janai_except_ones_already_that_
         ("panel_1.png", "panel_1.png", 2),
         ("panel_3.png", "panel_3.png", 2),
     ]
-    # The image that's already sharper than the sharpness is only cleaned up, by waifu2x.
-    assert runs == [{"ratio": 1, "model": "better", "files": ["panel_2.png"]}]
+    # The image that's already sharper than the sharpness is kept as it is: waifu2x isn't run.
+    assert runs == []
+    assert (output / "panel_2.webp").exists()
     assert output_images(output) == [
         "panel_1.webp",
         "panel_2.webp",
         "panel_3.webp",
     ]
-    # Every image is saved small: the ones "Best" upscaled and the one only cleaned up.
+    # Every image is saved small: the ones "Best" upscaled and the one kept as it is.
     assert is_lossy_webp(output / "panel_1.webp")
     assert is_lossy_webp(output / "panel_2.webp")
 
@@ -425,12 +444,10 @@ def test_standard_downloads_waifu2x_at_the_start_of_the_job(make_gui, monkeypatc
 
 
 @pytest.mark.parametrize(
-    "sizes, downloads_waifu2x",
-    [([(100, 80), (60, 90)], False), ([(100, 80), (400, 300)], True)],
+    "sizes",
+    [[(100, 80), (60, 90)], [(100, 80), (400, 300)]],
 )
-def test_best_only_downloads_waifu2x_for_an_image_already_that_sharp(
-    make_gui, tmp_path, monkeypatch, sizes, downloads_waifu2x
-):
+def test_best_never_downloads_waifu2x(make_gui, tmp_path, monkeypatch, sizes):
     import janai
     from gui_classes import UpscaleImagesView
 
@@ -450,14 +467,11 @@ def test_best_only_downloads_waifu2x_for_an_image_already_that_sharp(
     gui = make_gui()
     gui.page.client_storage.set("upscale_model", "best")
 
-    # Not at the start of the job (this was the bug: it was downloaded for every job)...
     gui.UpscaleImagesView.before_job()
-    assert downloads == []
-    # ...only when an image needs it.
     run_upscale(gui, tmp_path, sizes)
 
-    # "Best" upscales with MangaJaNai or IllustrationJaNai. waifu2x is only for an image that's already that sharp (it's only cleaned up).
-    assert downloads == (["waifu2x"] if downloads_waifu2x else [])
+    # "Best" upscales with MangaJaNai or IllustrationJaNai, and keeps an image that's already that sharp as it is (spec 53): no waifu2x.
+    assert downloads == []
 
 
 def test_images_upscaled_less_get_their_own_run(make_gui, tmp_path, monkeypatch):
@@ -612,7 +626,7 @@ def test_best_does_most_of_the_upscale_and_a_resize_lands_it_on_the_sharpness(
     assert Image.open(output / "panel_2.webp").size == (1920, 3840)
 
 
-def test_the_best_model_only_cleans_up_an_image_already_that_sharp_with_waifu2x(
+def test_the_best_model_keeps_an_image_already_that_sharp_without_any_upscaler(
     make_gui, tmp_path, monkeypatch
 ):
     import janai
@@ -625,10 +639,11 @@ def test_the_best_model_only_cleans_up_an_image_already_that_sharp_with_waifu2x(
     gui = make_gui()
     gui.page.client_storage.set("upscale_model", "best")
 
-    run_upscale(gui, tmp_path, [(300, 240)])
+    output = run_upscale(gui, tmp_path, [(300, 240)])
 
     assert janai_runs == []
-    assert runs == [{"ratio": 1, "model": "better", "files": ["panel_1.png"]}]
+    assert runs == []
+    assert Image.open(output / "panel_1.webp").size == (300, 240)
 
 
 def test_an_upscaled_image_left_from_an_earlier_run_is_not_taken_for_a_new_one(

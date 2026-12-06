@@ -67,7 +67,7 @@ class UpscaleImagesView(JobView):
     def before_job(self):
         # An earlier run may have stopped in the middle of MangaJaNai.
         self.janai_is_running = False
-        # "Best" only needs waifu2x for images that are already as sharp as the "Sharpness" setting, so it's only downloaded then (see "upscale_all_images").
+        # "Best" doesn't use waifu2x (see "upscale_all_images").
         if get_upscale_model(self.parent_gui.page.client_storage) != "best":
             self.make_sure_waifu2x_is_downloaded()
 
@@ -113,9 +113,9 @@ class UpscaleImagesView(JobView):
         os.makedirs(full_image_output_directory, exist_ok=True)
 
         upscale_model = get_upscale_model(self.parent_gui.page.client_storage)
-        # Smoothing is hidden with "Best" (its models smooth by themselves), so a choice left from Standard doesn't change it: the few images waifu2x only cleans up get the default.
+        # Smoothing is hidden with "Best" (its models smooth by themselves), so a choice left from Standard doesn't change it. Its images that are already as sharp as the "Sharpness" setting aren't made bigger, and are kept as they are (no clean-up, see "upscale_all_images"): waifu2x's clean-up looked the same zoomed in, took ~100 s for Shachou ch. 3's 13 such panels, and crashes on some sizes (spec 53).
         if upscale_model == "best":
-            noise_level = DEFAULT_SETTINGS["noise_level"]
+            noise_level = -1
 
         # A chapter already upscaled from the same images with the same settings is kept (e.g. when a long job is run again after it stopped), unless "Upscale again" is on.
         upscale_info = get_upscale_info(
@@ -166,7 +166,9 @@ class UpscaleImagesView(JobView):
         already_sharp = list(image_upscale_ratios.values()).count(1)
         if already_sharp:
             ratio_counts.append(
-                f"{pluralize(already_sharp, 'image')} already that sharp (only cleaned up)"
+                f"{pluralize(already_sharp, 'image')} already that sharp ("
+                + ("kept as they are" if int(noise_level) == -1 else "only cleaned up")
+                + ")"
             )
         print(f"Upscaling to {sharpness_name} sharpness: {', '.join(ratio_counts)}.")
 
@@ -427,15 +429,13 @@ class UpscaleImagesView(JobView):
         )
 
         waifu2x_image_upscale_ratios = dict(image_upscale_ratios)
-        # With "Best", only images that are already as sharp as the "Sharpness" setting are left for waifu2x. It's downloaded first, so a failed download doesn't come after minutes of upscaling.
-        if upscale_model == "best" and 1 in image_upscale_ratios.values():
-            self.make_sure_waifu2x_is_downloaded()
+        # With "Best", only images that are already as sharp as the "Sharpness" setting are left, and they're kept as they are (noise level -1, below): waifu2x isn't used.
         if upscale_model == "best":
             from janai import upscale_image_with_janai
 
             self.janai_is_running = True
             for file_name, upscale_ratio in image_upscale_ratios.items():
-                # Images that aren't made bigger (already that sharp) are only cleaned up, by waifu2x.
+                # Images that aren't made bigger (already that sharp) are kept as they are (below).
                 if upscale_ratio == 1:
                     continue
 
@@ -478,7 +478,16 @@ class UpscaleImagesView(JobView):
                     output_folder, replace_extension(file_name, image_format)
                 )
                 try:
-                    shutil.copy(os.path.join(image_folder, file_name), output_image)
+                    input_image = os.path.join(image_folder, file_name)
+                    with Image.open(input_image) as image:
+                        is_16_bit = image.mode in ("I", "I;16", "I;16B", "I;16L")
+                        if is_16_bit:
+                            from janai import get_8_bit_rgb_image
+
+                            # Saving would cut every gray above 255 to white.
+                            get_8_bit_rgb_image(image).save(output_image)
+                    if not is_16_bit:
+                        shutil.copy(input_image, output_image)
                 except Exception as error:
                     # The image is reported as failed afterwards, and the others still get saved.
                     print(f"Couldn't save {file_name}: {error}")
