@@ -58,6 +58,6 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 50 | [Split upscaled webtoon strips into pieces](50-split-webtoon-strips.md) | ⬜ | |
 | [ ] | 51 | [A "?" with a picture for every hard setting](51-setting-help-dialogs.md) (with 49, 28 and 35 C) | 🔨 | |
 | [x] | 52 | [540p, 720p and 900p Sharpness](52-720p-sharpness.md) (built with 41) | ✅ | 2026-12-05 |
-| [ ] | 53 | [Best keeps panels that are already sharp as they are](53-no-cleanup-for-sharp-panels.md) | 🔨 | |
+| [x] | 53 | [Best keeps panels that are already sharp as they are](53-no-cleanup-for-sharp-panels.md) | ✅ | 2026-12-06 |
 
 Number 34 isn't used yet.

@@ -202,6 +202,20 @@ The same part of a small panel at each level, zoomed in to the same size (like a
 ![Two Eyeshield 21 ch. 82 panels already 540p-sharp, zoomed in 4×: downloaded, waifu2x's clean-up, Best's 2× pass shrunk back](images/sharpness/5-cleanup-waifu2x-vs-best.webp)
 *Zoomed in 4×: waifu2x's clean-up keeps the download's crisp screentone dots; Best's 2× pass, shrunk back, smooths the lines but turns the dots into a soft grey. Kept waifu2x: it looks more like the print. 3 such panels: 4.8 s with Best, 6.8 s with waifu2x (one run, as the app does it).*
 
+### Panels already that sharp: kept as they are with Best (spec 53, 2026-12-05)
+
+Since spec 53, Best keeps a panel that's already as sharp as the Sharpness as it is, with no clean-up (waifu2x isn't used with Best any more). The clean-up looked the same zoomed in, and was most of the time at the low levels.
+
+![Shachou ch. 3's panels 58 and 96, zoomed in 2×: kept as downloaded, and waifu2x's clean-up](images/cleanup/1-download-vs-waifu2x.webp)
+*Zoomed in 2×: kept as downloaded (left) and waifu2x's clean-up (right) look the same, on screentone and on color. The clean-up took 3.6 s and 36 s for these two panels.*
+
+| Shachou ch. 3, 3.5, 4 and the cover (194 images, 29 already 540p-sharp), Best, 540p | Time |
+|---|---|
+| Before: the 29 cleaned up by waifu2x (with its crash on panel 61 and the retries) | 6 min 20 s |
+| After: the 29 kept as they are | **1 min 51 s** (3.4× faster) |
+
+Measured with `benchmarks/scripts/long_run.py upscale` on the same panels, one after the other. The tables above that count panels "only cleaned up by waifu2x" are from before spec 53: with Best, those panels now take no time.
+
 ### A whole chapter at every level: Shachou ch. 3 (spec 52, 2026-12-05)
 
 Shachou ch. 3's 97 panels (longest side 336–4,092 px, middle 695 px), upscaled with Best by the app's own code (`benchmarks/scripts/long_run.py upscale`), one level after another on a quiet PC, while the change in "Panels already that sharp" just above was in (since undone): the panels already that sharp got one Best 2× pass, shrunk back, instead of waifu2x's clean-up (13 at 540p, 8 at 720p, 5 at 900p and 1080p). The one 4,092 px panel was too big for that and was cleaned up by waifu2x (except at 8K, where it's made 2×). With waifu2x for all of them, 540p and 720p would take a few seconds more; the other levels are the same. "Time (predicted from 512 px tiles)" is worked out from how many 512 px tiles the AI processes, as in [the whole-series math](#720p-and-the-other-sharpness-levels-spec-52-windows-pc-2026-12-05) before the run.

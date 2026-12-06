@@ -77,6 +77,7 @@ A panel already as big as the Sharpness (e.g. a 1,000 px panel at 540p) isn't ma
 - **A little faster:** 3 such panels took 4.8 s with Best and 6.8 s with waifu2x. For Eyeshield 21 that's at most about 25 min less at 540p, under 10 min at 720p, and nothing at 1080p or 1440p (almost no panel is already that big).
 - **But softer:** shrinking the 2× result back blends the screentone dots into grey, so the panel looks washed out, and unlike the chapter's other Best panels (made bigger, their dots stay crisp).
 - **Decided with the user (2026-12-05):** keep waifu2x's clean-up: it looks more like the print, and the time saved is small.
+- **Later the same day ([spec 53](53-no-cleanup-for-sharp-panels.md)):** Best keeps these panels as they are, with no clean-up at all: it looked the same as waifu2x's, and on Shachou ch. 3–4 at 540p the clean-up was most of the time (6 min 20 s before, 1 min 51 s after).
 
 ## 6. Steps
 - [x] 1. `SHARPNESS_LEVELS`: add `960: "540p"`, `1280: "720p"` and `1600: "900p"` (the dropdown, the log and the Pipeline's review line all read it).
