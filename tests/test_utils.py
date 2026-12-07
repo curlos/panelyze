@@ -299,7 +299,11 @@ def test_process_manager_reads_japanese_output(monkeypatch):
 
 
 def test_waifu2x_path_uses_the_bundled_copy_in_the_packaged_app(tmp_path, monkeypatch):
-    bundled = tmp_path / "waifu2x" / "waifu2x-ncnn-vulkan"
+    # "waifu2x-ncnn-vulkan.exe" on Windows (the app missed it there when it looked for the Mac's name).
+    program_name = (
+        "waifu2x-ncnn-vulkan.exe" if sys.platform == "win32" else "waifu2x-ncnn-vulkan"
+    )
+    bundled = tmp_path / "waifu2x" / program_name
     bundled.parent.mkdir()
     bundled.write_text("")
     # One installed on the computer is never used: only the app's own copies.

@@ -907,7 +907,7 @@ def check_engine_ready(settings):
                 ]
             except Exception:
                 raise RuntimeError(
-                    "Ollama isn't running. Install it from https://ollama.com and open it, then try again."
+                    "Ollama isn't running. Run the job again (Panelyze starts it, or installs it), open Ollama yourself, or pick another translator."
                 ) from None
             if model not in installed and f"{model}:latest" not in installed:
                 size = (
@@ -3032,13 +3032,13 @@ def translate_chapter(
                 gpu_share = get_ollama_gpu_share(page_model)
                 if gpu_share is not None and gpu_share < 0.9:
                     report_progress(
-                        detail=f"Translating with {model_name}. Only {gpu_share:.0%} of it fits on the graphics card, so it's slow: a smaller model would be faster."
+                        detail=f"Translating with {model_name}. Only {gpu_share:.0%} of it fits on the GPU, so it's slow: a smaller model would be faster."
                     )
                 # Ollama says "100% GPU" for the built-in graphics too: its log says which one it really is (Windows only, see "ollama_gpu.py").
                 built_in = get_ollama_built_in_graphics()
                 if built_in:
                     report_progress(
-                        detail=f"Translating with {model_name} on the {built_in} (the processor's built-in graphics), several times slower than the graphics card. Plugging the screen into the graphics card, then translating again, fixes it."
+                        detail=f"Translating with {model_name} on the {built_in} (the CPU's built-in graphics), several times slower than the GPU. Plugging the screen into the GPU, then translating again, fixes it."
                     )
             for entry in new_glossary if use_glossary else []:
                 if entry["name"] not in {known["name"] for known in glossary}:

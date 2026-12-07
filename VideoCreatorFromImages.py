@@ -5,13 +5,8 @@ from difflib import SequenceMatcher
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from moviepy import (
-    AudioClip,
-    ImageClip,
-    concatenate_videoclips,
-    AudioFileClip,
-    CompositeAudioClip,
-)
+
+# moviepy is imported where it's used: it slowed the app's start (see DEVELOPING.md) (the Images to Video tab loads this file).
 import numpy as np
 import os
 from PIL import Image
@@ -75,6 +70,8 @@ def get_json_value(value):
 
 
 def get_audio_duration(audio_file_path):
+    from moviepy import AudioFileClip
+
     audio_clip = AudioFileClip(audio_file_path)
     duration = audio_clip.duration
     audio_clip.close()
@@ -466,6 +463,8 @@ class VideoCreatorFromImages:
             )
 
             # Concatenate all ImageClips into a single video. Every clip is already the full video frame size, so they can simply be played one after another ("chain"), which is much faster than "compose".
+            from moviepy import concatenate_videoclips
+
             video = concatenate_videoclips(clips, method="chain")
 
             report_progress(
@@ -654,6 +653,8 @@ class VideoCreatorFromImages:
         """
         Scale the image so that it fits inside the video frame and center it on a black background. Without this, one very wide or very tall panel would change the size of the whole video. The frame is made here once, so each clip holds only that one image (about 6 MB at 1080p) until the video is written: moviepy's own resizing and placing kept the panel, its scaled copy, a background and a mask for each one (about 50 MB, so 9 GB for a chapter of 170 panels).
         """
+        from moviepy import ImageClip
+
         video_width, video_height = self.get_video_frame_size()
         with Image.open(image_path) as image:
             image = image.convert("RGBA")
@@ -987,6 +988,8 @@ class VideoCreatorFromImages:
         images_duration_based_on_tts,
         full_output_directory,
     ):
+        from moviepy import AudioClip, AudioFileClip, CompositeAudioClip
+
         clips = []
         self.close_audio_clips()
 

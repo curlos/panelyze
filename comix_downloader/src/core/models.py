@@ -12,7 +12,10 @@ def _safe_path_component(value: str, max_length: int, fallback: str) -> str:
     """Return a filesystem-safe path component."""
     # Panelyze patch: only the characters a folder name can't have are removed; everything else (case, "#", "!", accents) stays as the site has it.
     safe = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", value)
-    safe = re.sub(r"\s+", " ", safe).strip()[:max_length].strip(" .")
+    safe = re.sub(r"\s+", " ", safe).strip().strip(" .")
+    # Panelyze patch: a name that's too long ends with "…" (one letter; Windows drops dots at the end of a folder name), so it's clear it was cut.
+    if len(safe) > max_length:
+        safe = safe[: max_length - 1].rstrip(" .") + "…"
     return safe or fallback
 
 
@@ -85,7 +88,8 @@ class MangaInfo:
     
     def get_safe_title(self) -> str:
         """Get filesystem-safe title."""
-        return _safe_path_component(self.title, 100, "Unknown")
+        # Panelyze patch: 60 letters (was 100), so a panel's full path stays under Windows' 260-letter limit.
+        return _safe_path_component(self.title, 60, "Unknown")
 
 
 @dataclass
@@ -113,7 +117,7 @@ class Chapter:
         # Panelyze patch: the number comes from the chapter's link, so it mustn't be able to name another folder (e.g. "1/../..").
         name = f"Chapter_{_safe_path_component(str(self.number), 50, '')}"
         if self.title:
-            safe_title = _safe_path_component(self.title, 50, "")
+            safe_title = _safe_path_component(self.title, 40, "")
             if safe_title:
                 name += f"_{safe_title}"
         return name.rstrip(" .")

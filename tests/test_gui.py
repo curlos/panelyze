@@ -568,7 +568,7 @@ def test_about_shows_the_version_and_links_to_the_repo(make_gui):
     controls = list(get_all_controls(gui.AppSettingsView))
 
     assert any(
-        isinstance(control, ft.Text) and control.value == "Panelyze 1.0.0"
+        isinstance(control, ft.Text) and control.value == "Panelyze 0.1.0"
         for control in controls
     )
     button = next(
@@ -577,6 +577,24 @@ def test_about_shows_the_version_and_links_to_the_repo(make_gui):
         if isinstance(control, ft.ElevatedButton) and control.text == "View on GitHub"
     )
     assert button.url == "https://github.com/curlos/panelyze"
+
+
+def test_app_downloads_are_kept_where_the_system_keeps_app_data():
+    # The upscale models and waifu2x go in it too, but every test points those at a temporary folder (conftest.py).
+    from default_settings import APP_DATA_FOLDER
+    from download_from_comix import COMIX_DOWNLOADER_FOLDER  # noqa: F401 (puts "src" on the path)
+    from src.api import comix
+
+    if sys.platform == "win32":
+        expected_folder = os.path.join(os.environ["LOCALAPPDATA"], "Panelyze")
+    else:
+        expected_folder = os.path.expanduser(
+            os.path.join("~", "Library", "Application Support", "Panelyze")
+        )
+    assert APP_DATA_FOLDER == expected_folder
+    assert str(comix._CANONICAL_COOKIE_FILE) == os.path.join(
+        expected_folder, "cf_cookies.dat"
+    )
 
 
 def test_logs_are_kept_where_the_system_keeps_app_logs():
@@ -1436,3 +1454,12 @@ def test_a_heic_photo_named_png_says_what_it_is(make_gui, tmp_path):
         "photo (an iPhone format Panelyze can't read, whatever the file's name says). "
         "Convert it to PNG or JPEG to include it."
     )
+
+
+def test_flet_still_keeps_open_dialogs_where_escape_looks():
+    # "close_dialog_on_escape" reads Flet's private "Page.__offstage" (the fake page in the tests makes its own, so only this checks the real one).
+    import inspect
+
+    from flet.core import page
+
+    assert "self.__offstage" in inspect.getsource(page.Page)

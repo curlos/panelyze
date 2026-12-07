@@ -40,6 +40,7 @@ BIG_IMAGE_PIXELS = 40_000_000
 
 
 class UpscaleImagesView(JobView):
+    gpu_job = "upscale"
     submit_text = "Upscale"
     loading_text = "Upscaling images..."
     finished_text = "Upscaling finished!"
@@ -63,6 +64,10 @@ class UpscaleImagesView(JobView):
 
     def get_next_tab_input_directory(self, input_directory, output_directory):
         return os.path.join(output_directory, get_last_directory(input_directory))
+
+    def uses_pytorch(self) -> bool:
+        # Only "Best" (MangaJaNai and IllustrationJaNai). "Fast" is waifu2x, which runs on any GPU through Vulkan.
+        return get_upscale_model(self.parent_gui.page.client_storage) == "best"
 
     def before_job(self):
         # An earlier run may have stopped in the middle of MangaJaNai.

@@ -1148,6 +1148,22 @@ def test_a_chapter_number_from_a_link_cannot_name_another_folder():
     )
 
 
+def test_long_titles_are_cut_so_a_panels_path_stays_under_windows_limit():
+    # Windows' old limit is 260 letters for a whole path: Documents\Panelyze\<tool>\<series>\<chapter>\images-with-highlighted-text-boxes\panel_12-3.png.
+    series_folder = MangaInfo(title="Long " * 40).get_safe_title()
+    chapter_folder = Chapter(
+        chapter_id=1, number="12.5", title="Title " * 20
+    ).get_safe_folder_name()
+
+    assert len(series_folder) == 60 and series_folder.endswith("Long…")
+    assert len(chapter_folder) <= len("Chapter_12.5_") + 40
+    assert chapter_folder.endswith("…") and not chapter_folder.endswith(" …")
+    # A title that fits is kept whole.
+    assert MangaInfo(title="Shachou to Sake to Hoshi").get_safe_title() == (
+        "Shachou to Sake to Hoshi"
+    )
+
+
 def test_a_start_or_end_chapter_that_is_not_a_number_gives_a_clear_error():
     with pytest.raises(ValueError, match="must be numbers"):
         select_chapters_in_range(SLAM_DUNK_CHAPTERS, "one", "3")

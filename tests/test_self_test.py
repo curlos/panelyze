@@ -121,3 +121,9 @@ def test_the_matplotlib_cache_check_fails_when_the_cache_is_a_new_folder_each_ti
 
     with pytest.raises(AssertionError, match="matplotlib's cache is in"):
         self_test.check_matplotlib_cache(str(tmp_path))
+
+
+def test_the_help_pictures_are_checked_in_the_built_app():
+    # The Windows build once left "assets/help" out: the "?" dialogs showed no picture.
+    assert self_test.check_help_pictures in self_test.CHECKS
+    assert self_test.check_help_pictures(None).endswith("help pictures")

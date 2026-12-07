@@ -158,6 +158,10 @@ What used the card's memory besides the model: the Windows desktop (`dwm`, **3.5
 
 Not a Panelyze bug, but worth knowing: on this PC PyTorch lists the Ryzen's built-in graphics as GPU 0, and runs fail on it ("TensileLibrary.dat ... gfx1036"). Spec 10 fixes the GPU choice; these runs used `HIP_VISIBLE_DEVICES=1`.
 
+## GPU vs CPU in the Windows app (spec 32, Windows PC, 2026-12-06)
+
+Shachou ch. 3, the Japanese raw (22 pages), the whole of Translate except the translator itself (a stand-in answered every line, since Ollama runs on its own and isn't part of PyTorch): Magi and Hayai find and read the text, LaMa erases it, then the lettering. Each run after a warm-up, the same code on the GPU (RX 6700 XT, the GPU PyTorch) and the CPU (Ryzen 5 7600): **64.1 s on the GPU, 136.7 s on the CPU, about 2× faster.** The GPU helps Translate least of the AI jobs: erasing and lettering are a big part of it. With Ollama, the translator's own time comes on top, the same either way (Ollama picks the GPU by itself).
+
 ## Lettering problems found and fixed
 
 Found on Dragon Tofu ch. 24 and Soul Anomaly ch. 1 after Shachou ch. 3 looked clean (no letters past a bubble, caption box or panel border on pages 1–3 for all 11 models, 33 lettered pages, checked zoomed in).

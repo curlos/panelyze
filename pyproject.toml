@@ -1,7 +1,7 @@
 [tool.pyright]
 typeCheckingMode = "standard"
-# The copied code (Magi from Hugging Face, the comix.to downloader), old experiments and the benchmark scripts (some use packages only installed to benchmark them, e.g. PaddleOCR) aren't checked. Setting "exclude" replaces Pyright's defaults, so the venvs, build folders and hidden folders are listed too.
-exclude = ["magi_model", "experiments", "comix_downloader", "venv", "venv-*", "dist", "build-assets", "benchmarks/scripts", "**/node_modules", "**/__pycache__", "**/.*"]
+# The copied code (Magi from Hugging Face, the comix.to downloader), old experiments and the benchmark scripts (some use packages only installed to benchmark them, e.g. PaddleOCR) aren't checked, nor the Windows build's PyInstaller hook (it uses a package only the build venv has). Setting "exclude" replaces Pyright's defaults, so the venvs, build folders and hidden folders are listed too.
+exclude = ["magi_model", "experiments", "comix_downloader", "venv", "venv-*", "dist", "build-assets", "pyinstaller_hooks", "benchmarks/scripts", "**/node_modules", "**/__pycache__", "**/.*"]
 extraPaths = ["comix_downloader"]
 
 [tool.ruff]
@@ -17,3 +17,5 @@ ignore = ["B905", "B010"]
 [tool.ruff.lint.per-file-ignores]
 # The packaged app checks how it was started ("--run-mangadex", "--self-test") before importing the rest of the app.
 "gui.py" = ["E402"]
+# The downloaded GPU PyTorch is set up (see "use_gpu_pytorch_if_installed") before it imports torch.
+"magi.py" = ["E402"]

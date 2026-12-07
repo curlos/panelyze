@@ -38,6 +38,16 @@ def never_check_the_gpu_in_settings(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_supported_gpu_for_the_gpu_pytorch(monkeypatch):
+    """
+    Settings → Storage's GPU PyTorch row and the question before a job depend on this PC's cards (listing them asks Windows). Tests act like a PC without a supported one, unless they say otherwise (see "fake_gpu_pytorch_folder" in test_gpu_detection.py).
+    """
+    import gpu_detection
+
+    monkeypatch.setattr(gpu_detection, "get_this_pcs_build", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def start_with_no_cloud_tokens_counted():
     """
     The cloud translator's tokens are counted for the whole job (see "translate.count_tokens"), so each test starts from zero, as a job does.
@@ -205,6 +215,7 @@ def never_ask_for_the_translators_model_lists(monkeypatch):
         raise AssertionError("a test tried to start or install the real Ollama")
 
     monkeypatch.setattr(ollama_setup, "open_ollama", never)
+    monkeypatch.setattr(ollama_setup, "restart_ollama", never)
     monkeypatch.setattr(ollama_setup, "install_ollama", never)
     monkeypatch.setattr(ollama_setup, "open_ollama_uninstaller", never)
 

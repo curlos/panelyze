@@ -5,8 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from xml.sax.saxutils import escape
 
-import edge_tts
-from moviepy import AudioClip, AudioFileClip, concatenate_audioclips
+# edge_tts and moviepy are imported where they're used: they slowed the app's start (see DEVELOPING.md) (this file is loaded with the Images to Video settings).
 
 DEFAULT_VOICE_LOCALE = "en-US"
 DEFAULT_VOICE_NAME = "en-US-AriaNeural"
@@ -131,6 +130,8 @@ class TextToSpeech:
         """
         Returns a dict like { "en-US": { "en-US-AriaNeural": {...voice info...}, ... }, ... }
         """
+        import edge_tts
+
         all_voices = run_async(edge_tts.list_voices())
 
         locale_voice_mapping = {}
@@ -188,6 +189,8 @@ class TextToSpeech:
     def generate_audio_with_breaks(
         self, text_list, output_file, break_time_between_text
     ):
+        from moviepy import AudioClip, AudioFileClip, concatenate_audioclips
+
         part_files = []
         audio_clips = []
 
@@ -223,6 +226,8 @@ class TextToSpeech:
         if self.get_setting("tts_engine", "edge") == "azure":
             self.generate_azure_audio_for_text(text, output_file)
             return
+
+        import edge_tts
 
         voice_name = self.get_voice_name()
         rate = VOICE_RATE_OPTIONS.get(self.get_setting("azure_voice_rate", "medium"))

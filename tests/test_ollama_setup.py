@@ -115,10 +115,63 @@ def test_a_closed_ollama_is_started_without_asking(monkeypatch):
     assert opened == ["C:/Ollama/ollama app.exe"] and asked == []
     assert said == ["Starting Ollama..."]
 
-    # It doesn't answer: the usual "isn't running" message is left to the caller, and nothing is installed over it.
+    # It doesn't answer: restarted once (on Windows, closing its tray app with everything it started).
     use_ollama(monkeypatch, False, "C:/Ollama/ollama app.exe", starts=False)
-    assert not ollama_setup.make_sure_ollama_runs(ask=asked.append)
+    monkeypatch.setattr(ollama_setup.sys, "platform", "win32")
+    monkeypatch.setattr(ollama_setup, "OLLAMA_FOLDER", "C:/Ollama")
+    restarted = []
+    monkeypatch.setattr(
+        ollama_setup,
+        "restart_ollama",
+        lambda wait_seconds, folder: restarted.append(folder),
+    )
+    # Answers after the restart (the second wait).
+    waits = iter([False, True])
+    monkeypatch.setattr(
+        ollama_setup, "wait_for_ollama", lambda seconds, is_cancelled=None: next(waits)
+    )
+    said.clear()
+    assert ollama_setup.make_sure_ollama_runs(ask=asked.append, report=said.append)
+    # From where it was found.
+    assert restarted == ["C:/Ollama"] and asked == []
+    assert said == ["Starting Ollama...", "Ollama didn't answer. Restarting it..."]
+
+    # Cancel during the restart's wait: stopped at once, as a cancel.
+    monkeypatch.setattr(
+        ollama_setup, "wait_for_ollama", lambda seconds, is_cancelled=None: False
+    )
+    with pytest.raises(DownloadCancelled):
+        ollama_setup.make_sure_ollama_runs(ask=asked.append, is_cancelled=lambda: True)
     assert asked == []
+
+    # Still nothing: it's installed again over it, after a yes (Ollama's own update can break it), with the broken one closed first.
+    closed = []
+    monkeypatch.setattr(ollama_setup, "close_tray_app", lambda: closed.append(True))
+    installed = []
+    monkeypatch.setattr(
+        ollama_setup,
+        "install_ollama",
+        lambda is_cancelled, report: installed.append(True),
+    )
+    assert not ollama_setup.make_sure_ollama_runs(ask=lambda question: False)
+    assert installed == []
+    questions = []
+    assert ollama_setup.make_sure_ollama_runs(
+        ask=lambda question: questions.append(question) or True
+    )
+    assert installed == [True] and "won't start" in questions[0]
+    assert closed == [True]
+
+    # One installed in another folder: never installed again (the installer would put a second one in the usual folder).
+    use_ollama(monkeypatch, False, "D:/Tools/Ollama/ollama app.exe", starts=False)
+    assert not ollama_setup.make_sure_ollama_runs(ask=lambda question: True)
+    assert installed == [True]
+    use_ollama(monkeypatch, False, "C:/Ollama/ollama app.exe", starts=False)
+
+    # Not on a Mac (not tried there): the usual "isn't running" message is left to the caller.
+    monkeypatch.setattr(ollama_setup.sys, "platform", "darwin")
+    assert not ollama_setup.make_sure_ollama_runs(ask=lambda question: True)
+    assert installed == [True]
 
 
 def test_cancel_stops_the_wait_for_ollama(monkeypatch):
@@ -327,8 +380,9 @@ def test_the_mac_app_goes_into_applications(monkeypatch, tmp_path):
 
 def test_storages_button_starts_or_installs_and_can_be_cancelled(monkeypatch):
     def runs(ask, is_cancelled, **kwargs):
-        # Clicking "Install Ollama" was the yes.
-        assert ask("Install?") is True
+        # Clicking "Install Ollama" was the yes; not to installing a broken one again (Translate asks that).
+        assert ask(ollama_setup.get_install_question()) is True
+        assert ask(ollama_setup.get_reinstall_question()) is False
         return True
 
     monkeypatch.setattr(ollama_setup, "make_sure_ollama_runs", runs)
@@ -341,7 +395,7 @@ def test_storages_button_starts_or_installs_and_can_be_cancelled(monkeypatch):
     assert storage.start_or_install_ollama() is False
 
     monkeypatch.setattr(ollama_setup, "make_sure_ollama_runs", lambda **kwargs: False)
-    with pytest.raises(RuntimeError, match="couldn't be started"):
+    with pytest.raises(RuntimeError, match="install Ollama again from ollama.com"):
         storage.start_or_install_ollama()
 
 

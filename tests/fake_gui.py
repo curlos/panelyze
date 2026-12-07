@@ -59,6 +59,8 @@ class FakePage:
         self.spacing = 10
         # The dialog opened last (see "open").
         self.dialog = None
+        # Like a real Flet page: every dialog opened, where Escape finds them ("close_dialog_on_escape").
+        self._Page__offstage = SimpleNamespace(controls=[])
         # Like a real Flet page: the font files it knows by name.
         self.fonts = None
 
@@ -76,6 +78,8 @@ class FakePage:
     def open(self, control):
         self.dialog = control
         control.open = True
+        if control not in self._Page__offstage.controls:
+            self._Page__offstage.controls.append(control)
 
     def close(self, control):
         control.open = False
@@ -134,3 +138,14 @@ def make_gui(monkeypatch):
         return gui.GUI(cast(ft.Page, page))
 
     return build
+
+
+def get_boxes(table):
+    """
+    "Download everything" and "Delete everything"'s list ("get_ticked_table"): each row's box, after the "All" box at the top.
+    """
+    return [line.content.controls[0] for line in table.controls[1:]]
+
+
+def get_all_box(table):
+    return table.controls[0].content.controls[0]

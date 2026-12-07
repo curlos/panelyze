@@ -19,6 +19,10 @@ import zipfile
 import flet as ft
 import math
 from dotenv import load_dotenv
+from default_settings import APP_DATA_FOLDER
+
+# Passed to programs the app starts (waifu2x, tar.exe, the downloaders), so on Windows each one doesn't flash a black console window. 0 (nothing) elsewhere.
+NO_CONSOLE_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # Newer versions of Hugging Face's "transformers" also download a converted copy of a model ("model.safetensors", made by Hugging Face) next to the one Panelyze asks for, in the background. Panelyze never uses it, and it doubles the download (2 GB more for Magi). This is the library's own switch to turn that off, for every model (Magi, the emotion model, and any later one). Set here because every part of the app imports this file first.
 os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "true")
@@ -911,6 +915,7 @@ def save_rar_pages(cbr_path, folder):
             capture_output=True,
             text=True,
             errors="replace",
+            creationflags=NO_CONSOLE_WINDOW,
         )
         if result.returncode != 0:
             raise RuntimeError(
@@ -1244,6 +1249,7 @@ class ProcessManager:
             stderr=subprocess.STDOUT,  # Merge errors into the same stream so they're read in order with the normal output.
             bufsize=0,  # Don't wait for a buffer to fill up. Read the output as soon as it's written.
             env=env,  # Use the modified "env" variable so that it takes "PYTHONUNBUFFERED" which will give us access to each line output immediately instead of after the program is done executing.
+            creationflags=NO_CONSOLE_WINDOW,
         )
         # Cancelled while it was being started.
         if self.cancelled:
@@ -1512,25 +1518,23 @@ def report_folder_download(name, folder, total_size, interval=1.0):
 
 
 # Where waifu2x is downloaded the first time it's needed, if it isn't installed (see "download_waifu2x" in waifu2x.py).
-DOWNLOADED_WAIFU2X_FOLDER = os.path.expanduser(
-    "~/Library/Application Support/Panelyze/waifu2x"
-)
+DOWNLOADED_WAIFU2X_FOLDER = os.path.join(APP_DATA_FOLDER, "waifu2x")
 
 
 def get_waifu2x_path():
     """
     Where the "waifu2x-ncnn-vulkan" program is: inside the packaged app (bundled by "build_mac_app.sh"), or downloaded by the app (from source). None if it isn't downloaded yet. A copy installed on the computer (e.g. on the PATH) isn't used: everyone gets the same version, and Settings → Storage can show and delete the app's own copy.
     """
+    program_name = (
+        "waifu2x-ncnn-vulkan.exe" if sys.platform == "win32" else "waifu2x-ncnn-vulkan"
+    )
     bundled_waifu2x_path = os.path.join(
-        getattr(sys, "_MEIPASS", ""), "waifu2x", "waifu2x-ncnn-vulkan"
+        getattr(sys, "_MEIPASS", ""), "waifu2x", program_name
     )
 
     if is_running_as_packaged_app() and os.path.exists(bundled_waifu2x_path):
         return bundled_waifu2x_path
 
-    program_name = (
-        "waifu2x-ncnn-vulkan.exe" if sys.platform == "win32" else "waifu2x-ncnn-vulkan"
-    )
     downloaded_waifu2x_path = os.path.join(DOWNLOADED_WAIFU2X_FOLDER, program_name)
     return downloaded_waifu2x_path if os.path.exists(downloaded_waifu2x_path) else None
 

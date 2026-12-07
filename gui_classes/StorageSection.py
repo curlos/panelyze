@@ -5,6 +5,7 @@ import traceback
 
 import flet as ft
 
+import gpu_detection
 import storage
 from gui_classes import Nord
 from gui_classes.AppOutput import LOG_FILE_PATH, LOG_FOLDER, write_to_log_file_only
@@ -119,6 +120,95 @@ def get_button(text, icon, on_click, kind="secondary", disabled=False):
         # The button styles don't change for a disabled button, so it's faded instead.
         opacity=0.5 if disabled else 1,
     )
+
+
+def get_ticked_table(rows, get_cells, on_change, link=None, get_locked=None):
+    """
+    "Download everything" and "Delete everything"'s list: a box per row, all ticked at first, and a box at the top to tick all or none. Each row is its name with what it's for under it (so it fits a narrow window too), and its size on the right. "get_cells(row)" gives those three, "on_change" gets the ticked rows after each click, and "link(i, ticked)" can tick or untick others along with row i (Ollama and its models). A row "get_locked" gives True or False for has a box that's off, ticked or not (Download: there already; Delete: not downloaded), and is never among the ticked rows. Returns the list and a function that gives the ticked rows.
+    """
+    locked = {
+        i: get_locked(row)
+        for i, row in enumerate(rows)
+        if get_locked and get_locked(row) is not None
+    }
+    done = set(locked)
+    can_tick = set(range(len(rows))) - done
+    ticked = set(can_tick)
+
+    def get_ticked():
+        return [row for i, row in enumerate(rows) if i in ticked]
+
+    def show_ticked():
+        for i, box in enumerate(boxes):
+            box.value = locked[i] if i in locked else i in ticked
+        all_box.value = ticked == can_tick
+        on_change(get_ticked())
+
+    def toggle(i):
+        ticked.symmetric_difference_update({i})
+        if link:
+            link(i, ticked)
+        ticked.difference_update(done)
+        show_ticked()
+
+    def toggle_all(e):
+        # All of them, or none when they're all ticked already.
+        all_ticked = ticked == can_tick
+        ticked.clear()
+        if not all_ticked:
+            ticked.update(can_tick)
+        show_ticked()
+
+    def get_line(box, name, used_for, size):
+        return ft.Container(
+            # Room on the right for the dialog's scrollbar, which always shows.
+            padding=ft.padding.only(top=4, bottom=4, right=14),
+            border=ft.border.only(bottom=ft.BorderSide(1, Nord.SURFACE)),
+            content=ft.Row(
+                spacing=12,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    box,
+                    ft.Column(spacing=0, expand=True, controls=[name, used_for]),
+                    # Wide enough for "1.92 GB" on one line.
+                    ft.Container(size, width=80, alignment=ft.alignment.center_right),
+                ],
+            ),
+        )
+
+    boxes = [
+        ft.Checkbox(
+            value=locked.get(i, True),
+            disabled=i in done,
+            on_change=lambda e, i=i: toggle(i),
+        )
+        for i in range(len(rows))
+    ]
+    all_box = ft.Checkbox(value=True, disabled=not can_tick, on_change=toggle_all)
+    muted = Nord.TEXT_MUTED
+    table = ft.Column(
+        spacing=0,
+        controls=[
+            get_line(
+                all_box,
+                ft.Text("All", color=muted),
+                ft.Container(),
+                ft.Text("Size", color=muted),
+            ),
+            *[get_line(box, *get_cells(row)) for box, row in zip(boxes, rows)],
+        ],
+    )
+    return table, get_ticked
+
+
+def get_ticked_button_text(verb, picked, rows, size):
+    if not rows:
+        return "Everything is downloaded"
+    if not picked:
+        return "Nothing ticked"
+    if len(picked) == len(rows):
+        return f"{verb} everything ({size})"
+    return f"{verb} {len(picked)} of {len(rows)} ({size})"
 
 
 class StorageSection(ft.Column):
@@ -254,7 +344,34 @@ class StorageSection(ft.Column):
             ),
             get_group(
                 "Downloaded models",
-                self.get_model_rows_by_group(is_locked),
+                [
+                    # Everything the tabs need in one go, instead of a wait at each tab; and all of it gone in one go.
+                    ft.Row(
+                        [
+                            get_button(
+                                "Download everything",
+                                ft.Icons.DOWNLOAD,
+                                lambda e: threading.Thread(
+                                    target=self.ask_to_download_everything,
+                                    daemon=True,
+                                ).start(),
+                                disabled=is_locked,
+                            ),
+                            get_button(
+                                "Delete everything",
+                                ft.Icons.DELETE,
+                                lambda e: threading.Thread(
+                                    target=self.confirm_delete_all_models,
+                                    daemon=True,
+                                ).start(),
+                                kind="danger",
+                                disabled=is_locked
+                                or not self.get_deletable_model_rows(),
+                            ),
+                        ]
+                    ),
+                    *self.get_model_rows_by_group(is_locked),
+                ],
                 spacing=12,
                 heading_spacing=10,
             ),
@@ -391,6 +508,8 @@ class StorageSection(ft.Column):
             return f"Downloaded · {self.get_size_text(row)}"
         if row.status == storage.BUILT_IN:
             return "Built in"
+        if row.status == storage.TO_BE_DELETED:
+            return "Deleted the next time Panelyze starts"
         if row.status == storage.NOT_RUNNING:
             # Ollama: installed but closed, or not installed (with its download's size).
             return (
@@ -498,9 +617,32 @@ class StorageSection(ft.Column):
                         ],
                     ),
                     description_text,
+                    *self.get_gpu_question_setting(row),
                 ],
             ),
         )
+
+    def get_gpu_question_setting(self, row):
+        """
+        Under the GPU PyTorch's description while it isn't downloaded: whether Panelyze asks before a job that would be faster with it ("GUI.ask_about_gpu_pytorch"). "Use the CPU" there unticks it; ticking it asks again.
+        """
+        if (
+            row.download is not storage.download_gpu_pytorch
+            or row.status != storage.NOT_DOWNLOADED
+        ):
+            return []
+        from gui_classes.GpuPytorchQuestion import USE_CPU_KEY
+        from gui_classes.WrappingCheckbox import WrappingCheckbox
+
+        client_storage = self.parent_gui.page.client_storage
+        return [
+            WrappingCheckbox(
+                label="Before a job, ask whether to download it",
+                value=not client_storage.get(USE_CPU_KEY),
+                on_change=lambda e: client_storage.set(USE_CPU_KEY, e.data != "true"),
+                label_style=ft.TextStyle(size=13, color=Nord.TEXT),
+            )
+        ]
 
     def get_delete_message(self, row):
         """
@@ -564,6 +706,9 @@ class StorageSection(ft.Column):
         ]
 
     def confirm_delete(self, row):
+        if row.download is storage.download_gpu_pytorch:
+            self.confirm_delete_gpu_pytorch(row)
+            return
         self.ask_to_delete(
             [row],
             "Uninstall Ollama?"
@@ -576,6 +721,176 @@ class StorageSection(ft.Column):
             self.get_delete_message(row),
             "Uninstall" if row.delete else "Delete",
         )
+
+    def ask_to_download_everything(self, rows=None):
+        """
+        What "Download everything" downloads (see "storage.get_everything_rows"), each ticked to start with, how big the ticked ones are, and "Download everything" or Cancel. Only from Settings → Storage's button: never asked when the app opens (the user's call, 2026-12-07).
+        """
+        page = self.parent_gui.page
+        # The ones there already too, shown as done.
+        if rows is None:
+            rows, _ = storage.get_everything_rows(with_downloaded=True)
+        to_download = [row for row in rows if storage.is_to_download(row)]
+        muted = Nord.TEXT_MUTED
+        # Ollama's models download through Ollama, so they need its row (when it's listed: Ollama to install or start).
+        from translate import OLLAMA_MODELS
+
+        model_names = {model["name"] for model in OLLAMA_MODELS.values()}
+        ollama = next((i for i, row in enumerate(rows) if row.name == "Ollama"), None)
+        models = (
+            {i for i, row in enumerate(rows) if row.name in model_names}
+            if ollama is not None
+            else set()
+        )
+
+        def link(i, ticked):
+            if i == ollama and i not in ticked:
+                ticked.difference_update(models)
+            elif ollama is not None and i in models and i in ticked:
+                ticked.add(ollama)
+
+        def get_note(picked):
+            restarts = any(
+                row.download is storage.download_gpu_pytorch for row in picked
+            )
+            return (
+                f"All together: {format_size(sum(row.download_size for row in picked))}. Its progress and Cancel are in Status; what's downloaded is kept if it stops."
+                + (
+                    " Panelyze restarts by itself at the end, to use your GPU."
+                    if restarts
+                    else ""
+                )
+                + " You can also do this later in Settings → Storage."
+            )
+
+        def get_button_text(picked):
+            size = format_size(sum(row.download_size for row in picked))
+            return get_ticked_button_text("Download", picked, to_download, size)
+
+        def show_ticked(picked):
+            note.value = get_note(picked)
+            download_button.text = get_button_text(picked)
+            download_button.disabled = not picked
+            # The button styles don't change for a disabled button, so it's faded instead (see "get_button").
+            download_button.opacity = 1 if picked else 0.5
+            # Only the dialog: redrawing the whole page behind it took about a second.
+            if dialog.page:
+                dialog.update()
+
+        def answer(download):
+            page.close(dialog)
+            if download and get_ticked():
+                self.download_rows(storage.get_download_order(get_ticked()))
+
+        def get_size_text(row):
+            if not storage.is_to_download(row):
+                return "Installed" if row.status == storage.RUNNING else "Downloaded"
+            return format_size(row.download_size) if row.download_size else "Start it"
+
+        table, get_ticked = get_ticked_table(
+            rows,
+            lambda row: [
+                ft.Text(row.name),
+                ft.Text(row.used_for, color=muted, size=12),
+                ft.Text(
+                    get_size_text(row),
+                    color=None if storage.is_to_download(row) else muted,
+                    no_wrap=True,
+                ),
+            ],
+            show_ticked,
+            link,
+            get_locked=lambda row: None if storage.is_to_download(row) else True,
+        )
+        note = ft.Text(get_note(to_download), color=muted, size=13)
+        download_button = ft.ElevatedButton(
+            style=Nord.button_style("primary"),
+            text=get_button_text(to_download),
+            on_click=lambda e: answer(True),
+            disabled=not to_download,
+            opacity=1 if to_download else 0.5,
+        )
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(
+                "Download everything Panelyze needs?",
+                size=18,
+                weight=ft.FontWeight.BOLD,
+            ),
+            content=ft.Column(
+                tight=True,
+                scroll=ft.ScrollMode.ALWAYS,  # Its scrollbar always shows: the last rows (Ollama, the GPU PyTorch) are often below the bottom.
+                width=560,
+                spacing=10,
+                controls=[
+                    ft.Text(
+                        "Otherwise each AI model is downloaded the first time a tab needs it, so there's a wait at each tab. "
+                        "In one go, you wait once, and everything then works, even offline (except the translators online)."
+                    ),
+                    table,
+                    note,
+                ],
+            ),
+            actions=[
+                ft.TextButton(
+                    "Cancel" if to_download else "Close",
+                    on_click=lambda e: answer(False),
+                    style=ft.ButtonStyle(
+                        color=Nord.TEXT_BRIGHT,
+                        shape=Nord.SQUARE,
+                        side=Nord.get_focus_border(),
+                    ),
+                ),
+                download_button,
+            ],
+        )
+        page.open(dialog)
+
+    def confirm_delete_gpu_pytorch(self, row):
+        """
+        Windows can't delete the GPU PyTorch while Panelyze uses it: Panelyze restarts by itself to delete it as it starts again (as after downloading it).
+        """
+        page = self.parent_gui.page
+        bold = ft.TextStyle(weight=ft.FontWeight.BOLD)
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(
+                "Delete the GPU PyTorch?", size=18, weight=ft.FontWeight.BOLD
+            ),
+            content=ft.Text(
+                spans=[
+                    ft.TextSpan("This deletes "),
+                    ft.TextSpan(row.name, bold),
+                    ft.TextSpan(
+                        f" ({self.get_size_text(row)})",
+                        ft.TextStyle(color=Nord.TEXT_MUTED),
+                    ),
+                    ft.TextSpan(
+                        ". Windows can't delete it while Panelyze uses it, so Panelyze restarts by itself to delete it (a few seconds). "
+                        "After that, the AI models run on the CPU (slower). Download gets it back."
+                    ),
+                ]
+            ),
+            actions=[
+                ft.TextButton(
+                    "Cancel",
+                    on_click=lambda e: page.close(dialog),
+                    style=ft.ButtonStyle(
+                        color=Nord.TEXT_BRIGHT,
+                        shape=Nord.SQUARE,
+                        side=Nord.get_focus_border(),
+                    ),
+                ),
+                get_button(
+                    "Delete and restart",
+                    None,
+                    lambda e: self.delete([row], dialog, restart=True),
+                    kind="danger",
+                ),
+            ],
+        )
+        page.open(dialog)
 
     def confirm_delete_all(self):
         """
@@ -610,6 +925,144 @@ class StorageSection(ft.Column):
             if row.can_delete and os.path.isdir(row.folder_to_open)
         ]
 
+    def confirm_delete_all_models(self):
+        """
+        "Delete everything": every model Panelyze downloaded, GPU PyTorch included, each ticked to start with (as in "Download everything"), how big the ticked ones are, and Delete or Cancel. Download everything's models that aren't there show too, with a box that's off, so the list is always the whole set.
+        """
+        page = self.parent_gui.page
+        rows = self.get_deletable_model_rows()
+        by_name = {row.name: row for row in rows}
+        # Download everything's list (Storage can't list Ollama's models while Ollama isn't there), each one Storage can delete in its place, then any other model downloaded. Ollama last: its models are uninstalled through it first.
+        everything = storage.get_everything_rows(with_downloaded=True)[0]
+        used_for = {row.name: row.used_for for row in everything}
+        all_rows = sorted(
+            [by_name.get(row.name, row) for row in everything]
+            + [row for row in rows if row.name not in used_for],
+            key=lambda row: row.status == storage.RUNNING,
+        )
+        deletable = {id(row) for row in rows}
+        muted = Nord.TEXT_MUTED
+
+        sizes = dict(self.sizes or {})
+
+        def get_size(picked):
+            return format_size(sum(sizes.get(row.name, 0) for row in picked))
+
+        def get_job_name():
+            picked = get_ticked()
+            return picked[0].name if len(picked) == 1 else f"{len(picked)} models"
+
+        def has_gpu_pytorch(picked):
+            return any(row.download is storage.download_gpu_pytorch for row in picked)
+
+        def get_note(picked):
+            return (
+                f"All together: {get_size(picked)}. Each is downloaded again the next time it's needed, or with Download everything."
+                + (
+                    " Windows can't delete the GPU PyTorch while Panelyze uses it, so Panelyze restarts by itself at the end to delete it."
+                    if has_gpu_pytorch(picked)
+                    else ""
+                )
+                + (
+                    " Ollama's own uninstaller opens for Ollama."
+                    if any(row.status == storage.RUNNING for row in picked)
+                    else ""
+                )
+            )
+
+        def show_ticked(picked):
+            note.value = get_note(picked)
+            delete_button.text = get_ticked_button_text(
+                "Delete", picked, rows, get_size(picked)
+            )
+            delete_button.disabled = not picked
+            delete_button.opacity = 1 if picked else 0.5
+            # Only the dialog: redrawing the whole page behind it took about a second.
+            if dialog.page:
+                dialog.update()
+
+        # What isn't there says so under its name (a narrow window has no room on the right for it).
+        def get_group_text(row):
+            # What it's for, as in Download everything.
+            text = used_for.get(row.name, row.group)
+            if id(row) in deletable:
+                return text
+            if row.status in (storage.DOWNLOADED, storage.RUNNING):
+                return f"{text} · Can't be deleted here"
+            missing = "Not installed" if row.name == "Ollama" else "Not downloaded"
+            return f"{text} · {missing}"
+
+        table, get_ticked = get_ticked_table(
+            all_rows,
+            lambda row: [
+                ft.Text(row.name),
+                # Its heading in Storage.
+                ft.Text(get_group_text(row), color=muted, size=12),
+                ft.Text(
+                    self.get_size_text(row) if id(row) in deletable else "–",
+                    color=muted,
+                    no_wrap=True,
+                ),
+            ],
+            show_ticked,
+            get_locked=lambda row: None if id(row) in deletable else False,
+        )
+        note = ft.Text(color=muted, size=13)
+        delete_button = get_button(
+            "",
+            None,
+            # With the GPU PyTorch, Panelyze restarts at the end, as after downloading it: it's deleted as Panelyze starts again.
+            lambda e: self.delete(
+                get_ticked(),
+                dialog,
+                restart=has_gpu_pytorch(get_ticked()),
+                name=get_job_name(),
+            ),
+            kind="danger",
+        )
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(
+                "Delete everything downloaded?", size=18, weight=ft.FontWeight.BOLD
+            ),
+            content=ft.Column(
+                tight=True,
+                scroll=ft.ScrollMode.ALWAYS,  # Its scrollbar always shows, so rows below the bottom aren't missed.
+                width=480,
+                spacing=10,
+                controls=[table, note],
+            ),
+            actions=[
+                ft.TextButton(
+                    "Cancel",
+                    on_click=lambda e: page.close(dialog),
+                    style=ft.ButtonStyle(
+                        color=Nord.TEXT_BRIGHT,
+                        shape=Nord.SQUARE,
+                        side=Nord.get_focus_border(),
+                    ),
+                ),
+                delete_button,
+            ],
+        )
+        show_ticked(rows)
+        page.open(dialog)
+
+    def get_deletable_model_rows(self):
+        """
+        Every model Panelyze downloaded that can be deleted, and Ollama itself (through its own uninstaller), last: its models are uninstalled through it first. Not an Ollama model downloaded outside Panelyze (only Panelyze's suggested ones have a download size).
+        """
+        rows = [
+            row
+            for row in self.model_rows
+            if row.can_delete
+            and (
+                row.status == storage.RUNNING
+                or not (row.delete and not row.download_size)
+            )
+        ]
+        return sorted(rows, key=lambda row: row.status == storage.RUNNING)
+
     def ask_to_delete(self, rows, title, message, button_text="Delete"):
         page = self.parent_gui.page
         dialog = ft.AlertDialog(
@@ -638,33 +1091,39 @@ class StorageSection(ft.Column):
         )
         page.open(dialog)
 
-    def delete(self, rows, dialog):
+    def delete(self, rows, dialog, restart=False, name=None):
         self.parent_gui.page.close(dialog)
-        name = rows[0].name if len(rows) == 1 else "all saved files"
+        name = name or (rows[0].name if len(rows) == 1 else "all saved files")
         # Deleting runs like a job, so no job can start in the middle of it (e.g. an upscale using the models being deleted). It also says so if a job started since the dialog was opened.
         if not self.parent_gui.try_to_start_job(f"Delete {name}"):
             return
+        failed = False
         try:
+            # One that fails doesn't stop the others (e.g. "Delete everything" with an Ollama model that's in use).
             for row in rows:
-                if row.status == storage.RUNNING:
-                    row.delete()
-                    print("Ollama's uninstaller is open.")
-                    self.refresh_when_ollama_is_gone()
-                elif row.delete:
-                    row.delete()
-                    print(f"Uninstalled {row.name} from Ollama.")
-                else:
-                    storage.delete_paths(row)
-                    print(f"Deleted {row.name}: {', '.join(row.paths)}")
-        # Ollama says why it couldn't uninstall a model as a RuntimeError ("delete_ollama_model").
-        except (OSError, RuntimeError) as error:
-            self.parent_gui.terminal_output.update_terminal_with_error_message(
-                f"ERROR: Couldn't {'uninstall' if rows[0].delete else 'delete all of'} {name} ({error})."
-            )
+                try:
+                    if row.status == storage.RUNNING:
+                        row.delete()
+                        print("Ollama's uninstaller is open.")
+                        self.refresh_when_ollama_is_gone()
+                    elif row.delete:
+                        row.delete()
+                        print(f"Uninstalled {row.name} from Ollama.")
+                    else:
+                        storage.delete_paths(row)
+                        print(f"Deleted {row.name}: {', '.join(row.paths)}")
+                # Ollama says why it couldn't uninstall a model as a RuntimeError ("delete_ollama_model").
+                except (OSError, RuntimeError) as error:
+                    failed = True
+                    self.parent_gui.terminal_output.update_terminal_with_error_message(
+                        f"ERROR: Couldn't {'uninstall' if row.delete else 'delete all of'} {row.name} ({error})."
+                    )
         finally:
             self.parent_gui.set_job_running(False)
-            self.refresh()
-            self.refresh_translate_settings()
+            self.refresh_everywhere()
+        # "Delete and restart": the GPU PyTorch goes as Panelyze starts again (only once its marker is written, so not after a failed Delete). Not after an error either, so it can be read.
+        if restart and not failed and os.path.exists(gpu_detection.get_remove_marker()):
+            self.parent_gui.restart()
 
     def refresh_when_ollama_is_gone(self, seconds=600, every=2):
         """
@@ -677,8 +1136,7 @@ class StorageSection(ft.Column):
             while time.monotonic() < deadline:
                 time.sleep(every)
                 if not is_ollama_installed():
-                    self.refresh()
-                    self.refresh_translate_settings()
+                    self.refresh_everywhere()
                     return
 
         threading.Thread(target=wait, daemon=True).start()
@@ -702,40 +1160,63 @@ class StorageSection(ft.Column):
             settings.update()
             settings.refresh_manage_models_if_open()
 
+    def refresh_everywhere(self):
+        """
+        Storage and Translate's settings, once a delete or download is done. Logged, not raised: Flet sometimes fails to redraw ("AssertionError" in "build_update_commands", 2026-12-07), and that stopped "Delete and restart" and the GPU PyTorch's download from restarting Panelyze.
+        """
+        try:
+            self.refresh()
+            self.refresh_translate_settings()
+        except Exception:
+            write_to_log_file_only(traceback.format_exc())
+
     def download(self, row):
         """
         Download a model now instead of the first time it's needed. It runs like any other job: one at a time, with its progress in the Status view.
         """
-        if not row.download:
+        self.download_rows([row])
+
+    def download_rows(self, rows):
+        """
+        Download the rows one after the other, as one job ("Download everything" when there's more than one). Status's Cancel stops it: the one downloading is cancelled when it can be (Ollama's, the GPU PyTorch), otherwise it stops once that one is done. One that fails stops it too; what's downloaded is kept, so running it again carries on.
+        """
+        rows = [row for row in rows if row.download]
+        if not rows:
             return
-        if not self.parent_gui.try_to_start_job(f"Download {row.name}"):
+        if not self.parent_gui.try_to_start_job(
+            f"Download {rows[0].name}" if len(rows) == 1 else "Download everything"
+        ):
             return
         terminal_output = self.parent_gui.terminal_output
+        restart = False
+        stop = threading.Event()
+
+        def cancel(row):
+            stop.set()
+            if row.cancel:
+                row.cancel()
+
         try:
-            # Turns the Download and Delete buttons off while it runs, and shows its Cancel button (Ollama's models).
-            self.downloading_row = row
-            self.render()
-            terminal_output.show_loading_text(
-                "Starting Ollama..."
-                if self.get_download_text(row) == "Start Ollama"
-                else f"Downloading {row.name}..."
-            )
-            # The download is this job itself, so it isn't shown again as a step of its own.
-            terminal_output.progress_panel.shows_extra_stages = False
-            result = row.download()
-            if result is False:
-                terminal_output.hide_loading_text(
-                    # Ollama's installer is deleted when cancelled; a model's download is kept.
-                    "Cancelled."
-                    if row.status == storage.NOT_RUNNING
-                    else "Download cancelled. What was downloaded is kept, so downloading it again carries on.",
-                    success=False,
-                    cancelled=True,
+            for number, row in enumerate(rows, 1):
+                if stop.is_set():
+                    break
+                result = self.download_row(
+                    row,
+                    f" ({number} of {len(rows)})" if len(rows) > 1 else "",
+                    lambda row=row: cancel(row),
+                    can_cancel=bool(row.cancel or len(rows) > 1),
                 )
-            elif row.status == storage.NOT_RUNNING:
-                terminal_output.hide_loading_text("Ollama is running.")
-            else:
-                terminal_output.hide_loading_text(f"Downloaded {row.name}.")
+                if result is False:
+                    break
+                if stop.is_set() and number < len(rows):
+                    terminal_output.hide_loading_text(
+                        f"Downloaded {row.name}, then stopped: the rest isn't downloaded.",
+                        success=False,
+                        cancelled=True,
+                    )
+                    break
+                # Even when Cancel was clicked just as it finished: it's downloaded (it comes last), and Status already says it restarts.
+                restart = restart or row.download is storage.download_gpu_pytorch
         except Exception as error:
             # The full details go in the log file. The app shows a short message.
             write_to_log_file_only(traceback.format_exc())
@@ -746,5 +1227,50 @@ class StorageSection(ft.Column):
         finally:
             self.downloading_row = None
             self.parent_gui.set_job_running(False)
-            self.refresh()
-            self.refresh_translate_settings()
+            self.refresh_everywhere()
+        # Only used once Panelyze starts again (a running app can't swap the PyTorch it has loaded). Downloading it was the choice to use it, so Panelyze restarts by itself.
+        if restart:
+            self.parent_gui.restart()
+
+    def download_row(self, row, count_text, cancel, can_cancel):
+        """
+        One row's download, shown in Status ("Downloading LaMa... (2 of 8)"). Returns False when it was cancelled.
+        """
+        terminal_output = self.parent_gui.terminal_output
+        # Turns the Download and Delete buttons off while it runs, and shows its Cancel button (Ollama's models).
+        self.downloading_row = row
+        self.render()
+        terminal_output.show_loading_text(
+            (
+                "Starting Ollama..."
+                if self.get_download_text(row) == "Start Ollama"
+                else f"Downloading {row.name}..."
+            )
+            + count_text
+        )
+        # The download is this job itself, so it isn't shown again as a step of its own.
+        terminal_output.progress_panel.shows_extra_stages = False
+        # Status has its Cancel too: the download may have been started from another tab (the GPU PyTorch's question or link, or "Download everything").
+        if can_cancel:
+            terminal_output.progress_panel.show_cancel(cancel)
+        result = row.download()
+        if result is False:
+            terminal_output.hide_loading_text(
+                # Ollama's installer is deleted when cancelled; a model's download is kept. A cancelled GPU PyTorch is deleted (pip can't carry on).
+                "Cancelled."
+                if row.status == storage.NOT_RUNNING
+                else "Download cancelled."
+                if row.download is storage.download_gpu_pytorch
+                else "Download cancelled. What was downloaded is kept, so downloading it again carries on.",
+                success=False,
+                cancelled=True,
+            )
+        elif row.status == storage.NOT_RUNNING:
+            terminal_output.hide_loading_text("Ollama is running.")
+        elif row.download is storage.download_gpu_pytorch:
+            terminal_output.hide_loading_text(
+                f"Downloaded {row.name}. Restarting Panelyze to use it..."
+            )
+        else:
+            terminal_output.hide_loading_text(f"Downloaded {row.name}.")
+        return result

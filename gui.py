@@ -1,4 +1,5 @@
 import multiprocessing
+import subprocess
 import os
 import threading
 import sys
@@ -8,6 +9,57 @@ if getattr(sys, "frozen", False):
     from default_settings import MATPLOTLIB_CACHE_FOLDER
 
     os.environ["MPLCONFIGDIR"] = MATPLOTLIB_CACHE_FOLDER
+    # The Windows app shows a splash ("Starting...", see build_windows_app.ps1) until its window shows. The copies of itself it starts (pip, the MangaDex downloader, PyTorch's helpers) have no window, so they don't show it.
+    os.environ["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] = "1"
+
+# From source (on Windows and the Mac), the splash the Windows app shows (see "source_splash.py"), stopped by "close_splash".
+source_splash = None
+
+# Only one Panelyze window at a time (see single_instance.py): opening it again brings the open one to the front and closes. Checked first, before anything that could get in the open one's way (like deleting the GPU PyTorch below).
+if __name__ == "__main__" and len(sys.argv) == 1:
+    import single_instance
+
+    if not single_instance.claim():
+        try:
+            import pyi_splash  # pyright: ignore[reportMissingModuleSource]
+
+            pyi_splash.close()
+        except Exception:
+            pass
+        sys.exit(0)
+    if not getattr(sys, "frozen", False):
+        source_splash = subprocess.Popen(
+            [
+                sys.executable,
+                os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)), "source_splash.py"
+                ),
+            ]
+        )
+
+# On Windows, the GPU PyTorch once "Use my GPU" has downloaded it (see gpu_detection.py), instead of the CPU one the app (or the venv) comes with: in the packaged app and from source alike. Set before anything imports torch.
+from gpu_detection import use_gpu_pytorch_if_installed
+
+# Only the app's window (started with no arguments) deletes it after Settings → Storage's Delete; the processes it starts may still use it, and so may a test or script that imports gui.py.
+use_gpu_pytorch_if_installed(clean_up=__name__ == "__main__" and len(sys.argv) == 1)
+
+if getattr(sys, "frozen", False):
+    # "Use my GPU" downloads with the app's own copy of pip (a packaged app has no separate Python to run it with).
+    if len(sys.argv) > 1 and sys.argv[1] == "--run-pip":
+        from pip._internal.cli.main import main as run_pip
+
+        sys.exit(run_pip(sys.argv[2:]))
+
+    # pip itself runs "python <script>.py ..." to build a package that comes as source (AMD's "rocm"), and here "python" is the app. Running the script, as Python would, keeps a second window from opening.
+    if (
+        len(sys.argv) > 1
+        and sys.argv[1].endswith(".py")
+        and os.path.isfile(sys.argv[1])
+    ):
+        from gpu_detection import run_python_script
+
+        run_python_script(sys.argv[1:])
+        sys.exit(0)
 
 # In the packaged app, Python libraries (e.g. torch) sometimes start helper processes by running the app itself with special arguments. This makes the app recognize those and act as the helper, instead of opening another window.
 multiprocessing.freeze_support()
@@ -23,10 +75,24 @@ if len(sys.argv) > 1 and sys.argv[1] == "--run-mangadex":
 if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
     from self_test import run_self_test
 
+    # No window to wait for: the splash ("Starting...") would stay up the whole test.
+    try:
+        import pyi_splash  # pyright: ignore[reportMissingModuleSource]
+
+        pyi_splash.close()
+    except Exception:
+        pass
+
     sys.exit(run_self_test())
 
 import flet as ft
-from gui_classes.AppBar import AppBar, SHORTCUT_KEYS, TAB_LIST_KEYS, TAB_NAMES
+from gui_classes.AppBar import (
+    AppBar,
+    SHORTCUT_KEYS,
+    TAB_LIST_KEYS,
+    TAB_NAMES,
+    WindowButtons,
+)
 from gui_classes import Nord
 from gui_classes.MangaDexDownloaderView import MangaDexDownloaderView
 from gui_classes.TerminalOutput import TerminalOutput
@@ -44,6 +110,7 @@ from utils import (
     get_all_mangadex_languages,
     get_mac_window_app_folder,
     is_running_as_packaged_app,
+    NO_CONSOLE_WINDOW,
 )
 
 
@@ -71,6 +138,59 @@ def get_content_width(window_width):
     return min(window_width, MAX_CONTENT_WIDTH)
 
 
+def get_windowless_python():
+    """
+    From source on Windows, "pythonw.exe" next to "python.exe": the same Python without a console window of its own.
+    """
+    folder, name = os.path.split(sys.executable)
+    windowless = os.path.join(folder, name.replace("python", "pythonw"))
+    return (
+        windowless
+        if sys.platform == "win32"
+        and name.lower() == "python.exe"
+        and os.path.exists(windowless)
+        else sys.executable
+    )
+
+
+def close_splash():
+    """
+    Closes the Windows app's splash ("Starting...", see build_windows_app.ps1), or the one from source ("source_splash.py"), once the window shows.
+    """
+    if source_splash:
+        source_splash.terminate()
+    try:
+        import pyi_splash  # pyright: ignore[reportMissingModuleSource]
+
+        pyi_splash.close()
+    except Exception:
+        pass
+
+
+def get_restart_command(process_id):
+    """
+    The PowerShell command that waits for this Panelyze (process "process_id") to close, then starts it again the same way, in the same folder. Windows only: it's only used for the GPU PyTorch, a Windows download.
+    """
+    program = (
+        [sys.executable]
+        if getattr(sys, "frozen", False)
+        else [get_windowless_python(), os.path.abspath(sys.argv[0])]
+    )
+    folder = os.getcwd()
+
+    def quoted(text):
+        return "'" + text.replace("'", "''") + "'"
+
+    # Start-Process joins its arguments with spaces without quoting them, so a path with a space needs its own double quotes (a Windows path can't hold one).
+    arguments = ", ".join(quoted(f'"{argument}"') for argument in program[1:])
+    script = (
+        f"Wait-Process -Id {process_id} -Timeout 120 -ErrorAction SilentlyContinue; "
+        f"Start-Process -FilePath {quoted(program[0])} -WorkingDirectory {quoted(folder)}"
+        + (f" -ArgumentList {arguments}" if arguments else "")
+    )
+    return ["powershell", "-NoProfile", "-Command", script]
+
+
 class GUI:
     def __init__(self, page: ft.Page):
         self.page = page
@@ -83,14 +203,34 @@ class GUI:
         self.page.padding = 0
 
         self.page.title = "Panelyze"
-        # On a Mac, the tabs go up in the title bar next to the red, yellow and green buttons, like in Safari or Notes. Windows keeps its title bar (hiding it would also hide its minimize, maximize and close buttons).
-        self.tabs_in_title_bar = (
-            getattr(page, "platform", None) == ft.PagePlatform.MACOS and not page.web
+        # The tabs go up in the title bar, like in Safari or Edge: on a Mac next to the red, yellow and green buttons, on Windows with Panelyze's own minimize, maximize and close buttons on the right (Windows' own go away with its title bar).
+        platform = getattr(page, "platform", None)
+        self.is_windows = platform == ft.PagePlatform.WINDOWS and not page.web
+        self.tabs_in_title_bar = not page.web and (
+            platform == ft.PagePlatform.MACOS or self.is_windows
         )
         self.page.window.title_bar_hidden = self.tabs_in_title_bar
+        if self.is_windows:
+            # The window and taskbar show Panelyze's icon, not Flet's.
+            self.page.window.icon = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "assets",
+                "panelyze-icon.ico",
+            )
         self.page.bgcolor = Nord.BACKGROUND
+        if sys.platform == "win32":
+            # On Windows the window starts hidden (see "ft.app" below) and only shows once Windows' own title bar is gone, so it doesn't flash for a moment.
+            self.page.update()
+            self.page.window.visible = True
+            self.page.update()
+        # The window is up: the splash goes (on Windows only once it shows, just above).
+        close_splash()
         self.page.on_resized = self.handle_resized
         self.page.on_keyboard_event = self.handle_keyboard_shortcut
+        # Panelyze opened again: this window comes to the front instead (see single_instance.py).
+        import single_instance
+
+        single_instance.on_show = self.bring_to_front
 
         self.set_client_storage_default_values()
         self.all_mangadex_languages = get_all_mangadex_languages()
@@ -109,11 +249,115 @@ class GUI:
         # Holds everything on the page, at "get_content_width" (see "update_content_width").
         self.content_container = None
         self.terminal_output = TerminalOutput(self.page)
+        # The yellow line's "Download the GPU PyTorch" link in Status (see "ask_about_gpu_pytorch").
+        from gui_classes import ProgressPanel
+
+        ProgressPanel.open_gpu_pytorch_download = self.download_gpu_pytorch
         # From here on, everything printed (including errors and progress bars) also shows up in the app's terminal and the log file. This matters most when the app wasn't opened from a terminal.
         show_all_output_in_app(self.terminal_output.terminal_output_list_view)
         self.create_views()
 
         self.render_page_based_on_current_view()
+
+    def ask_about_gpu_pytorch(self, jobs, continue_job, with_download=False):
+        """
+        Before a job that uses PyTorch ("jobs": keys of "gpu_detection.JOB_BENCHMARKS"), on a Windows PC with a supported AMD or NVIDIA card but without its PyTorch: ask whether to download it first or use the CPU, with how much faster the job would be (spec 32). Returns True when it asked (the job starts only if "Use the CPU" is clicked, through "continue_job"), False when the job can go on now.
+        Asked once: after "Use the CPU", Status shows a yellow line instead while such a job runs on the CPU, and Settings → Storage can always download it. Not asked where the GPU wouldn't make much difference.
+        """
+        import storage
+        from gpu_detection import get_this_pcs_build
+        from gui_classes import GpuPytorchQuestion, ProgressPanel
+        from gui_classes.ProgressPanel import format_size
+
+        rows = storage.get_gpu_pytorch_rows()
+        build = get_this_pcs_build()
+        if (
+            not jobs
+            or not build
+            or not rows
+            or rows[0].status != storage.NOT_DOWNLOADED
+            or not rows[0].download
+        ):
+            ProgressPanel.gpu_tip = None
+            return False
+        row = rows[0]
+        speedups = GpuPytorchQuestion.get_speedups(jobs, build["gpu_name"])
+        if not GpuPytorchQuestion.is_worth_asking(speedups):
+            ProgressPanel.gpu_tip = None
+            return False
+        ProgressPanel.gpu_tip = GpuPytorchQuestion.get_cpu_tip(
+            speedups, build["gpu_name"]
+        )
+        if self.page.client_storage.get(GpuPytorchQuestion.USE_CPU_KEY):
+            return False
+
+        def use_cpu(e):
+            self.page.close(dialog)
+            self.page.client_storage.set(GpuPytorchQuestion.USE_CPU_KEY, True)
+            continue_job()
+            # The box in Settings → Storage's GPU PyTorch row follows (unticked: not asked again), redrawn once the job is done (it runs in this click).
+            try:
+                self.AppSettingsView.storage_section.render()
+            except Exception:
+                pass
+
+        def download(e):
+            self.page.close(dialog)
+            self.download_gpu_pytorch(row)
+
+        def close(e):
+            self.page.close(dialog)
+
+        dialog = GpuPytorchQuestion.make_question_dialog(
+            speedups,
+            build["gpu_name"],
+            format_size(row.download_size),
+            use_cpu,
+            download,
+            close,
+            with_download,
+        )
+        self.page.open(dialog)
+        return True
+
+    def download_gpu_pytorch(self, row=None):
+        """
+        Downloads the GPU PyTorch from the question before a job, or the yellow line in Status, without leaving the tab: its progress and Cancel show in Status. Panelyze restarts by itself once it's downloaded (see "StorageSection.download_rows").
+        """
+        import storage
+
+        if row is None:
+            rows = storage.get_gpu_pytorch_rows()
+            if not rows or not rows[0].download:
+                return
+            row = rows[0]
+        self.AppSettingsView.storage_section.download(row)
+
+    def bring_to_front(self):
+        """
+        Shows this window in front of the others, also when it's minimized (Panelyze was opened again, see single_instance.py).
+        """
+        self.page.window.minimized = False
+        self.page.update()
+        self.page.window.to_front()
+
+    def restart(self):
+        """
+        Start Panelyze again the way it was started ("Panelyze.exe", or "python gui.py" from source), once this one has closed: the new one deletes or loads the GPU PyTorch, which this one may still be using.
+        """
+        command = get_restart_command(os.getpid())
+        # Without "flet run"'s settings (FLET_...), which would start it as a server without a window: it starts as "python gui.py" does.
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            # The new one shows the splash again, as when it's clicked.
+            if not key.startswith("FLET_")
+            and key != "PYINSTALLER_SUPPRESS_SPLASH_SCREEN"
+        }
+        # PyInstaller's own switch for a restart: otherwise the new one counts as this one's child (no splash, and this one's temporary settings).
+        environment["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        subprocess.Popen(command, creationflags=NO_CONSOLE_WINDOW, env=environment)
+        self.page.window.close()
 
     def set_window_size(self):
         window = self.page.window
@@ -247,6 +491,10 @@ class GUI:
         self.page.update()
 
     def handle_keyboard_shortcut(self, e):
+        if e.key == "Escape":
+            self.close_dialog_on_escape()
+            return
+
         # While a tab is focused, the arrow keys (and Home and End) open the tabs around it.
         if (
             self.focused_tab
@@ -264,6 +512,30 @@ class GUI:
             if e.key == key:
                 self.app_bar.change_view(view_name)
                 return
+
+    def close_dialog_on_escape(self):
+        """
+        Escape closes the dialog on top. Flet closes the ones that aren't modal by itself; a modal one is closed as its X would (or its first button: Cancel, Not now, ...), so a job waiting for its answer gets one.
+        """
+        # Flet 0.28 keeps the open dialogs in this private list (no public one). "test_flet_still_keeps_open_dialogs_where_escape_looks" fails if a Flet upgrade renames it.
+        offstage = getattr(self.page, "_Page__offstage", None)
+        dialogs = [
+            control
+            for control in (offstage.controls if offstage else [])
+            if isinstance(control, ft.AlertDialog) and control.open and control.modal
+        ]
+        if not dialogs:
+            return
+        dialog = dialogs[-1]
+        title_buttons = getattr(dialog.title, "controls", None) or []
+        close = next(
+            (button for button in title_buttons if isinstance(button, ft.IconButton)),
+            None,
+        )
+        button = close or (dialog.actions[0] if dialog.actions else None)
+        on_click = getattr(button, "on_click", None)
+        if button and on_click and not button.disabled:
+            on_click(None)
 
     def reset_settings_to_default(self):
         """
@@ -332,6 +604,16 @@ class GUI:
                 content=self.title_bar,
                 on_pan_start=lambda e: self.page.window.start_dragging(),
             )
+        if self.is_windows:
+            # At the window's right edge, past the centered content.
+            self.title_bar = ft.Stack(
+                controls=[
+                    self.title_bar,
+                    ft.Container(
+                        content=WindowButtons(self.page), right=0, top=0, bottom=0
+                    ),
+                ]
+            )
 
         self.content_container = ft.Container(
             content=self.view_slot, width=content_width
@@ -394,5 +676,13 @@ if __name__ == "__main__":
     # The bundled fonts (and other assets) are found next to this file, also inside the packaged app (Flet would look next to the program otherwise).
     ft.app(
         target=GUI,
+        # Hidden at first on Windows: GUI shows it once its own title bar is in place.
+        view=ft.AppView.FLET_APP_HIDDEN
+        if sys.platform == "win32"
+        else ft.AppView.FLET_APP,
         assets_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets"),
     )
+    # The window has closed: Panelyze can be opened again, even while a job started here still finishes.
+    import single_instance
+
+    single_instance.release()

@@ -19,6 +19,8 @@ from storage import get_hugging_face_cache as real_get_hugging_face_cache
 from storage import get_output_directory as real_get_output_directory
 from storage import get_panelyze_folder as real_get_panelyze_folder
 from tests.fake_gui import (
+    get_all_box,
+    get_boxes,
     FakeClientStorage,
     fake_event,
     get_all_controls,
@@ -380,8 +382,16 @@ def get_buttons(control, text):
 
 
 def click(button):
+    """
+    Click it, and wait for what it starts in the background (like "Delete everything", which opens its dialog from a thread).
+    """
+    import threading
+
     assert button.on_click is not None
+    running = set(threading.enumerate())
     button.on_click(fake_event())
+    for thread in set(threading.enumerate()) - running:
+        thread.join(timeout=10)
 
 
 def test_settings_shows_each_folders_size(make_gui):
@@ -1028,3 +1038,360 @@ def storage_section_class():
     from gui_classes.StorageSection import StorageSection
 
     return StorageSection
+
+
+def use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch):
+    """
+    Settings → Storage's models: one of each kind "Delete everything" has to tell apart.
+    """
+    magi = tmp_path / "magi"
+    write_file(str(magi / "model.bin"), size=1000)
+    uninstalled = []
+    rows = [
+        storage.StorageRow(
+            name="Magi (panels only)", status=storage.BUILT_IN, group="Panels"
+        ),
+        storage.StorageRow(
+            name="Magi (full model)",
+            status=storage.DOWNLOADED,
+            paths=[str(magi)],
+            can_delete=True,
+            group="Panels",
+        ),
+        # Ollama itself, a model Panelyze suggests, and one downloaded outside Panelyze.
+        storage.StorageRow(
+            name="Ollama",
+            status=storage.RUNNING,
+            can_delete=True,
+            delete=lambda: uninstalled.append("Ollama"),
+            group=storage.OLLAMA_GROUP,
+        ),
+        storage.StorageRow(
+            name="TranslateGemma 12B",
+            status=storage.DOWNLOADED,
+            download_size=8_100_000_000,
+            size=8_100_000_000,
+            can_delete=True,
+            delete=lambda: uninstalled.append("TranslateGemma 12B"),
+            group=storage.OLLAMA_GROUP,
+        ),
+        storage.StorageRow(
+            name="llama3",
+            status=storage.DOWNLOADED,
+            size=4_700_000_000,
+            can_delete=True,
+            delete=lambda: uninstalled.append("llama3"),
+            group=storage.OLLAMA_GROUP,
+        ),
+    ]
+    if with_gpu_pytorch:
+        rows.insert(
+            0,
+            storage.StorageRow(
+                name="GPU PyTorch",
+                status=storage.DOWNLOADED,
+                download=storage.download_gpu_pytorch,
+                size=3_900_000_000,
+                can_delete=True,
+                group="GPU",
+            ),
+        )
+    monkeypatch.setattr(storage, "get_model_rows", lambda: rows)
+
+    # Download everything's list: all of them but the built-in one and the model from outside Panelyze, each for its Storage heading.
+    def get_everything_rows(with_downloaded=False):
+        everything = [
+            row
+            for row in rows
+            if row.status != storage.BUILT_IN and row.name != "llama3"
+        ]
+        for row in everything:
+            row.used_for = row.group
+        return everything, True
+
+    monkeypatch.setattr(storage, "get_everything_rows", get_everything_rows)
+    deleted = []
+    monkeypatch.setattr(storage, "delete_paths", lambda row: deleted.append(row.name))
+    # Not waiting for Ollama's (pretend) uninstaller to finish.
+    from gui_classes.StorageSection import StorageSection
+
+    monkeypatch.setattr(
+        StorageSection, "refresh_when_ollama_is_gone", lambda self: None
+    )
+    return deleted, uninstalled
+
+
+def test_delete_everything_deletes_every_model_panelyze_downloaded(
+    make_gui, monkeypatch, tmp_path
+):
+    deleted, uninstalled = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
+    gui, section = open_storage(make_gui)
+    restarted = []
+    monkeypatch.setattr(gui, "restart", lambda: restarted.append(True))
+
+    click(get_buttons(section, "Delete everything")[0])
+    dialog = gui.page.dialog
+    table, note = dialog.content.controls
+    # Panelyze's own models, the GPU PyTorch included, then Ollama itself (after its models, which are uninstalled through it), all ticked, each with its Storage heading, and the total. Not a model from outside Panelyze, or the built-in one.
+    lines = [line.content.controls[1].controls for line in table.controls[1:]]
+    assert [(name.value, group.value) for name, group in lines] == [
+        ("GPU PyTorch", "GPU"),
+        ("Magi (full model)", "Panels"),
+        ("TranslateGemma 12B", storage.OLLAMA_GROUP),
+        ("Ollama", storage.OLLAMA_GROUP),
+    ]
+    assert all(box.value for box in get_boxes(table))
+    assert note.value.startswith("All together: 12.0 GB.")
+    # The GPU PyTorch goes as Panelyze restarts by itself at the end. Ollama has its own uninstaller.
+    assert "restarts by itself" in note.value
+    assert "Ollama's own uninstaller" in note.value
+    assert not deleted and not uninstalled
+
+    click(get_buttons(dialog, "Delete everything (12.0 GB)")[0])
+    assert deleted == ["GPU PyTorch", "Magi (full model)"]
+    # No restart here: the pretend delete didn't leave the GPU PyTorch's marker (see the next test).
+    assert uninstalled == ["TranslateGemma 12B", "Ollama"] and not restarted
+    assert gui.terminal_output.progress_panel is not None and not gui.is_job_running
+
+
+def test_escape_closes_delete_everything_without_deleting(
+    make_gui, monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    deleted, uninstalled = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
+    gui, section = open_storage(make_gui)
+    click(get_buttons(section, "Delete everything")[0])
+    dialog = gui.page.dialog
+    assert dialog.open
+
+    # Escape presses its first button, Cancel.
+    gui.handle_keyboard_shortcut(
+        SimpleNamespace(key="Escape", ctrl=False, meta=False, alt=False, shift=False)
+    )
+    assert not dialog.open and not deleted and not uninstalled
+
+
+def test_delete_everything_restarts_for_the_gpu_pytorch(
+    make_gui, monkeypatch, tmp_path
+):
+    import gpu_detection
+
+    deleted, _ = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
+    # As if the delete wrote the GPU PyTorch's "delete it at the next start" marker.
+    marker = tmp_path / "remove-gpu-pytorch"
+    marker.touch()
+    monkeypatch.setattr(gpu_detection, "get_remove_marker", lambda: str(marker))
+    gui, section = open_storage(make_gui)
+    restarted = []
+    monkeypatch.setattr(gui, "restart", lambda: restarted.append(True))
+
+    click(get_buttons(section, "Delete everything")[0])
+    click(get_buttons(gui.page.dialog, "Delete everything (12.0 GB)")[0])
+    assert deleted == ["GPU PyTorch", "Magi (full model)"] and restarted == [True]
+
+
+def test_delete_everything_carries_on_past_one_that_fails(
+    make_gui, monkeypatch, tmp_path
+):
+    import gpu_detection
+
+    deleted, _ = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
+    marker = tmp_path / "remove-gpu-pytorch"
+    marker.touch()
+    monkeypatch.setattr(gpu_detection, "get_remove_marker", lambda: str(marker))
+    gui, section = open_storage(make_gui)
+    restarted = []
+    monkeypatch.setattr(gui, "restart", lambda: restarted.append(True))
+    errors = []
+    monkeypatch.setattr(
+        gui.terminal_output, "update_terminal_with_error_message", errors.append
+    )
+
+    def in_use():
+        raise RuntimeError("model in use")
+
+    get_row(section.model_rows, "TranslateGemma 12B").delete = in_use
+    click(get_buttons(section, "Delete everything")[0])
+    click(get_buttons(gui.page.dialog, "Delete everything (12.0 GB)")[0])
+
+    # The others are still deleted, the error names the one that failed, and there's no restart, so it can be read.
+    assert deleted == ["GPU PyTorch", "Magi (full model)"]
+    assert errors == ["ERROR: Couldn't uninstall TranslateGemma 12B (model in use)."]
+    assert not restarted and not gui.is_job_running
+
+
+def test_delete_everything_without_the_gpu_pytorch_needs_no_restart(
+    make_gui, monkeypatch, tmp_path
+):
+    deleted, _ = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=False)
+    gui, section = open_storage(make_gui)
+    restarted = []
+    monkeypatch.setattr(gui, "restart", lambda: restarted.append(True))
+    click(get_buttons(section, "Delete everything")[0])
+    dialog = gui.page.dialog
+    assert "restarts" not in dialog.content.controls[1].value
+    click(get_buttons(dialog, "Delete everything (8.10 GB)")[0])
+    assert deleted == ["Magi (full model)"] and not restarted
+
+
+def test_delete_everything_deletes_only_the_ticked_ones(
+    make_gui, monkeypatch, tmp_path
+):
+    deleted, uninstalled = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
+    gui, section = open_storage(make_gui)
+    click(get_buttons(section, "Delete everything")[0])
+    dialog = gui.page.dialog
+    table, note = dialog.content.controls
+    delete = dialog.actions[1]
+
+    # Unticking the GPU PyTorch: no restart, the count and the total.
+    get_boxes(table)[0].on_change(None)
+    assert "restarts" not in note.value
+    assert delete.text == "Delete 3 of 4 (8.10 GB)"
+    # The header's box: all ticked again (with the restart), then none (nothing to delete).
+    get_all_box(table).on_change(None)
+    assert "restarts by itself" in note.value
+    assert delete.text == "Delete everything (12.0 GB)"
+    get_all_box(table).on_change(None)
+    assert delete.disabled and delete.text == "Nothing ticked"
+
+    # Only TranslateGemma: Status names it.
+    jobs = []
+    start_job = gui.try_to_start_job
+    monkeypatch.setattr(
+        gui, "try_to_start_job", lambda name: jobs.append(name) or start_job(name)
+    )
+    get_boxes(table)[2].on_change(None)
+    click(delete)
+    assert deleted == [] and uninstalled == ["TranslateGemma 12B"]
+    assert jobs == ["Delete TranslateGemma 12B"]
+
+
+def test_delete_everything_is_off_with_nothing_to_delete_or_during_a_job(
+    make_gui, monkeypatch, tmp_path
+):
+    use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=False)
+    gui, section = open_storage(make_gui)
+    (button,) = get_buttons(section, "Delete everything")
+    assert not button.disabled
+
+    gui.try_to_start_job("Upscale")
+    section.render()
+    (button,) = get_buttons(section, "Delete everything")
+    assert button.disabled
+    gui.set_job_running(False)
+
+    # Only Ollama itself and the built-in model: nothing for it to delete.
+    monkeypatch.setattr(
+        storage,
+        "get_model_rows",
+        lambda: [
+            row
+            for row in section.model_rows
+            if row.name in ("Ollama", "Magi (panels only)")
+        ],
+    )
+    section.refresh()
+    wait_for_refresh(section)
+    deadline = time.monotonic() + 10
+    while len(section.model_rows) != 2 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    section.render()
+    (button,) = get_buttons(section, "Delete everything")
+    assert button.disabled
+
+
+def test_delete_and_restart_restarts_even_if_translates_list_fails_to_redraw(
+    make_gui, monkeypatch, tmp_path
+):
+    import gpu_detection
+
+    # Seen in the built app (2026-12-07): Flet sometimes fails to redraw Translate's Ollama models after a delete or download, and Panelyze said "Restarting" but didn't.
+    use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
+    marker = tmp_path / "remove-gpu-pytorch"
+    marker.touch()
+    monkeypatch.setattr(gpu_detection, "get_remove_marker", lambda: str(marker))
+    gui, section = open_storage(make_gui)
+    restarted = []
+    monkeypatch.setattr(gui, "restart", lambda: restarted.append(True))
+    settings = (
+        gui.TranslateView.pick_input_output_directories_container.settings_container
+    )
+    monkeypatch.setattr(settings, "get_engine", lambda: "ollama")
+
+    def fails():
+        raise AssertionError
+
+    monkeypatch.setattr(settings, "fill_model_dropdown", fails)
+
+    section.delete(
+        [get_row(section.model_rows, "GPU PyTorch")], ft.AlertDialog(), restart=True
+    )
+    assert restarted == [True] and not gui.is_job_running
+
+
+def test_the_gpu_pytorch_download_restarts_even_if_storage_fails_to_redraw(
+    make_gui, monkeypatch
+):
+    gui, section = open_storage(make_gui)
+    restarted = []
+    monkeypatch.setattr(gui, "restart", lambda: restarted.append(True))
+    monkeypatch.setattr(storage, "download_gpu_pytorch", lambda: True)
+
+    def fails():
+        raise AssertionError
+
+    monkeypatch.setattr(section, "refresh", fails)
+
+    section.download_rows(
+        [storage.StorageRow(name="GPU PyTorch", download=storage.download_gpu_pytorch)]
+    )
+    assert restarted == [True] and not gui.is_job_running
+
+
+def test_delete_everything_shows_whats_not_downloaded_too(
+    make_gui, monkeypatch, tmp_path
+):
+    deleted, _ = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=False)
+    # LaMa, one of Download everything's models, isn't downloaded.
+    storage.get_model_rows().append(
+        storage.StorageRow(
+            name="LaMa",
+            status=storage.NOT_DOWNLOADED,
+            download=lambda: True,
+            group="Translate",
+        )
+    )
+    # And an Ollama model Storage doesn't list (Ollama isn't there to ask), only in Download everything's list.
+    get_everything_rows = storage.get_everything_rows
+
+    def with_an_ollama_model(with_downloaded=False):
+        everything, any_downloaded = get_everything_rows(with_downloaded)
+        plamo = storage.StorageRow(
+            name="PLaMo 3 Translate 8B",
+            status=storage.NOT_DOWNLOADED,
+            download=lambda: True,
+            used_for="Translate",
+        )
+        return [*everything, plamo], any_downloaded
+
+    monkeypatch.setattr(storage, "get_everything_rows", with_an_ollama_model)
+    gui, section = open_storage(make_gui)
+    click(get_buttons(section, "Delete everything")[0])
+    dialog = gui.page.dialog
+    table = dialog.content.controls[0]
+    names = [line.content.controls[1].controls[0].value for line in table.controls[1:]]
+    lama = names.index("LaMa")
+    # Shown with a box that's off and unticked, and left out of the count, the total and the delete.
+    box = get_boxes(table)[lama]
+    assert box.disabled and not box.value
+    name_and_group = table.controls[1 + lama].content.controls[1].controls
+    assert name_and_group[1].value == "Translate · Not downloaded"
+    plamo = table.controls[1 + names.index("PLaMo 3 Translate 8B")].content.controls[1]
+    assert plamo.controls[1].value == "Translate · Not downloaded"
+    get_all_box(table).on_change(None)
+    get_all_box(table).on_change(None)
+    assert not box.value
+    click(get_buttons(dialog, "Delete everything (8.10 GB)")[0])
+    assert deleted == ["Magi (full model)"]

@@ -174,19 +174,26 @@ def is_ollama_answering():
     return answering
 
 
-def restart_ollama(value, wait_seconds=60):
+def close_tray_app():
     """
-    Closes Ollama's tray app with everything it started (its server, and the model loaded in it) and opens it again with GGML_VK_VISIBLE_DEVICES set to "value". Returns whether it answers again. An Ollama started some other way (a service, "ollama serve" in a terminal) is never closed: when one still answers after the tray app is closed, nothing is started and False is returned.
+    Closes Ollama's tray app with everything it started (its server, and the model loaded in it).
     """
     subprocess.run(
         ["taskkill", "/F", "/T", "/IM", TRAY_APP],
         capture_output=True,
         creationflags=subprocess.CREATE_NO_WINDOW,  # pyright: ignore[reportAttributeAccessIssue]
     )
+
+
+def restart_ollama(value=None, wait_seconds=60, folder=None):
+    """
+    Closes Ollama's tray app with everything it started (its server, and the model loaded in it) and opens it again (from "folder", its usual one when None), with GGML_VK_VISIBLE_DEVICES set to "value" when one is given. Returns whether it answers again. An Ollama started some other way (a service, "ollama serve" in a terminal) is never closed: when one still answers after the tray app is closed, nothing is started and False is returned.
+    """
+    close_tray_app()
     time.sleep(1)
     if is_ollama_answering():
         return False
-    open_tray_app({SETTING: value})
+    open_tray_app({SETTING: value} if value is not None else None, folder=folder)
     return wait_for_ollama(wait_seconds)
 
 
@@ -212,11 +219,14 @@ def get_ollama_environment(settings=None):
 
 def open_tray_app(settings=None, folder=None):
     """
-    Opens Ollama's Windows tray app (in "folder"), the way Windows does at login (no window, only its icon), on its own (it keeps running after Panelyze closes). "settings" are added to its environment.
+    Opens Ollama's Windows tray app (in "folder") with no window, only its icon, on its own (it keeps running after Panelyze closes). "settings" are added to its environment.
     """
     subprocess.Popen(
-        [os.path.join(folder or OLLAMA_FOLDER, TRAY_APP)],
+        # "hidden": without it, Ollama's app opens its chat window too (its own switch, as on the Mac, see "open_ollama").
+        [os.path.join(folder or OLLAMA_FOLDER, TRAY_APP), "hidden"],
         env=get_ollama_environment(settings),
+        # In its own folder, not Panelyze's: it keeps running after Panelyze closes, and a program's folder can't be deleted or replaced on Windows while another one runs in it (seen 2026-12-06: the app's build couldn't replace its folder).
+        cwd=folder or OLLAMA_FOLDER,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -255,14 +265,14 @@ def make_ollama_use_the_graphics_card(report=print):
         return
     if not os.path.exists(os.path.join(OLLAMA_FOLDER, TRAY_APP)):
         report(
-            f"To run its models on the {name}, Ollama needs the setting {SETTING}={value} (it uses the built-in graphics otherwise, several times slower)."
+            f"To run its models on the GPU ({name}), Ollama needs the setting {SETTING}={value} (it uses the built-in graphics otherwise, several times slower)."
         )
         return
     report(
-        f"Restarting Ollama so it runs its models on the {name}, not the built-in graphics..."
+        f"Restarting Ollama so it runs its models on the GPU ({name}), not the built-in graphics..."
     )
     _restarted = True
     if not restart_ollama(value):
         report(
-            f"Ollama wasn't restarted on the {name} (it may be running some other way than the Ollama app). Start it with the setting {SETTING}={value}, or plug the screen into the graphics card."
+            f"Ollama wasn't restarted on the GPU ({name}): it may be running some other way than the Ollama app. Start it with the setting {SETTING}={value}, or plug the screen into the GPU."
         )

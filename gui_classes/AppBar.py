@@ -93,6 +93,66 @@ SHORTCUT_KEYS = {
 # How wide the Mac's red, yellow and green window buttons are, with their margins (the tabs start after them).
 TITLE_BAR_BUTTONS_WIDTH = 78
 
+# Each of Panelyze's own minimize, maximize and close buttons on Windows is as wide as Windows' own.
+WINDOW_BUTTON_WIDTH = 46
+WINDOW_BUTTONS_WIDTH = 3 * WINDOW_BUTTON_WIDTH
+
+
+class WindowButtons(ft.Row):
+    """
+    Minimize, maximize (or restore) and close, on the right of the tab bar on Windows, where Windows' own were before its title bar was hidden.
+    """
+
+    def __init__(self, page):
+        super().__init__(spacing=0)
+        self.page_to_update = page
+        self.window = page.window
+
+        # No tooltips: everyone knows these buttons, and other apps' (Edge, VS Code) don't have any either.
+        def get_button(icon, on_click, hover_color=Nord.BACKGROUND):
+            return ft.IconButton(
+                icon=icon,
+                icon_size=16,
+                width=WINDOW_BUTTON_WIDTH,
+                on_click=on_click,
+                style=ft.ButtonStyle(
+                    color=Nord.TEXT_MUTED,
+                    shape=Nord.SQUARE,
+                    overlay_color={ft.ControlState.HOVERED: hover_color},
+                    # Like the tabs: a light border while one is focused with the Tab key, so it's clear which one Enter presses.
+                    side=Nord.get_focus_border(),
+                ),
+            )
+
+        self.maximize_button = get_button(ft.Icons.CROP_SQUARE, self.toggle_maximized)
+        self.controls = [
+            get_button(ft.Icons.REMOVE, self.minimize),
+            self.maximize_button,
+            get_button(ft.Icons.CLOSE, lambda e: self.window.close(), Nord.RED),
+        ]
+        self.show_maximized(bool(getattr(self.window, "maximized", False)))
+        # Also when the window is maximized another way (double-clicking isn't one, see "render_page_based_on_current_view"; Win+Up or dragging it to the top of the screen are).
+        self.window.on_event = self.handle_window_event
+
+    def minimize(self, e):
+        self.window.minimized = True
+        self.page_to_update.update()
+
+    def toggle_maximized(self, e):
+        self.window.maximized = not self.window.maximized
+        self.show_maximized(self.window.maximized)
+        self.page_to_update.update()
+
+    def show_maximized(self, is_maximized):
+        self.maximize_button.icon = (
+            ft.Icons.FILTER_NONE if is_maximized else ft.Icons.CROP_SQUARE
+        )
+
+    def handle_window_event(self, e):
+        if e.type in (ft.WindowEventType.MAXIMIZE, ft.WindowEventType.UNMAXIMIZE):
+            self.show_maximized(e.type == ft.WindowEventType.MAXIMIZE)
+            self.update()
+
 
 def get_shortcut_label(page, view_name):
     is_mac = getattr(page, "platform", None) == ft.PagePlatform.MACOS
@@ -153,10 +213,15 @@ class AppBar(ft.Container):
 
     def set_room_for_title_bar_buttons(self):
         """
-        Room on the left for the Mac's window buttons. On a window wider than the content, they're partly or fully in the margin on its left, so less room (or none) is needed.
+        Room for the window buttons: on the left for the Mac's, on the right for Windows'. On a window wider than the content, they're partly or fully in the margin beside it, so less room (or none) is needed.
         """
         margin = self.parent_gui.get_side_margin()
-        self.padding = ft.padding.only(left=max(0, TITLE_BAR_BUTTONS_WIDTH - margin))
+        if self.parent_gui.is_windows:
+            self.padding = ft.padding.only(right=max(0, WINDOW_BUTTONS_WIDTH - margin))
+        else:
+            self.padding = ft.padding.only(
+                left=max(0, TITLE_BAR_BUTTONS_WIDTH - margin)
+            )
 
     def handle_tab_focus_change(self, tab_name, is_focused):
         if is_focused:

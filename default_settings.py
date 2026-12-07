@@ -5,8 +5,8 @@ The default value of every setting, in one place. Used when the app first opens,
 import os
 import sys
 
-# Shown in Settings → About. The first release is 1.0.0 (spec 40).
-APP_VERSION = "1.0.0"
+# Shown in Settings → About. The first release is 0.1.0 (the user's pick, 2026-12-07: early, not yet used on other PCs; 1.0.0 once it has been).
+APP_VERSION = "0.1.0"
 
 # Where each system keeps apps' logs: "~/Library/Logs" on a Mac, "AppData\Local" on Windows. (Here, not in "AppOutput", so "self_test.py" can use it without importing flet.)
 if sys.platform == "win32":
@@ -17,6 +17,12 @@ if sys.platform == "win32":
     )
 else:
     LOG_FOLDER = os.path.expanduser("~/Library/Logs/Panelyze")
+
+# Where the app keeps what it downloads for itself (upscale models, waifu2x, the comix.to cookie file): "~/Library/Application Support/Panelyze" on a Mac, "AppData\Local\Panelyze" on Windows.
+if sys.platform == "win32":
+    APP_DATA_FOLDER = os.path.dirname(LOG_FOLDER)
+else:
+    APP_DATA_FOLDER = os.path.expanduser("~/Library/Application Support/Panelyze")
 
 # matplotlib's font cache in the packaged app (see the top of gui.py), in the folder each system keeps apps' caches in.
 if sys.platform == "win32":
@@ -68,6 +74,21 @@ def get_upscale_model(storage):
     """
     upscale_model = storage.get("upscale_model") or DEFAULT_SETTINGS["upscale_model"]
     return upscale_model if upscale_model in ("best", "fast") else "fast"
+
+
+def video_reads_the_text(storage):
+    """
+    Whether Images to Video reads the text in the images (with Magi, so with PyTorch): for a voice-over, a reading speed, or highlighting the text boxes. With a fixed time per image, it doesn't.
+    """
+    keys = (
+        "use_text_to_speech_azure",
+        "use_reading_speed_wpm",
+        "highlight_text_boxes_in_images",
+    )
+    return any(
+        DEFAULT_SETTINGS[key] if storage.get(key) is None else storage.get(key)
+        for key in keys
+    )
 
 
 def get_output_directory(storage, output_setting_key):

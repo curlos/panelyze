@@ -52,13 +52,14 @@ PANELS_MODEL_FILE = os.path.join(
     default_settings.CODE_FOLDER, "magi_model", "panels_fp16.safetensors"
 )
 
-# What a model row's status is ("not running": Ollama, when it isn't running or installed; "running": Ollama itself, installed and running).
-DOWNLOADED, NOT_DOWNLOADED, BUILT_IN, NOT_RUNNING, RUNNING = (
+# What a model row's status is ("not running": Ollama, when it isn't running or installed; "running": Ollama itself, installed and running; "to be deleted": the GPU PyTorch after Delete, until Panelyze starts again).
+DOWNLOADED, NOT_DOWNLOADED, BUILT_IN, NOT_RUNNING, RUNNING, TO_BE_DELETED = (
     "downloaded",
     "not downloaded",
     "built in",
     "not running",
     "running",
+    "to be deleted",
 )
 # Where Ollama keeps its models (its own OLLAMA_MODELS setting, or its default folder), for the free space line.
 OLLAMA_MODELS_FOLDER = os.environ.get("OLLAMA_MODELS") or os.path.join(
@@ -96,6 +97,8 @@ class StorageRow:
     size: int | None = None
     # An Ollama model made for more memory than this computer has: its Download is off, as in "Manage Ollama models".
     too_big: bool = False
+    # In "Download everything"'s list: the tabs it's for ("Translate, Images to Video").
+    used_for: str = ""
 
 
 def get_hugging_face_cache():
@@ -185,8 +188,14 @@ def delete_paths(row):
     # A JaNai model that's loaded is forgotten too (first, so it's also forgotten if a delete fails half-way), so the next upscale downloads, converts and loads it again, as after reopening the app (instead of using the one in memory without its files).
     for key in [key for key in janai._loaded_upscalers if key[0] in row.paths]:
         del janai._loaded_upscalers[key]
+    import gpu_detection
+
     for path in row.paths:
-        if os.path.isdir(path) and not os.path.islink(path):
+        # Windows can't delete the GPU PyTorch while the app uses it: it's deleted the next time Panelyze starts (see "get_remove_marker").
+        if path == gpu_detection.GPU_PYTORCH_FOLDER:
+            if os.path.isdir(path):
+                open(gpu_detection.get_remove_marker(), "w").close()
+        elif os.path.isdir(path) and not os.path.islink(path):
             shutil.rmtree(path)
         elif os.path.lexists(path):
             os.remove(path)
@@ -446,18 +455,20 @@ def start_or_install_ollama():
     """
     Storage's and "Manage Ollama models"' Start or Install Ollama button. True once Ollama answers, False when it was cancelled; an error when it couldn't be started.
     """
-    from ollama_setup import make_sure_ollama_runs
+    from ollama_setup import get_install_question, make_sure_ollama_runs
     from utils import DownloadCancelled
 
     ollama_download_cancelled.clear()
     try:
-        # Clicking "Install Ollama" was the yes.
+        # Clicking "Install Ollama" was the yes; not to installing a broken one again (Translate asks that).
         if not make_sure_ollama_runs(
-            ask=lambda question: True,
+            ask=lambda question: question == get_install_question(),
             is_cancelled=ollama_download_cancelled.is_set,
         ):
             raise RuntimeError(
-                "Ollama couldn't be started. Open it yourself, then try again."
+                "Ollama won't start, even after restarting it. Restart your PC and try again, or install Ollama again from ollama.com."
+                if sys.platform == "win32"
+                else "Ollama couldn't be started. Open it yourself, then try again."
             )
         return True
     except DownloadCancelled:
@@ -599,36 +610,186 @@ def get_panels_model_row():
     )
 
 
+# The "Use my GPU" download (packaged Windows app only), so its Cancel button can stop it.
+gpu_pytorch_process_manager = None
+
+
+def download_gpu_pytorch():
+    global gpu_pytorch_process_manager
+    import gpu_detection
+
+    gpu_pytorch_process_manager = utils.ProcessManager()
+    return gpu_detection.download_gpu_pytorch(
+        gpu_detection.get_this_pcs_build(), gpu_pytorch_process_manager
+    )
+
+
+def cancel_gpu_pytorch_download():
+    if gpu_pytorch_process_manager:
+        gpu_pytorch_process_manager.cancel_process()
+
+
+def get_gpu_pytorch_rows():
+    """
+    "Use my GPU": in the packaged Windows app, on a PC with a supported AMD or NVIDIA card, the PyTorch that runs Magi and "Best" on it (the app comes with the one for the processor). The same from source: its own folder, next to the venv's CPU PyTorch.
+    """
+    import gpu_detection
+
+    if sys.platform != "win32":
+        return []
+    build = gpu_detection.get_this_pcs_build()
+    if not build:
+        return []
+    folder = gpu_detection.GPU_PYTORCH_FOLDER
+    row = StorageRow(
+        name="GPU PyTorch",
+        description=f'Runs Magi and the "Best" upscaler on your GPU ({build["gpu_name"]}), several times faster than on the CPU. Once downloaded, Panelyze restarts by itself to use it.',
+        url="https://pytorch.org"
+        if build["kind"] == "nvidia"
+        else "https://github.com/ROCm/TheRock",
+        download_size=int(gpu_detection.DOWNLOAD_SIZE_GB[build["kind"]] * 1e9),
+        download=download_gpu_pytorch,
+        cancel=cancel_gpu_pytorch_download,
+    )
+    if os.path.exists(gpu_detection.get_remove_marker()):
+        row.status = TO_BE_DELETED
+        row.download = None
+    # Like "use_gpu_pytorch_if_installed": only used when its torch is there.
+    elif os.path.isdir(os.path.join(folder, "torch")):
+        row.status = DOWNLOADED
+        row.paths = [folder]
+        row.folder_to_open = folder
+        row.can_delete = True
+    else:
+        row.status = NOT_DOWNLOADED
+    return [row]
+
+
+def get_best_upscale_rows():
+    return [
+        get_janai_row(
+            "MangaJaNai (7 models)",
+            'The "Best" upscale models for black and white manga, one for each common page height.',
+            "2x_MangaJaNai_",
+            janai.MANGA_MODEL_FILES.values(),
+            MANGA_MODELS_DOWNLOAD_BYTES,
+            download_manga_models,
+        ),
+        get_janai_row(
+            "IllustrationJaNai",
+            'The "Best" upscale model for color images.',
+            "2x_IllustrationJaNai_",
+            [janai.COLOR_MODEL_FILE],
+            COLOR_MODEL_DOWNLOAD_BYTES,
+            download_color_model,
+        ),
+    ]
+
+
+def get_translate_ollama_rows():
+    """
+    Ollama (to install or start it) and the models Translate's Automatic uses, picked for this computer's memory: PLaMo 3 Translate 8B and TranslateGemma 12B with 16 GB, their 2B and 4B ones with 8 GB. Whatever Translate is set to: "Download everything" is everything Panelyze needs, not what its settings use now.
+    """
+    from translate import (
+        OLLAMA_MODELS,
+        get_default_model,
+        get_model_size_gb,
+        get_models_used,
+        get_ram_gb,
+        is_too_big,
+    )
+
+    models = [
+        model
+        for model in get_models_used(
+            {"model": get_default_model("ollama"), "target_language": "english"}
+        )
+        if model in OLLAMA_MODELS
+    ]
+    ollama_rows = get_ollama_model_rows()
+    ollama = ollama_rows[0]
+    if ollama.status == NOT_RUNNING and not ollama.download:
+        # Can't be started or installed from here: nothing to download with it.
+        return []
+    rows = [ollama]
+    for model in models:
+        name = OLLAMA_MODELS[model]["name"]
+        row = next((row for row in ollama_rows if row.name == name), None)
+        # While Ollama isn't running its models aren't listed: downloading one it already has only takes a moment.
+        rows.append(
+            row
+            or StorageRow(
+                name=name,
+                description=OLLAMA_MODELS[model]["about"],
+                status=NOT_DOWNLOADED,
+                download_size=round(
+                    float(OLLAMA_MODELS[model]["size"].split()[0]) * 1e9
+                ),
+                download=lambda model=model: download_ollama_model_with_progress(model),
+                cancel=ollama_download_cancelled.set,
+                too_big=is_too_big(get_model_size_gb(model), get_ram_gb()),
+            )
+        )
+    return rows
+
+
+def get_everything_rows(with_downloaded=False):
+    """
+    What "Download everything" gets, so nobody waits for a download at each tab (or several, on a slow connection): every model the tabs need, whatever the settings are now. In Settings → Storage's order: the GPU PyTorch (Panelyze restarts to use it), Magi (full model), Translate's reading models, Ollama and Translate's models, the "Best" upscale models and the emotion model of the videos' voice. They're downloaded in another order (see "get_download_order"). As (the ones still to download, whether any was downloaded already). "with_downloaded" also gives the ones that are there already (Ollama: running), for the dialog to show them as done (see "is_to_download").
+    """
+    rows = []
+    for used_for, group_rows in [
+        ("Every AI model, on your GPU", get_gpu_pytorch_rows()),
+        ("Translate, Images to Video", [get_magi_row()]),
+        ("Translate", get_reading_model_rows()),
+        ("Translate", get_translate_ollama_rows()),
+        ('Upscale ("Best")', get_best_upscale_rows()),
+        ("Images to Video (Azure's Auto voice style)", [get_emotion_row()]),
+    ]:
+        for row in group_rows:
+            row.used_for = used_for
+            rows.append(row)
+    shown = [
+        row
+        for row in rows
+        if is_to_download(row)
+        or (with_downloaded and row.status in (DOWNLOADED, RUNNING))
+    ]
+    return shown, any(row.status == DOWNLOADED for row in rows)
+
+
+def is_to_download(row):
+    return bool(
+        row.download and not row.too_big and row.status in (NOT_DOWNLOADED, NOT_RUNNING)
+    )
+
+
+def get_download_order(rows):
+    """
+    "Download everything" downloads Ollama and its models after the others (the likeliest to fail: its installer, the disk filling up, which stops the rest), and the GPU PyTorch last (Panelyze restarts at the end to use it). The rest in the list's order.
+    """
+    from translate import OLLAMA_MODELS
+
+    ollama_names = {"Ollama", *(model["name"] for model in OLLAMA_MODELS.values())}
+    return sorted(
+        rows,
+        key=lambda row: (
+            row.download is download_gpu_pytorch,
+            row.name in ollama_names,
+        ),
+    )
+
+
 def get_model_rows():
     """
     The models, by what they're for, in the order the tabs use them.
     """
     groups = [
+        ("GPU", get_gpu_pytorch_rows()),
         ("Panels and text", [get_panels_model_row(), get_magi_row()]),
         ("Translate", get_reading_model_rows()),
         (OLLAMA_GROUP, get_ollama_model_rows()),
-        (
-            "Upscaling",
-            [
-                get_waifu2x_row(),
-                get_janai_row(
-                    "MangaJaNai (7 models)",
-                    'The "Best" upscale models for black and white manga, one for each common page height.',
-                    "2x_MangaJaNai_",
-                    janai.MANGA_MODEL_FILES.values(),
-                    MANGA_MODELS_DOWNLOAD_BYTES,
-                    download_manga_models,
-                ),
-                get_janai_row(
-                    "IllustrationJaNai",
-                    'The "Best" upscale model for color images.',
-                    "2x_IllustrationJaNai_",
-                    [janai.COLOR_MODEL_FILE],
-                    COLOR_MODEL_DOWNLOAD_BYTES,
-                    download_color_model,
-                ),
-            ],
-        ),
+        ("Upscaling", [get_waifu2x_row(), *get_best_upscale_rows()]),
         ("Voices", [get_emotion_row()]),
     ]
     rows = []

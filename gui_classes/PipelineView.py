@@ -10,6 +10,7 @@ from gui_classes.WrappingCheckbox import WrappingCheckbox
 from default_settings import (
     DEFAULT_SETTINGS,
     get_upscale_model,
+    video_reads_the_text,
     can_pick_output_folders,
     get_output_directory,
 )
@@ -74,6 +75,14 @@ PIPELINE_STEPS = [
     "Upscale Images",
     "Images to Video",
 ]
+
+# The steps that can use PyTorch, by their job in "gpu_detection.JOB_BENCHMARKS" (for the question about the GPU PyTorch). Download never does.
+PIPELINE_GPU_JOBS = {
+    "Translate": "translate",
+    "Pages to Panels": "panels",
+    "Upscale Images": "upscale",
+    "Images to Video": "video",
+}
 
 # Each step saves to its own numbered folder inside the picked output directory, e.g. "<output>/3-panels".
 PIPELINE_STEP_FOLDER_NAMES = {
@@ -787,6 +796,26 @@ class PipelineView(ft.Container):
         error = self.get_error_before_running(selected_steps)
         if error:
             terminal_output.update_terminal_with_error_message(error)
+            return
+
+        # Any step but Download uses PyTorch (Upscale only with "Best"): it first asks about downloading the GPU's, on a PC where it would help; "Use the CPU" clicks Run again.
+        storage = self.parent_gui.page.client_storage
+        uses_pytorch = {
+            "Translate": True,
+            "Pages to Panels": True,
+            "Upscale Images": get_upscale_model(storage) == "best",
+            "Images to Video": video_reads_the_text(storage),
+        }
+        gpu_jobs = [
+            PIPELINE_GPU_JOBS[step]
+            for step in selected_steps
+            if uses_pytorch.get(step, False)
+        ]
+        if self.parent_gui.ask_about_gpu_pytorch(
+            gpu_jobs,
+            lambda: self.handle_run_pipeline(e),
+            with_download="Download" in selected_steps,
+        ):
             return
 
         # Only one job can run at a time.

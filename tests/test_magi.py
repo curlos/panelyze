@@ -77,6 +77,9 @@ def test_settings_and_the_log_say_which_gpu_is_used_and_which_is_skipped(
 ):
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(
+        magi_module, "get_cpu_name", lambda: "CPU (AMD Ryzen 5 7600 6-Core Processor)"
+    )
 
     def sentence(gpus):
         set_gpus(monkeypatch, gpus)
@@ -91,14 +94,17 @@ def test_settings_and_the_log_say_which_gpu_is_used_and_which_is_skipped(
     assert sentence(
         [(False, 1, "AMD Radeon(TM) Graphics"), (True, 20, "AMD Radeon RX 6700 XT")]
     ) == (
-        "The AI models run on the AMD Radeon RX 6700 XT. Not used: the AMD Radeon(TM) Graphics (PyTorch can't run on it)."
+        "The AI models run on the GPU (AMD Radeon RX 6700 XT). Not used: the GPU (AMD Radeon(TM) Graphics), since PyTorch can't run on it."
     )
     # Printed too, so it's in the log.
-    assert "The AI models run on the AMD Radeon RX 6700 XT." in capsys.readouterr().out
+    assert (
+        "The AI models run on the GPU (AMD Radeon RX 6700 XT)."
+        in capsys.readouterr().out
+    )
     assert sentence(
         [(True, 40, "NVIDIA GeForce RTX 4090"), (True, 20, "NVIDIA GeForce RTX 3060")]
     ) == (
-        "The AI models run on the NVIDIA GeForce RTX 4090 (the most powerful of the 2 GPUs)."
+        "The AI models run on the GPU (NVIDIA GeForce RTX 4090) (the most powerful of the 2 GPUs)."
     )
     assert sentence(
         [
@@ -107,10 +113,21 @@ def test_settings_and_the_log_say_which_gpu_is_used_and_which_is_skipped(
             (True, 20, "AMD Radeon RX 6700 XT"),
         ]
     ) == (
-        "The AI models run on the AMD Radeon RX 6700 XT. Not used: the Intel(R) UHD Graphics, the AMD Radeon(TM) Graphics (PyTorch can't run on them)."
+        "The AI models run on the GPU (AMD Radeon RX 6700 XT). Not used: the GPU (Intel(R) UHD Graphics), the GPU (AMD Radeon(TM) Graphics), since PyTorch can't run on them."
     )
     assert sentence([(False, 1, "AMD Radeon(TM) Graphics")]) == (
-        "The AI models run on the CPU, since there's no GPU they can run on (slower). Not used: the AMD Radeon(TM) Graphics (PyTorch can't run on it)."
+        "The AI models run on the CPU (AMD Ryzen 5 7600 6-Core Processor), which is slower: there's no GPU they can run on. Not used: the GPU (AMD Radeon(TM) Graphics), since PyTorch can't run on it."
+    )
+    # A supported card, but this PyTorch is the CPU one (it sees no GPU): says where to get the one for the card.
+    monkeypatch.setattr(
+        magi_module.gpu_detection,
+        "get_this_pcs_build",
+        lambda: {"kind": "amd", "chip": "gfx1031", "gpu_name": "AMD Radeon RX 6700 XT"},
+    )
+    # A GPU PyTorch that sees the card but can't run on it: "Not used", not "download it".
+    assert "download" not in sentence([(False, 20, "AMD Radeon RX 6700 XT")])
+    assert sentence([]) == (
+        'The AI models run on the CPU (AMD Ryzen 5 7600 6-Core Processor), which is slower. Your GPU (AMD Radeon RX 6700 XT) can run them several times faster: download "GPU PyTorch" in Settings, under Storage.'
     )
 
 
@@ -119,9 +136,27 @@ def test_device_names_come_from_the_computer(monkeypatch):
         monkeypatch,
         [(True, 20, "AMD Radeon RX 6700 XT"), (True, 40, "NVIDIA GeForce RTX 4070")],
     )
-    assert magi_module.get_device_name("cuda:1") == "NVIDIA GeForce RTX 4070"
-    assert magi_module.get_device_name(torch.device("cuda")) == "AMD Radeon RX 6700 XT"
+    assert magi_module.get_device_name("cuda:1") == "GPU (NVIDIA GeForce RTX 4070)"
+    assert (
+        magi_module.get_device_name(torch.device("cuda"))
+        == "GPU (AMD Radeon RX 6700 XT)"
+    )
+
+    # The CPU with its name, as Windows says it, or just "CPU" when it can't say.
+    monkeypatch.setattr(magi_module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        magi_module.gpu_detection,
+        "get_cpu",
+        lambda: {"name": "AMD Ryzen 5 7600 6-Core Processor", "cores": 6, "ghz": 3.8},
+    )
+    magi_module.get_cpu_name.cache_clear()
+    assert (
+        magi_module.get_device_name("cpu") == "CPU (AMD Ryzen 5 7600 6-Core Processor)"
+    )
+    monkeypatch.setattr(magi_module.gpu_detection, "get_cpu", lambda: None)
+    magi_module.get_cpu_name.cache_clear()
     assert magi_module.get_device_name("cpu") == "CPU"
+    magi_module.get_cpu_name.cache_clear()
 
     # On a Mac, the chip's name from macOS ("Apple M1"), or "Mac GPU" if it can't say.
     def fake_sysctl(command, **kwargs):
@@ -130,7 +165,7 @@ def test_device_names_come_from_the_computer(monkeypatch):
 
     magi_module.get_mac_chip_name.cache_clear()
     monkeypatch.setattr(magi_module.subprocess, "run", fake_sysctl)
-    assert magi_module.get_device_name("mps") == "Apple M1"
+    assert magi_module.get_device_name("mps") == "GPU (Apple M1)"
     magi_module.get_mac_chip_name.cache_clear()
 
     # An Intel Mac: macOS names the Intel CPU, not the GPU.

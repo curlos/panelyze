@@ -9,6 +9,7 @@ from PIL import Image
 
 from gui_classes.ProgressPanel import get_download_detail
 import janai
+import magi
 
 
 def upscale_tile_like_nearest(tile):
@@ -63,6 +64,7 @@ def test_the_status_view_shows_where_best_runs(monkeypatch):
         lambda model_path: (lambda tile: tile, "cpu"),
     )
     monkeypatch.setattr(janai, "_loaded_upscalers", {})
+    monkeypatch.setattr(magi, "get_cpu_name", lambda: "CPU")
     monkeypatch.setattr(
         ProgressPanel, "current_progress_panel", ProgressPanel.ProgressPanel()
     )

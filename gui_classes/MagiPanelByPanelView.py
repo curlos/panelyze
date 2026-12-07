@@ -21,6 +21,7 @@ from utils import (
 
 
 class MagiPanelByPanelView(JobView):
+    gpu_job = "panels"
     submit_text = "Split into Panels"
     loading_text = "Splitting into panels..."
     finished_text = "Splitting into panels finished!"

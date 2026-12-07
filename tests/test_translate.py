@@ -1435,9 +1435,7 @@ def test_a_model_partly_on_the_processor_gets_a_warning_once(monkeypatch, tmp_pa
     )
 
     warnings = [
-        detail
-        for detail in details
-        if detail and "40% of it fits on the graphics card" in detail
+        detail for detail in details if detail and "40% of it fits on the GPU" in detail
     ]
     assert len(warnings) == 1
 

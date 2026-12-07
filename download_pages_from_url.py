@@ -100,8 +100,10 @@ class PageImagesParser(HTMLParser):
 def get_safe_folder_name(name):
     name = re.sub(r'[\\/:*?"<>|]+', " ", name)
     name = re.sub(r"\s+", " ", name).strip(" .")
-    # Strip again after cutting: Windows drops a space or dot at the end of a folder name, and then can't find the files inside it.
-    return name[:100].rstrip(" .") or "Downloaded pages"
+    # 60 letters, so a panel's full path stays under Windows' 260-letter limit. A longer name ends with "…" (one letter: Windows drops dots, and spaces, at the end of a folder name, and then can't find the files inside it).
+    if len(name) > 60:
+        name = name[:59].rstrip(" .") + "…"
+    return name or "Downloaded pages"
 
 
 def get_min_image_side(storage):
