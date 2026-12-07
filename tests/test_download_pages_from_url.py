@@ -258,11 +258,12 @@ def test_only_web_page_urls_are_opened():
         download_pages_from_url("file:///etc/passwd")
 
 
-def test_a_long_title_cut_to_100_letters_never_ends_in_a_space():
-    # Windows drops a space at the end of a folder name, and then can't find the pages inside it.
-    assert (
-        module.get_safe_folder_name("x" * 99 + " Read it online for free") == "x" * 99
+def test_a_long_title_is_cut_to_60_letters_ending_with_an_ellipsis():
+    # 60 letters keeps a panel's path under Windows' 260-letter limit. "…" shows it was cut; no space before it (Windows drops a space at the end of a folder name, and then can't find the pages inside it).
+    assert module.get_safe_folder_name("x" * 58 + " Read it online for free") == (
+        "x" * 58 + "…"
     )
+    assert module.get_safe_folder_name("y" * 60) == "y" * 60
 
 
 def test_the_largest_srcset_image_is_picked():

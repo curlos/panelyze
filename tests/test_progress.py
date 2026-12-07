@@ -1,4 +1,5 @@
 import sys
+from typing import Any, cast
 
 import flet as ft
 import pytest
@@ -130,28 +131,58 @@ def test_the_status_view_says_where_the_ai_model_runs_only_for_that_job():
     assert get_shown_text(panel.count_text) == "1 of 1 image"
 
     # At the end of the count's line, so it takes no line of its own.
-    report_progress(device="AMD Radeon RX 6700 XT")
+    report_progress(device="GPU (AMD Radeon RX 6700 XT)")
     assert (
         get_shown_text(panel.count_text)
-        == "1 of 1 image · Running on the AMD Radeon RX 6700 XT"
+        == "1 of 1 image · Running on the GPU (AMD Radeon RX 6700 XT)"
     )
-    # The GPU's name stands out.
+    # The GPU and its name stand out.
     gpu_span = next(
         span
         for span in panel.count_text.spans or []
-        if span.text == "AMD Radeon RX 6700 XT"
+        if span.text == "GPU (AMD Radeon RX 6700 XT)"
     )
     assert gpu_span.style is not None and gpu_span.style.color == Nord.DEVICE
 
     panel.finish("Done.")
     assert (
         get_shown_text(panel.count_text)
-        == "1 of 1 image · Ran on the AMD Radeon RX 6700 XT"
+        == "1 of 1 image · Ran on the GPU (AMD Radeon RX 6700 XT)"
     )
 
     # The next job (e.g. a download) doesn't use an AI model.
     panel.start("Downloading...")
     assert "Ran on" not in get_shown_text(panel.count_text)
+
+
+def test_a_yellow_line_says_how_much_faster_the_gpu_would_be(monkeypatch):
+    monkeypatch.setattr(
+        progress_panel_module,
+        "gpu_tip",
+        "Your GPU (RX 6700 XT) would make this about 3× faster.",
+    )
+    opened = []
+    monkeypatch.setattr(
+        progress_panel_module, "open_gpu_pytorch_download", lambda: opened.append(True)
+    )
+    panel = ProgressPanel()
+    panel.start("Finding the panels...")
+    report_progress(device="CPU (AMD Ryzen 5 7600 6-Core Processor)")
+    assert panel.gpu_tip_row.visible
+    assert get_shown_text(panel.gpu_tip_text).startswith(
+        "Your GPU (RX 6700 XT) would make this about 3× faster."
+    )
+    # Once it's done, a link opens Settings and downloads it.
+    panel.finish("Done.")
+    link = (panel.gpu_tip_text.spans or [])[-1]
+    assert link.text == "Download the GPU PyTorch"
+    cast(Any, link).on_click(None)
+    assert opened == [True]
+
+    # Not on the GPU.
+    panel.start("Finding the panels...")
+    report_progress(device="GPU (AMD Radeon RX 6700 XT)")
+    assert not panel.gpu_tip_row.visible
 
 
 def test_the_count_and_the_bar_come_right_under_the_title():
@@ -163,6 +194,7 @@ def test_the_count_and_the_bar_come_right_under_the_title():
     assert controls[1:] == [
         panel.timer_below_text,
         panel.count_text,
+        panel.gpu_tip_row,
         panel.progress_bar,
         panel.stages_text,
         panel.status_text,

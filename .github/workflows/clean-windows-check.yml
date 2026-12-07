@@ -1,0 +1,53 @@
+# Checks that Panelyze installs and works on a brand-new Windows PC (GitHub's windows-2025 runner): install from requirements.txt, the fast tests, the self-test (which downloads waifu2x and the 2 GB Magi model for real, like the first time a user runs it), and the app build with its own self-test. The same as clean-mac-check.yml, for spec 32's Windows app.
+# Started by hand: "gh workflow run clean-windows-check.yml", or Actions → Clean Windows check → Run workflow. It's slow (no GPU there), so it's a release check, not one for every push.
+name: Clean Windows check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # 3.11: tokenizers has no Windows build for 3.12 (see build_windows_app.ps1).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: |
+          python -m venv venv
+          venv\Scripts\python -m pip install -r requirements.txt
+
+      - name: Fast tests
+        run: venv\Scripts\python -m pytest -q
+
+      - name: Self-test from source
+        run: venv\Scripts\python gui.py --self-test
+
+      # For the installer (build_windows_app.ps1's last step).
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      # The build script makes its venv with "py -3.11" when there isn't one; made here with setup-python's Python instead, which the "py" launcher may not know about.
+      - name: Build the app and run its self-test
+        run: |
+          python -m venv venv-windows-build
+          powershell -ExecutionPolicy Bypass -File .\build_windows_app.ps1
+
+      # The installer that would go on GitHub Releases, to download from this run's page and try.
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Panelyze-Windows
+          path: dist/Panelyze-Setup.exe
+
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panelyze-logs
+          path: ~/AppData/Local/Panelyze/Logs/

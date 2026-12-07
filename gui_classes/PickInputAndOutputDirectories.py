@@ -98,6 +98,8 @@ class PickInputAndOutputDirectories(ft.Container):
         # The output folder is saved under this setting, and starts as its default folder. Without one, the user has to pick it.
         self.output_setting_key = output_setting_key
         self.on_submit = on_submit
+        # The tab's job, if it uses PyTorch (Magi or "Best"), so it asks about the GPU's first: ["panels"], or [] (set by "JobView").
+        self.get_gpu_jobs: Callable[[], list[str]] = lambda: []
         # Something the tab adds to the line under a picked folder (e.g. "2 already split (kept)"), or "" (see "refresh_input_summary"). It's given the input folder, the output folder and "input_folders".
         self.get_extra_input_summary: Callable[[str, str, list[str]], str] = (
             lambda input_directory, output_directory, only_folders: ""
@@ -402,6 +404,12 @@ class PickInputAndOutputDirectories(ft.Container):
     def handle_submit(self, e):
         # Flet runs click handlers in separate threads, so without this a double-click would start two runs that write the same files at the same time.
         if self.submit_button.disabled:
+            return
+
+        # A job that uses PyTorch first asks about downloading the GPU's, on a PC where it would help; "Use the CPU" clicks this button again.
+        if self.parent_gui.ask_about_gpu_pytorch(
+            self.get_gpu_jobs(), lambda: self.handle_submit(e)
+        ):
             return
 
         # Only one job (Magi, upscaling, video, download) can run at a time. Two jobs at once would fight over the GUI terminal output.

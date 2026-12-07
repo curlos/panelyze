@@ -2,7 +2,12 @@ import contextlib
 import functools
 import os
 import subprocess
+import sys
 import threading
+import gpu_detection
+
+# Scripts and tests that don't start from gui.py use the downloaded GPU PyTorch too (never deleting it: only the app's window does).
+gpu_detection.use_gpu_pytorch_if_installed(clean_up=False)
 from typing import cast
 
 # Anything the Mac GPU can't do runs on the CPU instead of failing. It has to be set before "torch" is imported.
@@ -158,7 +163,7 @@ def find_device_choice():
         gpus = range(torch.cuda.device_count())
         working_gpus = [index for index in gpus if gpu_works(index)]
         skipped_gpus = [
-            torch.cuda.get_device_name(index)
+            f"GPU ({torch.cuda.get_device_name(index)})"
             for index in gpus
             if index not in working_gpus
         ]
@@ -168,13 +173,30 @@ def find_device_choice():
     sentence = f"The AI models run on the {get_device_name(device)}"
     if len(working_gpus) > 1:
         sentence += f" (the most powerful of the {len(working_gpus)} GPUs)"
-    if device == "cpu":
-        sentence += ", since there's no GPU they can run on (slower)"
+    # On a Windows PC with a supported card, it's only this PyTorch that can't use it (the CPU one): say how to get the one that can. Plain characters only: it's printed, and a Windows console or a file the output goes to may not take "→" (it stopped the job there).
+    # Not when it's downloaded already (it's loaded, but sees no GPU: a driver problem, say): Storage would show it as downloaded.
+    gpu_pytorch_build = (
+        gpu_detection.get_this_pcs_build()
+        if device == "cpu"
+        and not any(
+            isinstance(finder, gpu_detection.GpuPytorchFinder)
+            for finder in sys.meta_path
+        )
+        else None
+    )
+    device_names = [get_device_name(device), *skipped_gpus]
+    # Only when this PyTorch sees no GPU at all (the CPU one): one that sees the card but can't run on it is listed as "Not used" below.
+    if gpu_pytorch_build and not skipped_gpus:
+        gpu = f"GPU ({gpu_pytorch_build['gpu_name']})"
+        device_names.append(gpu)
+        sentence += f', which is slower. Your {gpu} can run them several times faster: download "GPU PyTorch" in Settings, under Storage'
+    elif device == "cpu":
+        sentence += ", which is slower: there's no GPU they can run on"
     sentence += "."
     if skipped_gpus:
-        sentence += f" Not used: the {', the '.join(skipped_gpus)} (PyTorch can't run on {'it' if len(skipped_gpus) == 1 else 'them'})."
+        sentence += f" Not used: the {', the '.join(skipped_gpus)}, since PyTorch can't run on {'it' if len(skipped_gpus) == 1 else 'them'}."
     print(sentence)
-    return device, sentence, [get_device_name(device), *skipped_gpus]
+    return device, sentence, device_names
 
 
 def get_device():
@@ -183,14 +205,41 @@ def get_device():
 
 def get_device_name(device):
     """
-    The name of "device" ("cuda:1", "mps", "cpu" or a torch.device), as the computer calls it: "AMD Radeon RX 6700 XT", "NVIDIA GeForce RTX 4070", "Apple M1" or "CPU".
+    What "device" ("cuda:1", "mps", "cpu" or a torch.device) is, with its name as the computer calls it: "GPU (AMD Radeon RX 6700 XT)", "GPU (Apple M1)" or "CPU (AMD Ryzen 5 7600 6-Core Processor)".
     """
     device = torch.device(device)
     if device.type == "cuda":
-        return torch.cuda.get_device_name(device.index or 0)
+        return f"GPU ({torch.cuda.get_device_name(device.index or 0)})"
     if device.type == "mps":
-        return get_mac_chip_name()
-    return "CPU"
+        return get_mac_gpu_name()
+    return get_cpu_name()
+
+
+def get_mac_gpu_name():
+    """
+    "GPU (Apple M1)", or "Mac GPU" when macOS can't say (see "get_mac_chip_name").
+    """
+    chip_name = get_mac_chip_name()
+    return "Mac GPU" if chip_name == "Mac GPU" else f"GPU ({chip_name})"
+
+
+@functools.cache
+def get_cpu_name():
+    """
+    "CPU (AMD Ryzen 5 7600 6-Core Processor)", "CPU (Apple M1)", or just "CPU" when the computer doesn't say.
+    """
+    name = None
+    if sys.platform == "win32":
+        name = (gpu_detection.get_cpu() or {}).get("name")
+    elif sys.platform == "darwin":
+        with contextlib.suppress(OSError, subprocess.CalledProcessError):
+            name = subprocess.run(
+                ["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+    return f"CPU ({name})" if name else "CPU"
 
 
 @functools.cache

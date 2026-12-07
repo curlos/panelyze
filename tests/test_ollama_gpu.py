@@ -97,7 +97,7 @@ def test_ollama_is_restarted_on_the_card_when_it_would_use_the_built_in_graphics
 
     assert restarted == ["1"]
     assert said == [
-        "Restarting Ollama so it runs its models on the AMD Radeon RX 6700 XT, not the built-in graphics..."
+        "Restarting Ollama so it runs its models on the GPU (AMD Radeon RX 6700 XT), not the built-in graphics..."
     ]
     # Once per session: if it didn't help, Ollama isn't closed again before every job.
     ollama_gpu.make_ollama_use_the_graphics_card(report=said.append)
@@ -161,7 +161,7 @@ def test_a_failed_restart_says_what_to_do(monkeypatch, tmp_path):
 
     ollama_gpu.make_ollama_use_the_graphics_card(report=said.append)
 
-    assert "plug the screen into the graphics card" in said[-1]
+    assert "plug the screen into the GPU" in said[-1]
 
 
 def test_restarting_closes_only_the_tray_app_and_never_another_ollama(
@@ -175,11 +175,12 @@ def test_restarting_closes_only_the_tray_app_and_never_another_ollama(
         ollama_gpu.subprocess,
         "Popen",
         lambda command, **kwargs: (
-            started.append((command, kwargs["env"]["GGML_VK_VISIBLE_DEVICES"]))
+            started.append((command, kwargs["env"].get("GGML_VK_VISIBLE_DEVICES")))
             or envs.append(kwargs["env"])
+            or folders.append(kwargs["cwd"])
         ),
     )
-    envs = []
+    envs, folders = [], []
     # Panelyze's API keys and its own graphics card choice stay out of Ollama.
     monkeypatch.setenv("GEMINI_API_KEY", "secret")
     monkeypatch.setenv("HIP_VISIBLE_DEVICES", "1")
@@ -194,8 +195,20 @@ def test_restarting_closes_only_the_tray_app_and_never_another_ollama(
     monkeypatch.setattr(ollama_gpu, "is_ollama_answering", lambda: next(answers))
     assert ollama_gpu.restart_ollama("1")
     assert ran == [["taskkill", "/F", "/T", "/IM", "ollama app.exe"]]
-    assert started == [([str(tmp_path / "ollama app.exe")], "1")]
+    # "hidden": only its tray icon, not its chat window.
+    assert started == [([str(tmp_path / "ollama app.exe"), "hidden"], "1")]
+    # Run in its own folder, so Panelyze's can still be deleted or replaced while Ollama runs.
+    assert folders == [str(tmp_path)]
     assert "GEMINI_API_KEY" not in envs[0] and "HIP_VISIBLE_DEVICES" not in envs[0]
+
+    # Without a value (just restarting it): the setting isn't set, and it's opened from the folder it was found in.
+    started.clear()
+    envs.clear()
+    answers = iter([False, True])
+    monkeypatch.setattr(ollama_gpu, "is_ollama_answering", lambda: next(answers))
+    assert ollama_gpu.restart_ollama(folder=str(tmp_path / "elsewhere"))
+    assert started[0][0] == [str(tmp_path / "elsewhere" / "ollama app.exe"), "hidden"]
+    assert "GGML_VK_VISIBLE_DEVICES" not in envs[0]
 
     # Another Ollama still answers (a service, "ollama serve" in a terminal): left alone, nothing started.
     started.clear()
@@ -274,7 +287,7 @@ def test_translate_fixes_ollamas_gpu_before_using_it_and_only_for_ollama(
     monkeypatch.setattr(
         TranslateView,
         "make_sure_ollama_runs",
-        lambda ask, report, is_cancelled: calls.append("started"),
+        lambda ask, report, is_cancelled: calls.append("started") or True,
     )
     monkeypatch.setattr(
         TranslateView,

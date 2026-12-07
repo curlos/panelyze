@@ -23,7 +23,10 @@ logger = get_logger(__name__)
 _browser_lock = threading.Lock()
 
 # Panelyze patch: kept in Panelyze's own settings folder, not next to this code (which is inside the app when it's packaged).
-_CANONICAL_COOKIE_FILE = Path.home() / "Library" / "Application Support" / "Panelyze" / "cf_cookies.dat"
+# Panelyze patch: in the app's own folder ("AppData\Local\Panelyze" on Windows).
+from default_settings import APP_DATA_FOLDER
+
+_CANONICAL_COOKIE_FILE = Path(APP_DATA_FOLDER) / "cf_cookies.dat"
 _CLOUDFLARE_TIMEOUT_SECONDS = 60.0
 _CLOUDFLARE_POLL_SECONDS = 0.25
 _CLOUDFLARE_TITLE = "just a moment..."

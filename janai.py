@@ -17,6 +17,7 @@ import numpy
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
+from default_settings import APP_DATA_FOLDER
 from utils import (
     PartialDownloadNotSupported,
     check_free_space,
@@ -25,9 +26,7 @@ from utils import (
     save_zip_files,
 )
 
-MODELS_FOLDER = os.path.expanduser(
-    "~/Library/Application Support/Panelyze/upscale-models"
-)
+MODELS_FOLDER = os.path.join(APP_DATA_FOLDER, "upscale-models")
 
 # MangaJaNai has a model for each of the most common page heights of digital manga. The one closest to the page's height restores the halftone dots at the right size.
 MANGA_MODEL_FILES = {
@@ -366,7 +365,7 @@ def load_upscaler(model_path, use_neural_engine, report=print):
     "upscale(image)" for a model, and the name of what it runs on. Core ML when it's available, or else PyTorch. Getting it ready is a step of its own in the Status view (two the first time on a Mac: it's converted for Core ML).
     """
     from gui_classes.ProgressPanel import PYTORCH_LOAD_DETAIL, show_extra_stage
-    from magi import get_device_name, get_mac_chip_name
+    from magi import get_device_name, get_mac_gpu_name
 
     name = get_upscaler_name(model_path)
     if can_use_coreml():
@@ -379,7 +378,7 @@ def load_upscaler(model_path, use_neural_engine, report=print):
                 lambda image: upscale_in_tiles(
                     upscale_tile, image, 2, COREML_TILE, fixed_tile_size=True
                 ),
-                get_mac_chip_name(),
+                get_mac_gpu_name(),
             )
         except Exception as error:
             report(

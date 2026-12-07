@@ -1,5 +1,6 @@
 import os
 from gui_classes.JobView import JobView
+from default_settings import video_reads_the_text
 from gui_classes.ProgressPanel import report_progress
 from gui_classes.SettingsImagesToVideo import SettingsImagesToVideo
 from VideoCreatorFromImages import VideoCreatorFromImages, VIDEO_CODECS_BY_EXTENSION
@@ -63,6 +64,7 @@ def get_setting_for_info(value):
 
 
 class ImagesToVideoView(JobView):
+    gpu_job = "video"
     submit_text = "Create Video"
     loading_text = "Creating Video..."
     finished_text = "Video has been created!"
@@ -82,6 +84,10 @@ class ImagesToVideoView(JobView):
         self.video_creator_from_images = VideoCreatorFromImages(
             flet_page_client_storage=self.parent_gui.page.client_storage,
         )
+
+    def uses_pytorch(self) -> bool:
+        # Only when it reads the text (Magi): a voice-over, a reading speed or highlighting. Writing the video itself doesn't.
+        return video_reads_the_text(self.parent_gui.page.client_storage)
 
     def get_folder_to_open(self, input_directory, output_directory, only_folders=()):
         # One chapter (its images are right in the input folder) is saved as "<output>/Ch 1.mp4". The "Ch 1" folder next to it only has its transcript and audio.

@@ -1,7 +1,7 @@
 import os
 import threading
 import flet as ft
-from gui_classes import Nord
+from gui_classes import GpuPytorchQuestion, Nord
 from gui_classes.AppBar import TAB_NAMES
 from gui_classes.DropdownTextOptions import DropdownTextOptions
 import default_settings
@@ -368,6 +368,9 @@ class AppSettingsView(ft.Container):
         self.panelyze_folder_text.value = (
             default_settings.DEV_OUTPUT_FOLDER or storage.get("panelyze_folder")
         )
+        # Asked about the GPU PyTorch again, as for a new user (its box in Storage's GPU PyTorch row is ticked again).
+        storage.remove(GpuPytorchQuestion.USE_CPU_KEY)
+        self.storage_section.render()
 
         # Narrow is the same width at which the other tabs move their settings under the preview (wide enough for the message next to the button).
         is_narrow = self.parent_gui.is_narrow

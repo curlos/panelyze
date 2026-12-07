@@ -64,6 +64,8 @@ class JobView(ft.Container):
     # Said for a chapter that was already done and kept, e.g. "Already split into panels (kept)", and in the finished line ("2 of 5 chapters were already split (kept)").
     kept_text = "Already done (kept)"
     kept_words = "already done"
+    # Its job in "gpu_detection.JOB_BENCHMARKS" ("panels", "upscale", ...), for the question about the GPU PyTorch; None for a job that never uses PyTorch.
+    gpu_job: str | None = None
 
     def __init__(self, parent_gui, settings_container, output_setting_key=None):
         super().__init__()
@@ -85,12 +87,22 @@ class JobView(ft.Container):
         self.pick_input_output_directories_container.get_cancel_message = (
             self.get_cancel_message
         )
+        self.pick_input_output_directories_container.get_gpu_jobs = self.get_gpu_jobs
         # The chapters already done (and kept), and the ones that failed and were skipped, in this run (see "start_job").
         self.kept_chapters = []
         self.failed_chapters = []
         # Set by the Pipeline: no comic file in this step (a later step makes the one to read), and no images deleted after it (the later steps need them; the Pipeline cleans up when it finishes).
         self.skip_comic_file = False
         self.keep_images = False
+
+    def uses_pytorch(self) -> bool:
+        """
+        Whether this tab's job uses PyTorch this time, so it asks about downloading the GPU's first (see "GUI.ask_about_gpu_pytorch"). Splitting into panels and translating always do (Magi); Upscale and Images to Video say for themselves.
+        """
+        return True
+
+    def get_gpu_jobs(self) -> list[str]:
+        return [self.gpu_job] if self.gpu_job and self.uses_pytorch() else []
 
     def deletes_images_after_comic_file(self):
         """

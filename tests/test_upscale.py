@@ -199,7 +199,9 @@ def test_waifu2x_is_run_with_the_ratio_noise_level_format_and_model(
         waifu2x, "get_waifu2x_path", lambda: str(tmp_path / "waifu2x-ncnn-vulkan.exe")
     )
     monkeypatch.setattr(
-        waifu2x.subprocess, "run", lambda command, check: commands.append(command)
+        waifu2x.subprocess,
+        "run",
+        lambda command, check, creationflags: commands.append(command),
     )
 
     waifu2x.upscale_with_waifu2x(

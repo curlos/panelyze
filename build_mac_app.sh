@@ -24,8 +24,8 @@ PACK_DIR="$BUILD_ASSETS_DIR/pack"
 DIST_DIR="$REPO_DIR/dist"
 APP_PATH="$DIST_DIR/Panelyze.app"
 WAIFU2X_VERSION="20250915"
-# The version users see (Finder's "Get Info", and the GitHub release "v1.0.0").
-APP_VERSION="1.0.0"
+# The version users see (Finder's "Get Info", and the GitHub release "v0.1.0").
+APP_VERSION="0.1.0"
 WAIFU2X_DIR="$BUILD_ASSETS_DIR/waifu2x"
 
 if [ ! -x "$PYTHON" ]; then

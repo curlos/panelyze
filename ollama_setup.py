@@ -14,9 +14,11 @@ import tempfile
 from ollama_gpu import (
     OLLAMA_FOLDER,
     TRAY_APP,
+    close_tray_app,
     get_ollama_environment,
     is_ollama_answering,
     open_tray_app,
+    restart_ollama,
     wait_for_ollama,
 )
 from utils import DownloadCancelled, check_free_space, download_file
@@ -134,7 +136,21 @@ def start_ollama(report=print, is_cancelled=lambda: False):
         return False
     report("Starting Ollama...")
     open_ollama(app)
+    if wait_or_cancel(START_SECONDS, is_cancelled):
+        return True
+    # Its tray app can be running without its server answering (seen on Windows, 2026-12-06: opening it again does nothing then). Closed with everything it started and opened again, once, so nobody has to quit it from the tray by hand.
+    if sys.platform != "win32":
+        return False
+    report("Ollama didn't answer. Restarting it...")
+    # From where it was found; waited for here, so Cancel stops the wait.
+    restart_ollama(wait_seconds=0, folder=os.path.dirname(app))
     return wait_or_cancel(START_SECONDS, is_cancelled)
+
+
+def get_reinstall_question():
+    from gui_classes.ProgressPanel import format_size
+
+    return f"Ollama is installed, but it won't start, even after restarting it (an update of its own may have broken it). Panelyze can download it again from ollama.com ({format_size(INSTALLER_SIZES[sys.platform])}) and install it over the broken one. Your downloaded models are kept."
 
 
 def get_install_question():
@@ -235,8 +251,9 @@ def run_windows_installer(installer):
     try:
         finished = subprocess.run(
             [installer, "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"],
-            # Panelyze's API keys and GPU choice stay out of the Ollama it starts.
+            # Panelyze's API keys and GPU choice stay out of the Ollama it starts. Run outside Panelyze's folder too: the Ollama it starts keeps running in it (see "open_tray_app").
             env=get_ollama_environment(),
+            cwd=os.path.dirname(installer),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -275,14 +292,29 @@ def install_mac_app(app):
 
 def make_sure_ollama_runs(ask, report=print, is_cancelled=lambda: False):
     """
-    Before Ollama is used: whether it answers, after starting it if it's installed but closed, or installing it if it isn't (only when "ask" with the question returns True). False leaves the usual "Ollama isn't running" message to the caller.
+    Before Ollama is used: whether it answers, after starting it if it's installed but closed (and restarting it once if it doesn't answer), or installing it if it isn't, or again if it won't start (only when "ask" with the question returns True). False leaves the usual "Ollama isn't running" message to the caller.
     """
     if start_ollama(report, is_cancelled):
         return True
-    # Installed but it didn't start, or a system without Ollama's installers: nothing more to try.
-    if is_ollama_installed() or not can_install():
+    if not can_install():
         return False
-    if not ask(get_install_question()):
+    # The usual Windows install that won't start even after a restart: installed again over it (seen 2026-12-06: Ollama's own update left an "ollama.exe" that crashes at once). Not on a Mac (not tried there), nor an Ollama installed some other way (only its "ollama" command is found).
+    app = find_ollama_app()
+    if app:
+        # Only the usual install: the installer puts it there, not over one in another folder.
+        if sys.platform != "win32" or os.path.normcase(
+            os.path.dirname(app)
+        ) != os.path.normcase(OLLAMA_FOLDER):
+            return False
+        question = get_reinstall_question()
+    elif is_ollama_installed():
         return False
+    else:
+        question = get_install_question()
+    if not ask(question):
+        return False
+    if app:
+        # The broken one still running would keep its files in use.
+        close_tray_app()
     install_ollama(is_cancelled, report)
     return True

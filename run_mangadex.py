@@ -4,14 +4,27 @@ Runs the MangaDex Downloader ("mangadex-downloader") with its command line argum
 
 import sys
 
+# As comix.to's and web pages' folders: a series' and a chapter's title in a folder name are at most 60 letters, so a panel's full path stays under Windows' 260-letter limit (when long paths aren't turned on).
+MAX_TITLE_LETTERS = 60
+
+
+def get_short_name(title):
+    """
+    "title" as it can be in a folder name, at most MAX_TITLE_LETTERS letters. A longer one ends with "…" (one letter, and no space or dot before it: Windows drops them at the end of a folder name, and then can't find the files inside it).
+    """
+    from pathvalidate import sanitize_filename
+
+    title = sanitize_filename(title or "").strip()
+    if len(title) > MAX_TITLE_LETTERS:
+        title = title[: MAX_TITLE_LETTERS - 1].rstrip(" .") + "…"
+    return title
+
 
 def get_chapter_title_for_folder_name(title):
     """
     What "{chapter.title}" becomes in a chapter folder's name: " - Boss and The Panda", or nothing for a chapter with no title (so there's no dash with nothing after it).
     """
-    from pathvalidate import sanitize_filename
-
-    title = sanitize_filename(title or "").strip()
+    title = get_short_name(title)
     return f" - {title}" if title else ""
 
 
@@ -27,6 +40,8 @@ def use_chapter_titles_without_a_lone_dash():
         attributes = get_allowed_attributes(*args, **kwargs)
         if "Chapter" in attributes:
             attributes["Chapter"]["title"] = get_chapter_title_for_folder_name
+        if "Manga" in attributes:
+            attributes["Manga"]["title"] = get_short_name
         return attributes
 
     Placeholder.get_allowed_attributes = staticmethod(

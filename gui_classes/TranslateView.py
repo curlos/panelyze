@@ -73,6 +73,7 @@ def get_translate_settings(storage):
 
 
 class TranslateView(JobView):
+    gpu_job = "translate"
     submit_text = "Translate"
     loading_text = "Translating..."
     finished_text = "Translation finished!"
@@ -156,15 +157,16 @@ class TranslateView(JobView):
             # Cancel stops starting or installing it at once, like a model's download.
             self.is_downloading_model = True
             try:
-                make_sure_ollama_runs(
+                runs = make_sure_ollama_runs(
                     ask=self.ask_to_install_ollama,
                     report=self.report_ollama_gpu,
                     is_cancelled=self.cancel_event.is_set,
                 )
             finally:
                 self.is_downloading_model = False
-            # On a Windows PC with built-in graphics and a graphics card, Ollama may load its models on the built-in graphics: fixed before it loads one (see "ollama_gpu.py").
-            make_ollama_use_the_graphics_card(report=self.report_ollama_gpu)
+            # On a Windows PC with built-in graphics and a graphics card, Ollama may load its models on the built-in graphics: fixed before it loads one (see "ollama_gpu.py"). Not when it isn't running (it would only restart it again).
+            if runs:
+                make_ollama_use_the_graphics_card(report=self.report_ollama_gpu)
         self.download_model_if_needed()
         check_engine_ready(self.settings)
 

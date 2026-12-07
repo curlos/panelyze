@@ -49,7 +49,11 @@ def check_magi_panels(work_directory):
     panels = Magi().predict_panels([numpy.array(Image.open(page_path))])[0]["panels"]
 
     assert len(panels) == 3, f"expected 3 panels, found {len(panels)}"
-    return "3 panels found"
+    import torch
+    from magi import get_device, get_device_name
+
+    # Which PyTorch ran it: the app's own (CPU) one, or the GPU one from "Use my GPU" on Windows.
+    return f"3 panels found (torch {torch.__version__}, on {get_device_name(get_device())})"
 
 
 def check_waifu2x(work_directory):
@@ -124,12 +128,14 @@ def check_video(work_directory):
 
 def check_mangadex_downloader(work_directory):
     from download_from_mangadex import get_mangadex_downloader_command
+    from utils import NO_CONSOLE_WINDOW
 
     result = subprocess.run(
         get_mangadex_downloader_command() + ["--list-language"],
         capture_output=True,
         text=True,
         timeout=120,
+        creationflags=NO_CONSOLE_WINDOW,
     )
 
     assert "English" in result.stdout, (
@@ -283,6 +289,21 @@ def check_translate(work_directory):
     return f"{len(FONTS)} fonts, anthropic and openai load"
 
 
+def check_help_pictures(work_directory):
+    # The pictures of the "?" next to the harder settings (the Windows build once left "assets/help" out).
+    from default_settings import CODE_FOLDER
+    from gui_classes.SettingHelp import SETTING_HELP
+
+    pictures = {info["image"] for info in SETTING_HELP.values() if info.get("image")}
+    missing = [
+        picture
+        for picture in sorted(pictures)
+        if not os.path.isfile(os.path.join(CODE_FOLDER, "assets", "help", picture))
+    ]
+    assert not missing, f"missing help pictures: {', '.join(missing)}"
+    return f"{len(pictures)} help pictures"
+
+
 CHECKS = [
     check_magi_panels,
     check_waifu2x,
@@ -295,6 +316,7 @@ CHECKS = [
     check_matplotlib_cache,
     check_mac_window_app,
     check_translate,
+    check_help_pictures,
 ]
 
 
@@ -328,7 +350,7 @@ def run_self_test():
     print(report_lines[-1], flush=True)
 
     os.makedirs(os.path.dirname(REPORT_FILE_PATH), exist_ok=True)
-    with open(REPORT_FILE_PATH, "w") as report_file:
+    with open(REPORT_FILE_PATH, "w", encoding="utf-8") as report_file:
         report_file.write("\n".join(report_lines) + "\n")
 
     return 0 if failed_checks == 0 else 1

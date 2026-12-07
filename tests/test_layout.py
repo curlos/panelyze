@@ -1,3 +1,4 @@
+import os
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -122,6 +123,71 @@ def test_on_a_mac_the_tabs_go_in_the_title_bar_and_drag_the_window(
     gui.page.width = 3440
     gui.handle_resized(None)
     assert gui.app_bar.padding.left == 0
+
+
+def test_on_windows_the_tabs_go_in_the_title_bar_with_panelyzes_own_window_buttons(
+    make_gui, monkeypatch
+):
+    from tests import fake_gui
+    from gui_classes.AppBar import WindowButtons
+
+    original_init = fake_gui.FakePage.__init__
+
+    def init_on_windows(self):
+        original_init(self)
+        self.platform = ft.PagePlatform.WINDOWS
+
+    monkeypatch.setattr(fake_gui.FakePage, "__init__", init_on_windows)
+    gui = make_gui()
+    window = gui.page.window
+
+    assert window.title_bar_hidden
+    # The window starts hidden on Windows, and is shown once Windows' title bar is gone.
+    assert window.visible
+    # Panelyze's icon, not Flet's.
+    assert window.icon.endswith(os.path.join("assets", "panelyze-icon.ico"))
+    assert os.path.exists(window.icon)
+    # The tab bar still drags the window, and the buttons are on its right.
+    assert isinstance(gui.title_bar, ft.Stack)
+    assert isinstance(gui.title_bar.controls[0], ft.GestureDetector)
+    buttons_slot = cast(Any, gui.title_bar.controls[1])
+    assert buttons_slot.right == 0
+    buttons = buttons_slot.content
+    assert isinstance(buttons, WindowButtons)
+    # Room on the right for the buttons (none on the left), less on a wider window.
+    assert (gui.app_bar.padding.left, gui.app_bar.padding.right) == (0, 138)
+    gui.page.width = 1440
+    gui.handle_resized(None)
+    assert gui.app_bar.padding.right == 118
+
+    minimize, maximize, close = cast(list[Any], buttons.controls)
+    # No tooltips, like other apps' window buttons.
+    assert [button.tooltip for button in buttons.controls] == [None, None, None]
+    # The Tab key shows which one is focused, like on the tabs.
+    assert all(
+        cast(Any, button).style.side == Nord.get_focus_border()
+        for button in buttons.controls
+    )
+    minimize.on_click(None)
+    assert window.minimized
+
+    window.maximized = False
+    maximize.on_click(None)
+    assert window.maximized
+    assert maximize.icon == ft.Icons.FILTER_NONE
+    maximize.on_click(None)
+    assert not window.maximized
+    assert maximize.icon == ft.Icons.CROP_SQUARE
+
+    # Maximized another way (Win+Up): the button still shows what it would do.
+    monkeypatch.setattr(buttons, "update", lambda: None)
+    window.on_event(SimpleNamespace(type=ft.WindowEventType.MAXIMIZE))
+    assert maximize.icon == ft.Icons.FILTER_NONE
+
+    closed = []
+    window.close = lambda: closed.append(True)
+    close.on_click(None)
+    assert closed
 
 
 def test_elsewhere_the_window_keeps_its_title_bar(make_gui):

@@ -3,6 +3,7 @@ import types
 from types import SimpleNamespace
 from typing import Any, cast
 
+import edge_tts
 import pytest
 
 import TextToSpeech as text_to_speech_module
@@ -56,7 +57,7 @@ def test_edge_retry_uses_a_new_communicate_each_attempt(monkeypatch, tmp_path):
             if len(created) == 1:
                 raise ConnectionError("network blip")
 
-    monkeypatch.setattr(text_to_speech_module.edge_tts, "Communicate", FakeCommunicate)
+    monkeypatch.setattr(edge_tts, "Communicate", FakeCommunicate)
     monkeypatch.setattr(text_to_speech_module.time, "sleep", lambda seconds: None)
     tts = TextToSpeech({})
     monkeypatch.setattr(tts, "get_voice_name", lambda: "en-US-AriaNeural")
@@ -78,7 +79,7 @@ def test_edge_gets_the_voice_speed_pitch_and_volume_from_the_settings(
         async def save(self, output_file):
             pass
 
-    monkeypatch.setattr(text_to_speech_module.edge_tts, "Communicate", FakeCommunicate)
+    monkeypatch.setattr(edge_tts, "Communicate", FakeCommunicate)
     tts = TextToSpeech(
         {
             "azure_voice_name": "en-GB-SoniaNeural",
@@ -263,10 +264,11 @@ def test_auto_style_reads_each_line_separately(monkeypatch, tmp_path):
     monkeypatch.setattr(
         tts, "generate_audio_for_text", lambda text, output_file: spoken.append(text)
     )
-    monkeypatch.setattr(text_to_speech_module, "AudioFileClip", lambda path: FakeClip())
-    monkeypatch.setattr(
-        text_to_speech_module, "concatenate_audioclips", lambda clips: FakeClip()
-    )
+    # Imported where they're used (see TextToSpeech.py).
+    import moviepy
+
+    monkeypatch.setattr(moviepy, "AudioFileClip", lambda path: FakeClip())
+    monkeypatch.setattr(moviepy, "concatenate_audioclips", lambda clips: FakeClip())
 
     tts.generate_audio(["First line.", "Second line."], str(tmp_path / "out.mp3"))
 

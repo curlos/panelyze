@@ -6,6 +6,7 @@ import sys
 import zipfile
 
 from utils import (
+    NO_CONSOLE_WINDOW,
     DOWNLOADED_WAIFU2X_FOLDER,
     PartialDownloadNotSupported,
     check_free_space,
@@ -181,5 +182,5 @@ def upscale_with_waifu2x(
             terminal_command, terminal_output_list_view, on_line=on_line
         )
     else:
-        subprocess.run(terminal_command, check=True)
+        subprocess.run(terminal_command, check=True, creationflags=NO_CONSOLE_WINDOW)
     print(f"Upscaled image saved to: {output_image}")

@@ -81,6 +81,39 @@ def test_the_downloader_names_a_chapter_folder_with_a_dash_only_before_a_title(
     assert CHAPTER_FOLDER_NAME_WITH_TITLE.format(chapter=placeholder) == folder_name
 
 
+def test_a_long_series_or_chapter_title_is_cut_to_60_letters(monkeypatch):
+    from mangadex_downloader.path.placeholders import Placeholder
+    from run_mangadex import get_short_name, use_chapter_titles_without_a_lone_dash
+
+    monkeypatch.setattr(
+        Placeholder,
+        "get_allowed_attributes",
+        Placeholder.__dict__["get_allowed_attributes"],
+    )
+    use_chapter_titles_without_a_lone_dash()
+    # Windows' old limit is 260 letters for a whole path (when long paths aren't on): "…" shows it was cut, with no space before it.
+    long_title = "Isekai Ossan " * 10
+    # The series' folder ("{manga.title}").
+    assert Placeholder.get_allowed_attributes()["Manga"]["title"] is get_short_name
+    assert get_short_name(long_title) == long_title[:59].rstrip() + "…"
+    assert get_short_name("Slam Dunk") == "Slam Dunk"
+    chapter = SimpleNamespace(
+        chapter="3",
+        volume="1",
+        title=long_title,
+        pages=16,
+        language="en",
+        name="Volume. 1 Chapter. 3",
+        simple_name="Vol. 1 Ch. 3",
+        groups_name="Group",
+        manga_title="Slam Dunk",
+    )
+    folder = CHAPTER_FOLDER_NAME_WITH_TITLE.format(
+        chapter=Placeholder(obj=chapter, name="Chapter")
+    )
+    assert folder == "Vol. 1 Ch. 3 - " + long_title[:59].rstrip() + "…"
+
+
 def test_chapter_titles_can_be_left_out_of_the_folder_names():
     options = get_additional_terminal_options(get_storage(use_chapter_title=False))
 

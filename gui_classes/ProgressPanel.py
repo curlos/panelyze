@@ -12,6 +12,11 @@ from gui_classes import Nord
 # The "ProgressPanel" that's currently shown, if any. Jobs report to it with "report_progress", so the code that does the work doesn't need to know about the GUI.
 current_progress_panel = None
 
+# Shown in yellow while a job that would be faster on the GPU runs on the CPU ("Your GPU (AMD Radeon RX 6700 XT) would make this about 10× faster."), with a link to download the GPU PyTorch; None when the GPU PyTorch wouldn't help (see "GUI.ask_about_gpu_pytorch").
+gpu_tip = None
+# What the tip's link does: downloads the GPU PyTorch right there, with its progress in Status (set by the GUI).
+open_gpu_pytorch_download = None
+
 # How long a folder's name can be in the progress line before it's cut with "…".
 GROUP_NAME_LENGTH = 60
 
@@ -33,7 +38,7 @@ PROGRESS_FIELDS = (
     "stage",
     # Stages listed before they start (see "show_upcoming_stages"): "○" until their "show_extra_stage" runs, wherever they are in the list.
     "upcoming_stages",
-    # Where the AI model of the job runs ("AMD Radeon RX 6700 XT", "Apple M1", "CPU"; see "magi.get_device_name").
+    # Where the AI model of the job runs ("GPU (AMD Radeon RX 6700 XT)", "GPU (Apple M1)", "CPU (AMD Ryzen 5 7600 6-Core Processor)"; see "magi.get_device_name").
     "device",
     # The AI model the job uses, by name ("PLaMo 3 Translate 8B"): shown in color in the status line.
     "model",
@@ -177,7 +182,7 @@ def get_download_detail(progress):
 
 
 # Under each step that loads a model into PyTorch, for anyone who wants to know what it's doing.
-PYTORCH_LOAD_DETAIL = "PyTorch runs AI models on the graphics card or the processor. This happens once each time the app is opened."
+PYTORCH_LOAD_DETAIL = "PyTorch runs AI models on the GPU or the CPU. This happens once each time the app is opened."
 
 
 @contextlib.contextmanager
@@ -278,6 +283,16 @@ class ProgressPanel(ft.Container):
         # On a phone-size window, the timer goes on a line of its own under the title instead (see "set_phone_size"), so the title isn't squeezed into one letter a line.
         self.timer_below_text = ft.Text(color=MUTED_COLOR, size=13, visible=False)
         self.is_phone_size = False
+        # A download from Settings → Storage (or the GPU PyTorch's link here) can be cancelled here too, since it may run while another tab is open (see "show_cancel").
+        self.cancel = None
+        self.cancel_button = ft.TextButton(
+            "Cancel",
+            style=ft.ButtonStyle(
+                color=Nord.TEXT_BRIGHT, shape=Nord.SQUARE, side=Nord.get_focus_border()
+            ),
+            on_click=self.handle_cancel,
+            visible=False,
+        )
         # How far it is, and where the AI model runs: "1 of 1 image · Ran on the Apple M1". Right under the title, with the bar under it.
         self.count_text = ft.Text(color=Nord.TEXT)
         # Anything else under the steps: a download's progress, what a step does, or an error.
@@ -285,6 +300,17 @@ class ProgressPanel(ft.Container):
         self.stages_text = ft.Text(color=MUTED_COLOR, size=12, visible=False)
         self.error_hint_text = ft.Text(
             ERROR_HINT, color=MUTED_COLOR, size=12, visible=False
+        )
+        # Like a warning: a yellow icon and line, so it's noticed without stopping anything.
+        self.gpu_tip_text = ft.Text(color=Nord.YELLOW, expand=True)
+        self.gpu_tip_row = ft.Row(
+            [
+                ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, color=Nord.YELLOW, size=18),
+                self.gpu_tip_text,
+            ],
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+            visible=False,
         )
         self.progress_bar = ft.ProgressBar(
             color=Nord.BLUE, bgcolor=Nord.SURFACE_HIGH, visible=False
@@ -297,11 +323,17 @@ class ProgressPanel(ft.Container):
         self.content = ft.Column(
             controls=[
                 ft.Row(
-                    controls=[self.status_icon, self.title_text, self.timer_text],
+                    controls=[
+                        self.status_icon,
+                        self.title_text,
+                        self.timer_text,
+                        self.cancel_button,
+                    ],
                     spacing=10,
                 ),
                 self.timer_below_text,
                 self.count_text,
+                self.gpu_tip_row,
                 self.progress_bar,
                 self.stages_text,
                 self.status_text,
@@ -337,6 +369,7 @@ class ProgressPanel(ft.Container):
         self.ended_at = None
         # A job that only downloads a model (Settings → Storage → Download) turns this off: the download is the job itself, not a step of its own.
         self.shows_extra_stages = True
+        self.cancel = None
         self.stop_watching_output_folder()
         self.render()
         threading.Thread(target=self.tick, args=(self.started_at,), daemon=True).start()
@@ -355,6 +388,23 @@ class ProgressPanel(ft.Container):
             self.ended_at = time.monotonic()
             self.measure_output()
             print(self.get_timer_text())
+        self.render()
+
+    def show_cancel(self, cancel):
+        """
+        A Cancel button next to the title while the job runs, which calls "cancel" (a download from Settings → Storage).
+        """
+        self.cancel = cancel
+        self.cancel_button.text = "Cancel"
+        self.cancel_button.disabled = False
+        self.render()
+
+    def handle_cancel(self, e):
+        if not self.cancel:
+            return
+        self.cancel()
+        self.cancel_button.text = "Cancelling..."
+        self.cancel_button.disabled = True
         self.render()
 
     def stop_watching_output_folder(self):
@@ -545,7 +595,7 @@ class ProgressPanel(ft.Container):
 
     def get_device_text(self):
         """
-        "Running on the AMD Radeon RX 6700 XT" while a job that uses an AI model runs ("Ran on ..." after it). Nothing for the other jobs.
+        "Running on the GPU (AMD Radeon RX 6700 XT)" while a job that uses an AI model runs ("Ran on ..." after it). Nothing for the other jobs.
         """
         if not self.device or self.state not in (RUNNING, FINISHED):
             return ""
@@ -553,7 +603,7 @@ class ProgressPanel(ft.Container):
 
     def show_count_and_device(self):
         """
-        "1 of 1 image · Ran on the Apple M1", with the chip's name in color: where the AI model runs is at the end of the count's line, so it takes no line of its own.
+        "1 of 1 image · Ran on the GPU (Apple M1)", with the GPU or CPU in color: where the AI model runs is at the end of the count's line, so it takes no line of its own.
         """
         count_text = self.get_count_text()
         device_text = self.get_device_text()
@@ -574,6 +624,38 @@ class ProgressPanel(ft.Container):
             self.count_text.value = count_text
             self.count_text.spans = None
         self.count_text.visible = bool(count_text or device_text)
+
+    def show_gpu_tip(self):
+        """
+        The yellow line while a job runs on the CPU (and after, while it's still shown), when the GPU PyTorch would make it faster: see "gpu_tip".
+        """
+        self.gpu_tip_row.visible = bool(
+            gpu_tip
+            and (self.device or "").startswith("CPU")
+            and self.state in (RUNNING, FINISHED)
+        )
+        if not self.gpu_tip_row.visible:
+            return
+        if self.state == RUNNING:
+            # The other tabs (Settings too) can't be opened while a job runs: the link comes once it's done.
+            self.gpu_tip_text.spans = [
+                ft.TextSpan(
+                    f"{gpu_tip} The GPU PyTorch can be downloaded once this is done."
+                )
+            ]
+            return
+        self.gpu_tip_text.spans = [
+            ft.TextSpan(f"{gpu_tip} "),
+            ft.TextSpan(
+                "Download the GPU PyTorch",
+                style=ft.TextStyle(
+                    decoration=ft.TextDecoration.UNDERLINE, weight=ft.FontWeight.BOLD
+                ),
+                on_click=lambda e: (
+                    open_gpu_pytorch_download and open_gpu_pytorch_download()
+                ),
+            ),
+        ]
 
     def get_count_text(self):
         parts = []
@@ -627,6 +709,7 @@ class ProgressPanel(ft.Container):
         return min(chapters_done / self.chapters, 1)
 
     def render(self):
+        self.cancel_button.visible = bool(self.cancel and self.state == RUNNING)
         self.title_text.value = (
             f"{self.prefix} · {self.title}" if self.prefix else self.title
         )
@@ -659,6 +742,7 @@ class ProgressPanel(ft.Container):
         self.progress_bar.value = self.get_bar_value()
         self.progress_bar.visible = self.state in (RUNNING, FINISHED)
         self.error_hint_text.visible = self.state == FAILED
+        self.show_gpu_tip()
 
         # An icon for the state. While running it doesn't spin: the terminal's title bar already has a spinning ring (the one that's seen when the terminal is closed or shows the Log), and the timer and the bar show it's working.
         self.status_icon.name, self.status_icon.color = {

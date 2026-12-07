@@ -49,6 +49,10 @@ Panel 16 has only "...!", which used to crash the voice-over. It's now skipped a
 
 After this run, Panel-By-Panel got faster (8 lines at a time), and Upscale got about 4× faster (31 s). The download isn't worth speeding up.
 
+## GPU vs CPU in the Windows app (spec 32, Windows PC, 2026-12-06)
+
+Shachou ch. 3's 97 panels into a video with "reading speed" on (Magi reads the text in every panel to time it), the same code on the GPU (RX 6700 XT, the GPU PyTorch) and the CPU (Ryzen 5 7600): **111.4 s on the GPU, 560.4 s on the CPU, about 5× faster.** The same video either way. A video without reading speed, a voice-over or highlighted text boxes doesn't use PyTorch, so it takes the same time on both (and the app doesn't ask about the GPU PyTorch for it).
+
 ## Text order inside a panel (spec 35 C)
 
 The lines in a panel are now read row by row: a bubble comes before what's right below it, and a name caption is read last. This is the order Images to Video highlights and voices them in (and the Pipeline's text). See [spec 35](../specs/35-panels-without-repeats-and-closer-shots.md).

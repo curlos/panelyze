@@ -236,3 +236,26 @@ Each row's panel counts add up to 96: the 97th panel (4,092 px) was left to waif
 - The prediction is about 30 s short at every level up to 4K: loading the model (about 10 s), waifu2x's start-up and clean-up of the big panel, and saving. It's right about the steps between the levels. At 8K it's 25% short: 16× images are huge to resize and save.
 - 720p is only 11% slower than 540p, and 1080p 1.5× faster than 1440p: Shachou's panels are bigger than Eyeshield 21's (middle 695 px against 458 px), so the low levels already need only one pass. On Eyeshield 21 the gaps are bigger (the whole-series table above: 720p ~9 h, 1080p ~14.5 h, 1440p ~25 h).
 - 4K is 1.8× 1440p's time and 8K 7×.
+
+## "Best" on the GPU vs the CPU in the Windows app (spec 32, Windows PC, 2026-12-06)
+
+Shachou ch. 1–3 (73 pages → 241 panels, 240 upscaled), Pages to Panels then "Best" at 1440p, in the built Windows app with the same input: on the GPU (RX 6700 XT, AMD's PyTorch that the app downloads) and on the CPU (Ryzen 5 7600, the PyTorch it comes with).
+
+| | Pages to Panels | "Best" | In all |
+|---|---|---|---|
+| GPU | 37 s | 9.2 min | **9.8 min** |
+| CPU | 74 s | 89.4 min | **90.6 min** |
+| GPU is | 2× faster | 10× faster | 9× faster |
+
+**The results are the same: on the CPU you get the same panels and the same upscaled images, at the same quality, only about 10× slower.** Using the CPU instead of a GPU doesn't lower the quality.
+
+- The panels are the same, byte for byte (all 241).
+- "Best" isn't byte for byte the same (the GPU rounds its numbers a little differently), but for practical purposes it's the same: nobody could tell which is which. Half the panels differ by under 1 out of 255 on average, which can't be seen. The 15 that differ more (up to 12) have a grainy screentone, whose dots land in other places: as sharp and clean either way.
+
+![Two typical panels at full size: GPU, CPU and the difference, almost white](images/gpu-vs-cpu/1-gpu-vs-cpu-typical.webp)
+Two typical panels at full size: the difference column is almost white, so the CPU gives the same result as the GPU.
+
+![The most different panel, zoomed 2× and at reading size: only the grainy screentone's dots moved](images/gpu-vs-cpu/2-gpu-vs-cpu-most-different.webp)
+The most different panel: only the grainy screentone's dots moved, the left jacket and every line are the same. Still the same quality, and the same at reading size.
+
+The app's question before the first job that uses PyTorch ("Use your GPU?") shows these numbers for ch. 3 alone (Pages to Panels 9.3 s vs 26.0 s, "Best" 4.1 vs 40.3 min), with Translate's ([translate.md](translate.md)) and a video's ([video.md](video.md)).
