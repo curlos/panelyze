@@ -124,6 +124,16 @@ def test_settings_and_the_log_say_which_gpu_is_used_and_which_is_skipped(
         "get_this_pcs_build",
         lambda: {"kind": "amd", "chip": "gfx1031", "gpu_name": "AMD Radeon RX 6700 XT"},
     )
+    # As if the GPU PyTorch isn't downloaded: on a PC where it is, importing gui.py or magi.py loads it in the tests too.
+    monkeypatch.setattr(
+        magi_module.sys,
+        "meta_path",
+        [
+            finder
+            for finder in magi_module.sys.meta_path
+            if not isinstance(finder, magi_module.gpu_detection.GpuPytorchFinder)
+        ],
+    )
     # A GPU PyTorch that sees the card but can't run on it: "Not used", not "download it".
     assert "download" not in sentence([(False, 20, "AMD Radeon RX 6700 XT")])
     assert sentence([]) == (
