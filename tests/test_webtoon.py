@@ -4,7 +4,7 @@ import numpy
 import pytest
 
 from tests.fake_pages import drawn_page
-from magi import (
+from panelyze.magi import (
     Magi,
     get_share_inside,
     get_webtoon_safety_net,

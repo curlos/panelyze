@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import download_from_internet_archive as module
-from download_from_internet_archive import (
+from panelyze import download_from_internet_archive as module
+from panelyze.download_from_internet_archive import (
     download_internet_archive_item,
     get_item_identifier,
     pick_comic_file,
@@ -132,7 +132,7 @@ def test_only_internet_archive_item_links_are_accepted():
 def test_the_download_size_is_reported_and_it_can_be_cancelled(monkeypatch):
     import threading
 
-    from utils import DownloadCancelled
+    from panelyze.utils import DownloadCancelled
 
     reports = []
     monkeypatch.setattr(

@@ -5,9 +5,9 @@ import edge_tts
 import pytest
 from PIL import Image
 
-from DrawBoxCoords import DrawBoxCoords
-from TextToSpeech import TextToSpeech
-from VideoCreatorFromImages import VideoCreatorFromImages
+from panelyze.DrawBoxCoords import DrawBoxCoords
+from panelyze.TextToSpeech import TextToSpeech
+from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 from tests.fake_pages import TINY_IMAGE
 
 
@@ -165,7 +165,7 @@ def get_video_creator_with_fake_magi(monkeypatch, highlight=True):
     """
     A video creator whose "Magi" gives fixed results for 2 images and counts how many times it's asked to run.
     """
-    from SpeechTextParser import SpeechTextParser
+    from panelyze.SpeechTextParser import SpeechTextParser
 
     runs = []
     magi_results = [
@@ -285,7 +285,7 @@ def test_without_highlighting_the_saved_results_also_save_reading_the_text(
 def test_numpy_numbers_can_be_saved(tmp_path):
     import numpy
 
-    from VideoCreatorFromImages import get_json_value
+    from panelyze.VideoCreatorFromImages import get_json_value
 
     assert get_json_value(numpy.int64(3)) == 3
     assert get_json_value(numpy.array([1.5, 2.5])) == [1.5, 2.5]
@@ -320,7 +320,7 @@ def test_one_voice_over_line_failing_is_skipped_but_several_in_a_row_stop_the_vi
 def test_a_failed_voice_over_file_that_cant_be_deleted_shows_the_real_error(
     tmp_path, monkeypatch
 ):
-    import VideoCreatorFromImages as module
+    from panelyze import VideoCreatorFromImages as module
 
     video_creator = VideoCreatorFromImages({})
 
@@ -350,7 +350,7 @@ def make_voice_over_video_creator(
     """
     import time
 
-    import VideoCreatorFromImages as module
+    from panelyze import VideoCreatorFromImages as module
 
     video_creator = VideoCreatorFromImages({})
     video_creator.highlight_text_boxes_in_images = highlight
@@ -500,7 +500,7 @@ def test_writing_the_video_shows_how_many_frames_are_written(monkeypatch):
     import itertools
     from types import SimpleNamespace
     import proglog.proglog
-    import VideoCreatorFromImages as video_module
+    from panelyze import VideoCreatorFromImages as video_module
 
     reported = []
     monkeypatch.setattr(
@@ -527,7 +527,7 @@ def test_writing_the_video_shows_how_many_frames_are_written(monkeypatch):
 
 
 def test_a_bubble_in_two_panels_is_only_said_once():
-    from VideoCreatorFromImages import remove_lines_said_in_the_image_before
+    from panelyze.VideoCreatorFromImages import remove_lines_said_in_the_image_before
 
     text = [
         ["Stop the print!", "A call will go through to you."],
@@ -550,7 +550,7 @@ def test_a_bubble_in_two_panels_is_only_said_once():
 
 
 def test_a_bubble_in_two_panels_is_only_in_the_transcript_once(tmp_path):
-    from VideoCreatorFromImages import VideoCreatorFromImages
+    from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 
     late = "Your report is late!"
     nonsense = "Don't give me that early morning nonsense!"
@@ -572,7 +572,7 @@ def test_a_bubble_in_two_panels_is_only_in_the_transcript_once(tmp_path):
 
 
 def test_with_highlighting_a_repeated_bubble_gets_no_frame_and_no_audio():
-    from VideoCreatorFromImages import mark_repeated_lines_as_not_dialogue
+    from panelyze.VideoCreatorFromImages import mark_repeated_lines_as_not_dialogue
 
     late = "Your report is late!"
     nonsense = "Don't give me that early morning nonsense!"
@@ -600,7 +600,7 @@ def test_with_highlighting_a_repeated_bubble_gets_no_frame_and_no_audio():
 
 
 def test_a_bubble_cut_off_by_a_panel_s_edge_is_only_read_where_it_s_whole():
-    from VideoCreatorFromImages import mark_repeated_lines_as_not_dialogue
+    from panelyze.VideoCreatorFromImages import mark_repeated_lines_as_not_dialogue
 
     # Shachou to Sake to Hoshi ch. 8, panels 17 and 18 (Magi's real boxes and reading, after a 2x upscale).
     magi_data = [
@@ -674,7 +674,7 @@ def test_the_transcript_keeps_symbols_where_text_files_are_not_utf8_by_default(
 ):
     import builtins
 
-    import VideoCreatorFromImages as video_module
+    from panelyze import VideoCreatorFromImages as video_module
 
     # Windows' default text encoding (cp1252) can't write "♪".
     monkeypatch.setattr(
@@ -697,7 +697,7 @@ def test_the_transcript_keeps_symbols_where_text_files_are_not_utf8_by_default(
 def test_a_panel_shown_for_less_than_a_second_is_in_the_video(tmp_path, monkeypatch):
     from moviepy import VideoFileClip
 
-    from VideoCreatorFromImages import VideoCreatorFromImages
+    from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 
     images = tmp_path / "panels"
     images.mkdir()
@@ -735,7 +735,7 @@ def test_a_panel_shown_for_less_than_a_second_is_in_the_video(tmp_path, monkeypa
 def test_a_saved_transcript_is_not_reused_for_other_images_or_another_reading_direction(
     tmp_path, monkeypatch
 ):
-    from VideoCreatorFromImages import VideoCreatorFromImages
+    from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 
     images = tmp_path / "panels"
     images.mkdir()
@@ -772,7 +772,7 @@ def test_a_saved_transcript_is_not_reused_for_other_images_or_another_reading_di
 
 
 def test_a_hand_edited_transcript_is_kept_when_it_is_replaced(tmp_path):
-    from VideoCreatorFromImages import VideoCreatorFromImages
+    from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 
     video_creator = VideoCreatorFromImages({})
     transcript = tmp_path / "transcript.txt"
@@ -793,7 +793,7 @@ def test_a_hand_edited_transcript_is_kept_when_it_is_replaced(tmp_path):
 
 
 def test_a_hand_edited_transcript_that_is_used_is_left_as_it_is(tmp_path, monkeypatch):
-    from VideoCreatorFromImages import VideoCreatorFromImages
+    from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 
     images = tmp_path / "panels"
     images.mkdir()

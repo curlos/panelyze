@@ -16,7 +16,7 @@ def run_submit(view, input_directory, output_directory):
 
 
 def test_upscale_4k(make_gui, monkeypatch):
-    from gui_classes import JobView, PipelineView
+    from panelyze.gui_classes import JobView, PipelineView
     for module in (JobView, PipelineView):
         monkeypatch.setattr(module, "open_directory", lambda path: None)
     input_folder = os.path.join(OUT, "1-panels-30-to-49", "Chapter 1")

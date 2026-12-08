@@ -7,15 +7,15 @@ import numpy
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-import translate
-from gui_classes.PipelineView import (
+from panelyze import translate
+from panelyze.gui_classes.PipelineView import (
     PIPELINE_STEPS,
     get_settings_review,
     get_step_output_directory,
 )
-from gui_classes.TranslateView import get_translate_settings
+from panelyze.gui_classes.TranslateView import get_translate_settings
 from tests.fake_gui import get_all_controls
-from utils import READING_DIRECTION_FILE_NAME, DownloadCancelled
+from panelyze.utils import READING_DIRECTION_FILE_NAME, DownloadCancelled
 
 SETTINGS = {
     "engine": "ollama",
@@ -980,7 +980,7 @@ def run_translate_chapter(
     report_progress=lambda **fields: None,
     text_read="おはよう",
 ):
-    import magi
+    from panelyze import magi
 
     requests = []
     monkeypatch.setattr(translate, "get_ollama_gpu_share", lambda model: gpu_share)
@@ -1274,7 +1274,7 @@ def test_a_translation_into_another_language_is_made_again(monkeypatch, tmp_path
 
 
 def test_a_single_chapter_keeps_its_glossary_next_to_it(monkeypatch, tmp_path):
-    from gui_classes import TranslateView as translate_view_module
+    from panelyze.gui_classes import TranslateView as translate_view_module
 
     calls = []
     monkeypatch.setattr(
@@ -1589,7 +1589,7 @@ def test_text_on_the_art_stays_in_its_panel():
 
 def test_text_on_the_art_never_erases_a_bubble_inside_it(monkeypatch, tmp_path):
     # A big box on the art (e.g. a sound effect) drawn around a speech bubble: the art is painted over, the bubble is put back.
-    import magi
+    from panelyze import magi
 
     page = Image.fromarray(
         numpy.random.default_rng(0).integers(0, 150, (600, 800, 3), dtype=numpy.uint8)
@@ -2103,7 +2103,7 @@ def test_a_text_only_model_is_never_sent_the_page_image(monkeypatch):
 def test_the_page_image_checkbox_shows_only_for_models_that_can_see(monkeypatch):
     import flet as ft
     from fake_gui import FakePage
-    from gui_classes import SettingsTranslate
+    from panelyze.gui_classes import SettingsTranslate
 
     monkeypatch.setattr(ft.Control, "update", lambda self, *args, **kwargs: None)
     monkeypatch.setattr(
@@ -2134,7 +2134,7 @@ def test_the_page_image_checkbox_shows_only_for_models_that_can_see(monkeypatch)
 def test_the_model_is_picked_from_a_list_with_no_box_to_type_in(monkeypatch):
     import flet as ft
     from fake_gui import FakePage
-    from gui_classes import SettingsTranslate
+    from panelyze.gui_classes import SettingsTranslate
 
     monkeypatch.setattr(ft.Control, "update", lambda self, *args, **kwargs: None)
     monkeypatch.setattr(
@@ -2175,7 +2175,7 @@ def test_the_model_is_picked_from_a_list_with_no_box_to_type_in(monkeypatch):
 def test_there_is_no_from_language_and_honorifics_are_always_offered(monkeypatch):
     import flet as ft
     from fake_gui import FakePage
-    from gui_classes import SettingsTranslate
+    from panelyze.gui_classes import SettingsTranslate
 
     monkeypatch.setattr(ft.Control, "update", lambda self, *args, **kwargs: None)
     settings = SettingsTranslate.SettingsTranslate(FakePage())
@@ -2219,7 +2219,7 @@ def test_ollama_models_are_recommended_for_the_languages_and_can_be_downloaded_a
     make_gui, monkeypatch
 ):
     import flet as ft
-    from gui_classes import Nord, SettingsTranslate
+    from panelyze.gui_classes import Nord, SettingsTranslate
 
     installed = {translate.PLAMO_8B: 5.3, "llama3:8b": 4.7}
     monkeypatch.setattr(
@@ -2421,7 +2421,7 @@ def test_the_model_manager_still_works_after_switching_translators_and_says_when
     make_gui, monkeypatch
 ):
     import flet as ft
-    from gui_classes import SettingsTranslate
+    from panelyze.gui_classes import SettingsTranslate
 
     gui = make_gui()
     settings = (
@@ -2438,7 +2438,7 @@ def test_the_model_manager_still_works_after_switching_translators_and_says_when
     settings.handle_engine_change(SimpleNamespace(data="ollama"))
     assert tile.visible
 
-    import ollama_setup
+    from panelyze import ollama_setup
 
     monkeypatch.setattr(SettingsTranslate, "list_installed_ollama_models", lambda: None)
     # Installed but closed: a button starts it.
@@ -2489,7 +2489,7 @@ def test_the_model_manager_still_works_after_switching_translators_and_says_when
 def test_magi_looks_harder_for_japanese_text_than_for_english_or_spanish(
     monkeypatch, tmp_path, hayai_reads, threshold
 ):
-    import magi
+    from panelyze import magi
 
     fake_magi = FakeMagi([[160.2, 200, 200, 260]])
     monkeypatch.setattr(magi, "get_magi", lambda: fake_magi)
@@ -2525,7 +2525,7 @@ def test_magi_looks_harder_for_japanese_text_than_for_english_or_spanish(
 def test_a_chapter_mixing_languages_is_read_and_translated_page_by_page(
     monkeypatch, tmp_path, capsys
 ):
-    import magi
+    from panelyze import magi
 
     # At 0.3 the box is elsewhere (on the grey art), so the boxes saved show which threshold each page got.
     fake_magi = FakeMagi([[160.2, 200, 200, 260]], [[500, 400, 560, 440]])
@@ -2758,7 +2758,7 @@ def test_ministral_is_never_picked_and_with_nothing_that_can_run_the_smallest_is
 def test_translate_downloads_a_missing_model_first_and_cancel_stops_it(
     make_gui, monkeypatch
 ):
-    from gui_classes import TranslateView
+    from panelyze.gui_classes import TranslateView
 
     gui = make_gui()
     view = gui.TranslateView
@@ -2818,7 +2818,7 @@ def test_translate_downloads_a_missing_model_first_and_cancel_stops_it(
 def test_automatic_downloads_both_its_models_each_picked_with_the_space_left(
     make_gui, monkeypatch
 ):
-    from gui_classes import TranslateView
+    from panelyze.gui_classes import TranslateView
 
     gui = make_gui()
     view = gui.TranslateView
@@ -2857,7 +2857,7 @@ def test_automatic_downloads_both_its_models_each_picked_with_the_space_left(
 
 
 def test_removing_a_suggested_model_names_it_like_the_list_does(make_gui, monkeypatch):
-    from gui_classes import SettingsTranslate
+    from panelyze.gui_classes import SettingsTranslate
 
     monkeypatch.setattr(
         SettingsTranslate,
@@ -2977,7 +2977,7 @@ def test_the_best_models_are_plamo_for_japanese_pages_into_english_and_page_read
 
 
 def test_on_an_8_gb_computer_the_8_gb_recommendation_comes_first(make_gui, monkeypatch):
-    from gui_classes import SettingsTranslate
+    from panelyze.gui_classes import SettingsTranslate
 
     monkeypatch.setattr(SettingsTranslate, "list_installed_ollama_models", lambda: {})
     monkeypatch.setattr(SettingsTranslate, "get_ram_gb", lambda: 8)
@@ -3020,7 +3020,7 @@ def test_both_model_orders_list_every_suggested_model_once():
 
 
 def test_changing_the_language_switches_back_to_automatic(make_gui, monkeypatch):
-    from gui_classes import Nord, SettingsTranslate
+    from panelyze.gui_classes import Nord, SettingsTranslate
 
     monkeypatch.setattr(SettingsTranslate, "list_installed_ollama_models", lambda: {})
     monkeypatch.setattr(SettingsTranslate, "get_ram_gb", lambda: 16)
@@ -3089,7 +3089,7 @@ def test_the_to_list_is_in_alphabetical_order():
 def test_a_page_that_cant_be_translated_is_kept_as_it_was_and_the_chapter_goes_on(
     monkeypatch, tmp_path
 ):
-    import magi
+    from panelyze import magi
 
     monkeypatch.setattr(translate, "get_ollama_gpu_share", lambda model: None)
     monkeypatch.setattr(magi, "get_magi", lambda: FakeMagi([[160.2, 200, 200, 260]]))
@@ -3196,7 +3196,7 @@ def test_a_page_that_cant_be_translated_is_kept_as_it_was_and_the_chapter_goes_o
 def test_the_job_stops_at_once_when_the_translator_cant_be_reached(
     monkeypatch, tmp_path, error
 ):
-    import magi
+    from panelyze import magi
 
     monkeypatch.setattr(translate, "get_ollama_gpu_share", lambda model: None)
     monkeypatch.setattr(magi, "get_magi", lambda: FakeMagi([[160.2, 200, 200, 260]]))
@@ -3239,7 +3239,7 @@ def test_a_slow_or_failed_answer_only_skips_its_page():
 def test_a_failed_second_ask_for_an_empty_bubble_keeps_the_first_answer(
     monkeypatch, tmp_path
 ):
-    import magi
+    from panelyze import magi
 
     monkeypatch.setattr(translate, "get_ollama_gpu_share", lambda model: None)
     monkeypatch.setattr(magi, "get_magi", lambda: FakeMagi([[160.2, 200, 200, 260]]))
@@ -3268,7 +3268,7 @@ def test_a_failed_second_ask_for_an_empty_bubble_keeps_the_first_answer(
 
 
 def test_the_finished_line_says_which_pages_were_kept_as_they_were():
-    from gui_classes.TranslateView import TranslateView
+    from panelyze.gui_classes.TranslateView import TranslateView
 
     # A stand-in for the tab, with only what "get_finished_text" uses.
     view = cast(
@@ -3445,7 +3445,7 @@ def test_the_status_line_shows_the_tokens_and_cost_so_far_after_every_page(
         return json.dumps({"lines": {"1": "Morning."}, "new_glossary": []})
 
     monkeypatch.setattr(translate, "get_ollama_gpu_share", lambda model: None)
-    import magi
+    from panelyze import magi
 
     monkeypatch.setattr(magi, "get_magi", lambda: FakeMagi([[160.2, 200, 200, 260]]))
     monkeypatch.setattr(
@@ -3544,7 +3544,7 @@ def test_ollama_not_running_is_remembered_for_a_second(monkeypatch):
     assert len(asked) == 2
 
     # Once Ollama answers (just started), it's asked again at once.
-    import ollama_gpu
+    from panelyze import ollama_gpu
 
     monkeypatch.setattr(
         requests,
@@ -3559,8 +3559,8 @@ def test_ollama_not_running_is_remembered_for_a_second(monkeypatch):
 
 def test_translate_s_models_are_unloaded_when_a_translation_ends(make_gui, monkeypatch):
     # Ollama would keep a model in memory (up to 13 GB) for 5 minutes after the last page: it's freed as soon as the job ends, finished or not.
-    from gui_classes import TranslateView as translate_view_module
-    from gui_classes.JobView import JobView
+    from panelyze.gui_classes import TranslateView as translate_view_module
+    from panelyze.gui_classes.JobView import JobView
 
     gui = make_gui()
     view = gui.TranslateView
@@ -3658,7 +3658,7 @@ def test_unloading_asks_ollama_to_free_each_model_even_if_one_fails(
 def test_a_computer_with_little_ram_is_told_about_the_cloud_translators(
     make_gui, monkeypatch, ram_gb, expected
 ):
-    from gui_classes import SettingsTranslate
+    from panelyze.gui_classes import SettingsTranslate
 
     monkeypatch.setattr(SettingsTranslate, "get_ram_gb", lambda: ram_gb)
     settings = make_gui().TranslateView.pick_input_output_directories_container.settings_container

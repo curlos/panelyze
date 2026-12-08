@@ -238,7 +238,7 @@ def make_test_inputs(root, real_pages_folder=None):
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    import default_settings
+    from panelyze import default_settings
 
     root = os.path.join(
         default_settings.DEV_OUTPUT_FOLDER or default_settings.PANELYZE_FOLDER,

@@ -9,15 +9,15 @@ import pytest
 
 import flet as ft
 
-import default_settings
-from gui_classes.ProgressPanel import get_download_detail
-import janai
-import ollama_setup
-import storage
-import utils
-from storage import get_hugging_face_cache as real_get_hugging_face_cache
-from storage import get_output_directory as real_get_output_directory
-from storage import get_panelyze_folder as real_get_panelyze_folder
+from panelyze import default_settings
+from panelyze.gui_classes.ProgressPanel import get_download_detail
+from panelyze import janai
+from panelyze import ollama_setup
+from panelyze import storage
+from panelyze import utils
+from panelyze.storage import get_hugging_face_cache as real_get_hugging_face_cache
+from panelyze.storage import get_output_directory as real_get_output_directory
+from panelyze.storage import get_panelyze_folder as real_get_panelyze_folder
 from tests.fake_gui import (
     get_all_box,
     get_boxes,
@@ -213,7 +213,7 @@ def test_deleting_magi_only_deletes_its_own_folders_in_the_hugging_face_cache():
 
 
 def test_the_magi_link_and_panels_model_are_the_same_as_magis():
-    import magi
+    from panelyze import magi
 
     assert storage.MAGI_PAGE_URL == magi.MAGI_MODEL_PAGE_URL
     assert storage.MAGI_MODEL_REVISION == magi.MAGI_MODEL_REVISION
@@ -226,7 +226,7 @@ def test_the_magi_link_and_panels_model_are_the_same_as_magis():
 
 
 def test_a_download_shows_how_much_is_done(tmp_path, monkeypatch):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     class FakeResponse:
         headers = {"Content-Length": str(3_000_000)}
@@ -272,7 +272,7 @@ def test_a_download_shows_how_much_is_done(tmp_path, monkeypatch):
 
 
 def test_a_failed_download_stops_saying_it_is_downloading(tmp_path, monkeypatch):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     class BrokenResponse:
         headers = {"Content-Length": str(3_000_000)}
@@ -505,7 +505,7 @@ def test_download_runs_as_a_job_and_shows_its_error(make_gui):
 
 
 def test_a_download_by_another_library_shows_how_much_is_done(tmp_path, monkeypatch):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     reported = []
     monkeypatch.setattr(
@@ -526,7 +526,7 @@ def test_a_download_by_another_library_shows_how_much_is_done(tmp_path, monkeypa
 
 
 def test_nothing_is_said_when_the_model_was_already_downloaded(tmp_path, monkeypatch):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     reported = []
     monkeypatch.setattr(
@@ -541,8 +541,8 @@ def test_nothing_is_said_when_the_model_was_already_downloaded(tmp_path, monkeyp
 
 
 def test_the_emotion_model_is_listed_and_only_its_own_folder_is_deleted():
-    import EmotionAnalyzer
-    from EmotionAnalyzer import EMOTION_CACHE_FOLDER
+    from panelyze import EmotionAnalyzer
+    from panelyze.EmotionAnalyzer import EMOTION_CACHE_FOLDER
 
     cache = storage.get_hugging_face_cache()
     row = storage.get_emotion_row()
@@ -571,7 +571,7 @@ def test_the_emotion_model_is_listed_and_only_its_own_folder_is_deleted():
 
 
 def test_translates_reading_models_are_listed_and_only_their_own_folders_are_deleted():
-    import translate
+    from panelyze import translate
 
     cache = storage.get_hugging_face_cache()
     rows = {
@@ -607,8 +607,8 @@ def test_translates_reading_models_are_listed_and_only_their_own_folders_are_del
 def test_a_reading_model_is_downloaded_as_a_step_only_the_first_time(monkeypatch):
     import contextlib
 
-    import translate
-    from gui_classes import ProgressPanel
+    from panelyze import translate
+    from panelyze.gui_classes import ProgressPanel
 
     stages = []
 
@@ -719,7 +719,7 @@ def use_ollama_models(monkeypatch, installed):
     """
     What Ollama says it has (None: not running). Every Ollama call is faked: no test reaches the real Ollama or its models.
     """
-    import translate
+    from panelyze import translate
 
     monkeypatch.setattr(translate, "list_installed_ollama_models", lambda: installed)
 
@@ -727,7 +727,7 @@ def use_ollama_models(monkeypatch, installed):
 def test_every_suggested_ollama_model_is_listed_with_the_other_downloaded_ones(
     monkeypatch,
 ):
-    import translate
+    from panelyze import translate
 
     use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3, "llama3:8b": 4.7})
     rows = [
@@ -773,7 +773,7 @@ def test_every_suggested_ollama_model_is_listed_with_the_other_downloaded_ones(
 def test_storage_starts_or_installs_ollama_when_it_isnt_running(
     make_gui, monkeypatch, app, command, platform, status, button
 ):
-    import ollama_setup
+    from panelyze import ollama_setup
 
     use_ollama_models(monkeypatch, None)
     monkeypatch.setattr(ollama_setup, "find_ollama_app", lambda: app)
@@ -802,7 +802,7 @@ def test_storage_starts_or_installs_ollama_when_it_isnt_running(
 def test_an_ollama_model_too_big_for_this_computer_says_why_it_cant_be_downloaded(
     make_gui, monkeypatch
 ):
-    import translate
+    from panelyze import translate
 
     use_ollama_models(monkeypatch, {})
     monkeypatch.setattr(translate, "get_ram_gb", lambda: 8)
@@ -813,7 +813,7 @@ def test_an_ollama_model_too_big_for_this_computer_says_why_it_cant_be_downloade
 
 
 def test_ollama_models_show_their_sizes_and_total(make_gui, monkeypatch):
-    import translate
+    from panelyze import translate
 
     use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3, "llama3:8b": 4.7})
     # Enough RAM for every model, whatever the computer running the tests has (GitHub's Macs have 7 GB, which would show the 16 GB models as too big).
@@ -839,7 +839,7 @@ def test_ollama_models_show_their_sizes_and_total(make_gui, monkeypatch):
 def test_uninstalling_an_ollama_model_asks_first_and_goes_through_ollama(
     make_gui, monkeypatch
 ):
-    import translate
+    from panelyze import translate
 
     use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3})
     removed = []
@@ -886,7 +886,7 @@ def test_uninstalling_another_ollama_model_says_panelyze_cant_download_it_again(
 def test_an_ollama_model_downloads_with_progress_and_can_be_cancelled(
     make_gui, monkeypatch
 ):
-    import translate
+    from panelyze import translate
 
     use_ollama_models(monkeypatch, {})
     gui, section = open_storage(make_gui)
@@ -928,8 +928,8 @@ REAL_OPEN_OLLAMA_UNINSTALLER = ollama_setup.open_ollama_uninstaller
 
 
 def test_ollama_itself_is_counted_in_its_groups_total(make_gui, monkeypatch, tmp_path):
-    import ollama_setup
-    import translate
+    from panelyze import ollama_setup
+    from panelyze import translate
 
     # A 500-byte model and a 100-byte Ollama.
     use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5e-7})
@@ -945,8 +945,8 @@ def test_ollama_itself_is_counted_in_its_groups_total(make_gui, monkeypatch, tmp
 def test_ollama_itself_can_be_uninstalled_with_its_own_uninstaller(
     make_gui, monkeypatch, tmp_path
 ):
-    import ollama_setup
-    import translate
+    from panelyze import ollama_setup
+    from panelyze import translate
 
     use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3})
     (tmp_path / "ollama app.exe").write_bytes(b"x" * 100)
@@ -996,8 +996,8 @@ def test_ollama_itself_can_be_uninstalled_with_its_own_uninstaller(
 def test_ollama_without_its_uninstaller_has_no_uninstall_button(
     make_gui, monkeypatch, tmp_path, platform, app, can_delete, said
 ):
-    import ollama_setup
-    import translate
+    from panelyze import ollama_setup
+    from panelyze import translate
 
     use_ollama_models(monkeypatch, {translate.PLAMO_8B: 5.3})
     monkeypatch.setattr(ollama_setup.sys, "platform", platform)
@@ -1016,7 +1016,7 @@ def test_ollama_without_its_uninstaller_has_no_uninstall_button(
 def test_storage_refreshes_once_ollamas_uninstaller_has_removed_it(
     make_gui, monkeypatch
 ):
-    import ollama_setup
+    from panelyze import ollama_setup
 
     gui, section = open_storage(make_gui)
     still_installed = iter([True, False])
@@ -1035,7 +1035,7 @@ def test_storage_refreshes_once_ollamas_uninstaller_has_removed_it(
 
 
 def storage_section_class():
-    from gui_classes.StorageSection import StorageSection
+    from panelyze.gui_classes.StorageSection import StorageSection
 
     return StorageSection
 
@@ -1113,7 +1113,7 @@ def use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch):
     deleted = []
     monkeypatch.setattr(storage, "delete_paths", lambda row: deleted.append(row.name))
     # Not waiting for Ollama's (pretend) uninstaller to finish.
-    from gui_classes.StorageSection import StorageSection
+    from panelyze.gui_classes.StorageSection import StorageSection
 
     monkeypatch.setattr(
         StorageSection, "refresh_when_ollama_is_gone", lambda self: None
@@ -1175,7 +1175,7 @@ def test_escape_closes_delete_everything_without_deleting(
 def test_delete_everything_restarts_for_the_gpu_pytorch(
     make_gui, monkeypatch, tmp_path
 ):
-    import gpu_detection
+    from panelyze import gpu_detection
 
     deleted, _ = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
     # As if the delete wrote the GPU PyTorch's "delete it at the next start" marker.
@@ -1194,7 +1194,7 @@ def test_delete_everything_restarts_for_the_gpu_pytorch(
 def test_delete_everything_carries_on_past_one_that_fails(
     make_gui, monkeypatch, tmp_path
 ):
-    import gpu_detection
+    from panelyze import gpu_detection
 
     deleted, _ = use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)
     marker = tmp_path / "remove-gpu-pytorch"
@@ -1305,7 +1305,7 @@ def test_delete_everything_is_off_with_nothing_to_delete_or_during_a_job(
 def test_delete_and_restart_restarts_even_if_translates_list_fails_to_redraw(
     make_gui, monkeypatch, tmp_path
 ):
-    import gpu_detection
+    from panelyze import gpu_detection
 
     # Seen in the built app (2026-12-07): Flet sometimes fails to redraw Translate's Ollama models after a delete or download, and Panelyze said "Restarting" but didn't.
     use_model_rows(monkeypatch, tmp_path, with_gpu_pytorch=True)

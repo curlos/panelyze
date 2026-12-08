@@ -1,6 +1,6 @@
 import os
 
-from copy_panels_to_one_level_directory import (
+from panelyze.copy_panels_to_one_level_directory import (
     copy_panels_to_one_level_directory,
     extract_panel_num,
 )

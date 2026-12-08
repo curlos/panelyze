@@ -25,8 +25,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 import numpy
 from PIL import Image, ImageDraw, ImageFont
 
-from default_settings import DEV_OUTPUT_FOLDER
-from magi import (
+from panelyze.default_settings import DEV_OUTPUT_FOLDER
+from panelyze.magi import (
     Magi,
     get_overlap_area,
     LOST_CHARACTER_MIN_SIZE,
@@ -34,7 +34,7 @@ from magi import (
     get_share_covered,
     get_text_problems,
 )
-from utils import list_images
+from panelyze.utils import list_images
 
 CHECKS = os.path.join(DEV_OUTPUT_FOLDER, "checks")
 DOWNLOADS = os.path.join(DEV_OUTPUT_FOLDER, "Downloads")
@@ -286,7 +286,7 @@ def draw_webtoon_changes(before, after, name, setting):
     """
     Spec 28: for every image of a webtoon that's new (a joined panel, or a piece left as its own image), the part of the strip around it, before | after, in <checks>/28/.
     """
-    from magi import join_webtoon_strip
+    from panelyze.magi import join_webtoon_strip
 
     before_panels, after_panels = (
         before["pages"][0]["panels"],

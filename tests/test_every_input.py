@@ -11,10 +11,10 @@ import pytest
 import requests
 from PIL import Image
 
-import download_from_internet_archive as internet_archive_module
-import utils
-from gui_classes import MangaDexDownloaderView
-from gui_classes.MangaDexDownloaderView import get_downloader
+from panelyze import download_from_internet_archive as internet_archive_module
+from panelyze import utils
+from panelyze.gui_classes import MangaDexDownloaderView
+from panelyze.gui_classes.MangaDexDownloaderView import get_downloader
 from tests.fake_gui import fake_event, get_shown_text, wait_for_thumbnails
 from tests.make_test_inputs import PAGE_COUNT, get_page_color, make_test_inputs
 from tests.test_download_pages_from_url import fake_internet, make_image_bytes
@@ -559,7 +559,7 @@ def test_a_finished_internet_archive_download_opens_its_folder_in_finder(
 def test_a_finished_chapter_download_opens_its_folder_and_fills_in_panel_by_panel(
     make_gui, tmp_path, monkeypatch, downloader, url
 ):
-    from utils import DownloadSummary
+    from panelyze.utils import DownloadSummary
 
     opened = watch_finder(monkeypatch)
     gui = make_gui()
@@ -593,7 +593,7 @@ def test_a_finished_chapter_download_opens_its_folder_and_fills_in_panel_by_pane
 def test_nothing_opens_in_finder_when_a_download_did_not_give_anything(
     make_gui, tmp_path, monkeypatch, outcome
 ):
-    from utils import DownloadCancelled
+    from panelyze.utils import DownloadCancelled
 
     opened = watch_finder(monkeypatch)
 
@@ -615,14 +615,14 @@ def test_nothing_opens_in_finder_when_a_download_did_not_give_anything(
 def test_the_pipeline_does_not_open_finder_in_the_middle_of_a_run(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import PipelineView
+    from panelyze.gui_classes import PipelineView
 
     opened = watch_finder(monkeypatch)
     pipeline_opened = []
     monkeypatch.setattr(PipelineView, "open_directory", pipeline_opened.append)
 
     def download(url, output_directory, *arguments):
-        from utils import DownloadSummary
+        from panelyze.utils import DownloadSummary
 
         folder = os.path.join(output_directory, "Absolute Batman")
         os.makedirs(folder)
@@ -642,7 +642,7 @@ def test_the_pipeline_does_not_open_finder_in_the_middle_of_a_run(
 
 
 def test_the_mangadex_downloader_does_not_open_finder_by_itself(tmp_path, monkeypatch):
-    import download_from_mangadex as module
+    from panelyze import download_from_mangadex as module
     from tests.test_mangadex_folders import (
         MANGA_ID,
         fake_mangadex_api,
@@ -778,7 +778,8 @@ def test_a_pipeline_copies_a_web_page_from_the_download_tabs_folder_instead_of_d
     # The Download tab's folder is the library; a Pipeline's Download step saves somewhere else.
     pipeline_folder = tmp_path / "Pipeline" / "1-downloads"
     monkeypatch.setattr(
-        "default_settings.get_output_directory", lambda storage, key: str(downloads)
+        "panelyze.default_settings.get_output_directory",
+        lambda storage, key: str(downloads),
     )
 
     summary = MangaDexDownloaderView.download_web_page(
@@ -836,7 +837,8 @@ def test_a_pipeline_copies_an_internet_archive_comic_from_the_download_tabs_fold
     requested_before = len(requested_urls)
     pipeline_folder = tmp_path / "Pipeline" / "1-downloads"
     monkeypatch.setattr(
-        "default_settings.get_output_directory", lambda storage, key: str(downloads)
+        "panelyze.default_settings.get_output_directory",
+        lambda storage, key: str(downloads),
     )
 
     summary = MangaDexDownloaderView.download_from_internet_archive(
@@ -855,7 +857,8 @@ def test_nothing_is_copied_when_the_folders_are_the_same_or_replacing_is_asked_f
     gui, downloads, panel = download_in_the_tab(make_gui, tmp_path, PAGE_URL)
     storage = gui.page.client_storage
     monkeypatch.setattr(
-        "default_settings.get_output_directory", lambda storage, key: str(downloads)
+        "panelyze.default_settings.get_output_directory",
+        lambda storage, key: str(downloads),
     )
 
     assert utils.get_library_directory(str(downloads), storage) is None

@@ -1,7 +1,7 @@
 import numpy
 import pytest
 
-from magi import (
+from panelyze.magi import (
     bring_back_lost_panels,
     get_gray_page,
     get_grown_panels,

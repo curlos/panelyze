@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from gui_classes import AppOutput as app_output_module
-from gui_classes.AppOutput import AppOutput, AppOutputStream
+from panelyze.gui_classes import AppOutput as app_output_module
+from panelyze.gui_classes.AppOutput import AppOutput, AppOutputStream
 
 
 class FakeListView:
@@ -124,7 +124,7 @@ def test_no_lines_are_lost_when_several_threads_print(app_output):
 
 
 def test_app_messages_also_go_to_the_log(app_output):
-    from utils import add_line_to_terminal_output_list_view
+    from panelyze.utils import add_line_to_terminal_output_list_view
 
     add_line_to_terminal_output_list_view(None, "ERROR: something broke", color="red")
 
@@ -133,7 +133,7 @@ def test_app_messages_also_go_to_the_log(app_output):
 
 
 def test_tool_output_is_streamed_once_with_progress_as_one_line(app_output):
-    from utils import ProcessManager
+    from panelyze.utils import ProcessManager
 
     command = [
         sys.executable,
@@ -163,7 +163,7 @@ def test_the_app_terminal_keeps_only_the_newest_lines(app_output, monkeypatch):
 
 
 def test_each_start_rotates_the_logs_so_panelyze_log_is_only_this_run(tmp_path):
-    from gui_classes.AppOutput import open_log_file
+    from panelyze.gui_classes.AppOutput import open_log_file
 
     log_file_path = tmp_path / "panelyze.log"
     for run in range(1, 13):
@@ -190,7 +190,7 @@ def test_a_log_that_can_t_be_moved_leaves_every_log_as_it_was_and_this_run_is_ad
 ):
     import os
 
-    from gui_classes import AppOutput
+    from panelyze.gui_classes import AppOutput
 
     logs = {
         "panelyze.log": "the run before\n",
@@ -227,7 +227,7 @@ def test_a_log_that_can_t_be_moved_leaves_every_log_as_it_was_and_this_run_is_ad
 
 
 def test_a_link_in_a_line_from_the_app_can_be_clicked(tmp_path):
-    from gui_classes.AppOutput import AppOutput
+    from panelyze.gui_classes.AppOutput import AppOutput
 
     app_output = AppOutput(FakeListView(), str(tmp_path / "panelyze.log"))
     app_output.original_stdout = None

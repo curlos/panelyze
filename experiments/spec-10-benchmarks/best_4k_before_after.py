@@ -3,7 +3,7 @@ import os, sys, time
 sys.path.insert(0, os.getcwd())
 import numpy
 from PIL import Image
-import janai, utils
+from panelyze import janai, utils
 
 panels = os.path.expanduser(r"~/Documents/Panelyze/10-amd-gaming-pc/Panel-By-Panel/absolute batman/Chapter_1_Absolute Batman, Vol. 1 The Zoo")
 out = os.path.expanduser(r"~/Documents/Panelyze/10-amd-gaming-pc/benchmark-absolute-batman-ch1-best-4k")

@@ -11,9 +11,9 @@ import pytest
 from moviepy import AudioClip, AudioFileClip, VideoFileClip
 from PIL import Image
 
-from default_settings import DEFAULT_SETTINGS
-from SpeechTextParser import SpeechTextParser
-from VideoCreatorFromImages import VideoCreatorFromImages
+from panelyze.default_settings import DEFAULT_SETTINGS
+from panelyze.SpeechTextParser import SpeechTextParser
+from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 
 # What "Magi" reads on the two test panels: 5 words, then 10 words (at 150 words a minute, 2 s and 4 s).
 PANEL_TEXT = [
@@ -316,7 +316,7 @@ def test_a_panel_without_text_shows_for_the_minimum_time(tmp_path, monkeypatch):
 
 
 def test_the_text_box_look(tmp_path):
-    from DrawBoxCoords import DrawBoxCoords
+    from panelyze.DrawBoxCoords import DrawBoxCoords
 
     image_path = tmp_path / "panel_1.png"
     Image.new("RGB", (400, 400), "white").save(image_path)
@@ -347,7 +347,7 @@ def test_the_text_box_look(tmp_path):
 
 @pytest.mark.parametrize("border_style", ["solid", "dotted", "dashed", "dashdot"])
 def test_every_border_style_draws_a_border(tmp_path, border_style):
-    from DrawBoxCoords import DrawBoxCoords
+    from panelyze.DrawBoxCoords import DrawBoxCoords
 
     image_path = tmp_path / "panel_1.png"
     Image.new("RGB", (400, 400), "white").save(image_path)
@@ -410,7 +410,7 @@ def test_the_settings_are_read_from_the_saved_settings():
 
 def test_a_pause_between_the_lines_of_a_panel(tmp_path, monkeypatch):
     # "Pause between lines" (azure_break_time_between_text): silence between each line, for Edge too.
-    from TextToSpeech import TextToSpeech
+    from panelyze.TextToSpeech import TextToSpeech
 
     tts = TextToSpeech({"azure_break_time_between_text": "1"})
 

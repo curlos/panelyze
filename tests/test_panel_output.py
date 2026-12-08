@@ -5,7 +5,7 @@ from typing import Any, cast
 import pytest
 
 from tests.fake_pages import drawn_page
-from magi import Magi
+from panelyze.magi import Magi
 from tests.fake_gui import fake_event
 from tests.fake_pages import TINY_IMAGE
 
@@ -120,7 +120,7 @@ def test_the_pipeline_always_saves_panels_together(make_gui, tmp_path, monkeypat
     group_by_page_used = []
 
     monkeypatch.setattr(
-        "magi.get_magi",
+        "panelyze.magi.get_magi",
         lambda: type(
             "FakeMagi",
             (),
@@ -155,7 +155,7 @@ def test_panels_grouped_by_page_are_also_saved_as_a_comic_file(
     gui.page.client_storage.set("group_panels_by_page", True)
     magi = get_magi_with_fake_panels(monkeypatch)
     monkeypatch.setattr(
-        "magi.get_magi",
+        "panelyze.magi.get_magi",
         lambda: SimpleNamespace(
             get_panels_for_chapter=lambda image_folder, output_directory, **kwargs: (
                 magi.get_panels_using_local_cpu(
@@ -200,7 +200,7 @@ def test_panel_by_panel_also_saves_a_comic_file_when_turned_on(
     gui.page.client_storage.set("save_as_cbz", "full")
     magi = get_magi_with_fake_panels(monkeypatch)
     monkeypatch.setattr(
-        "magi.get_magi",
+        "panelyze.magi.get_magi",
         lambda: SimpleNamespace(
             get_panels_for_chapter=lambda image_folder, output_directory, **kwargs: (
                 magi.get_panels_using_local_cpu(
@@ -259,7 +259,7 @@ def test_the_comic_file_setting_is_in_the_app_settings(make_gui):
 def test_show_full_characters_is_off_by_default_and_is_passed_to_magi(
     make_gui, tmp_path, monkeypatch
 ):
-    import magi as magi_module
+    from panelyze import magi as magi_module
 
     gui = make_gui()
     view = gui.MagiPanelByPanelView
@@ -291,7 +291,7 @@ def test_show_full_characters_is_off_by_default_and_is_passed_to_magi(
 def test_skip_side_text_is_off_by_default_and_its_checkbox_is_passed_to_magi(
     make_gui, tmp_path, monkeypatch
 ):
-    import magi as magi_module
+    from panelyze import magi as magi_module
 
     gui = make_gui()
     view = gui.MagiPanelByPanelView
@@ -323,7 +323,7 @@ def test_skip_side_text_is_off_by_default_and_its_checkbox_is_passed_to_magi(
 def test_split_tall_panels_is_on_by_default_and_its_checkbox_is_passed_to_magi(
     make_gui, tmp_path, monkeypatch
 ):
-    import magi as magi_module
+    from panelyze import magi as magi_module
 
     gui = make_gui()
     view = gui.MagiPanelByPanelView
@@ -355,7 +355,7 @@ def test_split_tall_panels_is_on_by_default_and_its_checkbox_is_passed_to_magi(
 def test_split_tall_panels_decides_whether_panels_are_split(
     tmp_path, monkeypatch, split_tall_panels, panel_count
 ):
-    import magi as magi_module
+    from panelyze import magi as magi_module
 
     # Every panel "is tall" here and splits in two.
     monkeypatch.setattr(
@@ -384,7 +384,7 @@ def test_a_chapter_already_split_into_panels_is_skipped_until_something_changes(
         )
 
     monkeypatch.setattr(
-        "magi.get_magi",
+        "panelyze.magi.get_magi",
         lambda: SimpleNamespace(get_panels_for_chapter=get_panels_for_chapter),
     )
     chapter = tmp_path / "Manga" / "Ch 1"
@@ -438,7 +438,7 @@ def test_the_result_line_says_when_chapters_were_already_split(
     view = gui.MagiPanelByPanelView
     magi = get_magi_with_fake_panels(monkeypatch)
     monkeypatch.setattr(
-        "magi.get_magi",
+        "panelyze.magi.get_magi",
         lambda: SimpleNamespace(
             get_panels_for_chapter=lambda image_folder, output_directory, selected_input_directory, **kwargs: (
                 magi.get_panels_using_local_cpu(
@@ -483,7 +483,7 @@ def test_the_result_line_says_when_chapters_were_already_split(
 def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes.WrappingCheckbox import WrappingCheckbox
+    from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
     from tests.fake_gui import get_all_controls
 
     gui = make_gui()
@@ -492,7 +492,7 @@ def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
     directories.output_directory = str(tmp_path / "out")
     magi = get_magi_with_fake_panels(monkeypatch)
     monkeypatch.setattr(
-        "magi.get_magi",
+        "panelyze.magi.get_magi",
         lambda: SimpleNamespace(
             get_panels_for_chapter=lambda image_folder, output_directory, selected_input_directory, **kwargs: (
                 magi.get_panels_using_local_cpu(
@@ -569,7 +569,7 @@ def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
 def test_panel_by_panel_shows_its_stages_finding_then_saving_the_panels(
     tmp_path, monkeypatch
 ):
-    import gui_classes.ProgressPanel as progress_module
+    import panelyze.gui_classes.ProgressPanel as progress_module
 
     reported = []
     monkeypatch.setattr(

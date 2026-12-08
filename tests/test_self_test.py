@@ -1,7 +1,7 @@
 import pytest
 
-import janai
-import self_test
+from panelyze import janai
+from panelyze import self_test
 
 
 @pytest.mark.skipif(
@@ -76,7 +76,7 @@ def test_the_window_app_check_fails_when_the_window_app_is_still_named_flet(
     import plistlib
     import sys
 
-    import utils
+    from panelyze import utils
 
     # Like "flet pack" in Flet 0.25.2, which skipped renaming Flet's window app, so the Dock showed a second "Flet" icon.
     resources = tmp_path / "Panelyze.app" / "Contents" / "Resources"
@@ -113,7 +113,7 @@ def test_the_matplotlib_cache_check_fails_when_the_cache_is_a_new_folder_each_ti
 ):
     import matplotlib
 
-    import utils
+    from panelyze import utils
 
     # Like PyInstaller's own setting: a new, empty folder each time the app opens.
     monkeypatch.setattr(utils, "is_running_as_packaged_app", lambda: True)

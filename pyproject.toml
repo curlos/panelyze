@@ -18,4 +18,4 @@ ignore = ["B905", "B010"]
 # The packaged app checks how it was started ("--run-mangadex", "--self-test") before importing the rest of the app.
 "gui.py" = ["E402"]
 # The downloaded GPU PyTorch is set up (see "use_gpu_pytorch_if_installed") before it imports torch.
-"magi.py" = ["E402"]
+"panelyze/magi.py" = ["E402"]

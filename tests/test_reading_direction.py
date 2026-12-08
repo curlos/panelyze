@@ -1,6 +1,6 @@
 import pytest
 
-from magi import (
+from panelyze.magi import (
     Magi,
     get_mirrored_boxes,
     get_saved_reading_direction,
@@ -9,7 +9,7 @@ from magi import (
     reorder_page_result_left_to_right,
 )
 from tests.fake_pages import drawn_page
-from utils import READING_DIRECTION_FILE_NAME
+from panelyze.utils import READING_DIRECTION_FILE_NAME
 
 # A 1000x1000 page with 4 panels in a 2x2 grid.
 TOP_LEFT = [0, 0, 490, 490]

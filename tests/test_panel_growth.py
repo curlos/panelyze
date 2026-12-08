@@ -1,4 +1,4 @@
-from magi import get_grown_panels
+from panelyze.magi import get_grown_panels
 
 # Two 100x100 panels, one above the other, with a 10 px gutter.
 TOP_PANEL = [0, 0, 100, 100]

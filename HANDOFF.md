@@ -43,7 +43,7 @@ The context of a long working session (Nov 18–19, 2026) on Panelyze, so a new 
 ## State of the repo
 - HEAD is `ed0fbb5`. **Everything below is uncommitted** (see `git status`).
 
-### Speed: Magi ([magi.py](magi.py))
+### Speed: Magi ([panelyze/magi.py](panelyze/magi.py))
 - **GPU:** `get_device()` picks the Mac GPU (mps), then CUDA, then the CPU. `PYTORCH_ENABLE_MPS_FALLBACK=1` is set before torch is imported. On a GPU `RuntimeError`, `run_with_cpu_fallback` moves the model to the CPU and runs again. This applies to both the full and the panels-only model.
 - **Dialogue only:** `find_and_read_dialogue` reads only the `is_essential_text` boxes and puts `""` for the others, so `ocr` stays the same length as `texts`.
 - **Batch sizes:** `FIND_TEXT_BATCH_SIZE = 1`; `READ_TEXT_BATCH_SIZE = 8`. `read_text_in_parts` reads exactly 8 lines per call (a page's lines can be split between calls), so the progress counts lines without slowing down.
@@ -59,14 +59,14 @@ The context of a long working session (Nov 18–19, 2026) on Panelyze, so a new 
 - **Images to Video** (`get_panel_text`) uses it when the number of lines matches the number of images, so Magi doesn't run again.
 - `PipelineView.video_will_use_text_read_by_panel_by_panel` decides when; the review line says so. **There's no checkbox:** the user found one confusing and it was removed.
 
-### Speed: video ([VideoCreatorFromImages.py](VideoCreatorFromImages.py))
+### Speed: video ([panelyze/VideoCreatorFromImages.py](panelyze/VideoCreatorFromImages.py))
 - **Voice-over 4 lines at a time:** `ThreadPoolExecutor`. The failure counter is locked, and a stop `Event` keeps waiting lines from being tried after "3 failures in a row".
 - `concatenate_videoclips(method="chain")`.
-- Lines with nothing speakable ("!", "...") are skipped (in TextToSpeech.py, from earlier work).
+- Lines with nothing speakable ("!", "...") are skipped (in panelyze/TextToSpeech.py, from earlier work).
 - `MAGI_DATA_FILE_NAME` caching from earlier.
 - **Default changes:** `minimum_image_duration` is now 3. The **Video Resolution** is now a dropdown (360/480/720/1080/1440/2160) in `SettingsImagesToVideo.py`.
 
-### Upscale ([waifu2x.py](waifu2x.py), [gui_classes/UpscaleImagesView.py](gui_classes/UpscaleImagesView.py), [janai.py](janai.py))
+### Upscale ([panelyze/waifu2x.py](panelyze/waifu2x.py), [panelyze/gui_classes/UpscaleImagesView.py](panelyze/gui_classes/UpscaleImagesView.py), [panelyze/janai.py](panelyze/janai.py))
 - **Folder mode:**
   - waifu2x runs once per folder: one run per upscale ratio, from a temporary folder of **hard links**, because waifu2x skips symlinks. `-v` "done" lines drive the progress.
   - The 4K cap still works per image.
@@ -74,7 +74,7 @@ The context of a long working session (Nov 18–19, 2026) on Panelyze, so a new 
 - **"Upscale Model" dropdown** (setting `upscale_model`):
   - `fast` (waifu2x `upconv_7_anime_style_art_rgb`, the default)
   - `better` (waifu2x `cunet`)
-  - `best` (`janai.py`)
+  - `best` (`panelyze/janai.py`)
 - **What `best` does:**
   - **MangaJaNai** for B&W, **IllustrationJaNai** for color (`is_color_image`: more than 2% of pixels with saturation above 0.25).
   - MangaJaNai's model is picked by **page height** (7 models, 1200p–2048p).

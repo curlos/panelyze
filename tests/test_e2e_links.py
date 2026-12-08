@@ -6,10 +6,10 @@ import os
 
 import pytest
 
-from default_settings import DEFAULT_SETTINGS
-from gui_classes.MangaDexDownloaderView import get_downloader
+from panelyze.default_settings import DEFAULT_SETTINGS
+from panelyze.gui_classes.MangaDexDownloaderView import get_downloader
 from tests.fake_gui import FakeClientStorage
-from utils import DownloadCancelled  # noqa: F401 (a cancelled download raises this)
+from panelyze.utils import DownloadCancelled  # noqa: F401 (a cancelled download raises this)
 
 pytestmark = pytest.mark.e2e
 
@@ -79,7 +79,7 @@ def test_a_mangadex_chapter(tmp_path):
 
 
 def test_a_comix_to_chapter(tmp_path):
-    from download_from_comix import find_browser
+    from panelyze.download_from_comix import find_browser
 
     try:
         find_browser()

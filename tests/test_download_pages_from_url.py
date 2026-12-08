@@ -5,8 +5,11 @@ import shutil
 import pytest
 from PIL import Image
 
-import download_pages_from_url as module
-from download_pages_from_url import download_pages_from_url, get_largest_srcset_url
+from panelyze import download_pages_from_url as module
+from panelyze.download_pages_from_url import (
+    download_pages_from_url,
+    get_largest_srcset_url,
+)
 
 
 def make_image_bytes(width, height, color="white", image_format="PNG"):
@@ -247,7 +250,7 @@ def test_a_page_with_only_small_images_is_saved_unless_a_minimum_size_is_asked_f
     ],
 )
 def test_the_minimum_size_is_only_used_when_it_is_turned_on(settings, expected):
-    from download_pages_from_url import get_min_image_side
+    from panelyze.download_pages_from_url import get_min_image_side
 
     assert get_min_image_side(settings) == expected
     assert get_min_image_side(None) == 0
@@ -333,7 +336,7 @@ def test_cancelling_a_page_download_leaves_nothing_behind(monkeypatch):
     import tempfile
     import threading
 
-    from utils import DownloadCancelled
+    from panelyze.utils import DownloadCancelled
 
     cancel_event = threading.Event()
     requested_urls = fake_internet(

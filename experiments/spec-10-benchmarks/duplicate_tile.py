@@ -3,8 +3,8 @@ import os, sys, time
 sys.path.insert(0, os.getcwd())
 import numpy
 from PIL import Image
-import janai, utils
-from janai import TILE_OVERLAP
+from panelyze import janai, utils
+from panelyze.janai import TILE_OVERLAP
 
 panels = os.path.expanduser(r"~/Documents/Panelyze/10-amd-gaming-pc/Panel-By-Panel/absolute batman/Chapter_1_Absolute Batman, Vol. 1 The Zoo")
 numbers = [int(n) for n in sys.argv[1:]] or [13, 14, 134, 143]

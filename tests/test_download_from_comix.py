@@ -4,10 +4,10 @@ import shutil
 import pytest
 from types import SimpleNamespace
 
-from utils import DownloadSummary
+from panelyze.utils import DownloadSummary
 
-import download_from_comix as module
-from download_from_comix import (
+from panelyze import download_from_comix as module
+from panelyze.download_from_comix import (
     download_from_comix,
     find_browser,
     parse_comix_url,
@@ -247,7 +247,7 @@ def test_a_clear_error_when_the_range_has_no_chapters(monkeypatch, tmp_path):
     ],
 )
 def test_the_downloader_follows_the_site_of_the_link(url, expected_site):
-    from gui_classes.MangaDexDownloaderView import get_downloader
+    from panelyze.gui_classes.MangaDexDownloaderView import get_downloader
 
     assert get_downloader(url)[0] == expected_site
 
@@ -256,7 +256,7 @@ def test_the_downloader_follows_the_site_of_the_link(url, expected_site):
     "url", ["not a link", "mangadex.org/title/x", "file:///Users/me/page.html"]
 )
 def test_text_that_is_not_a_web_link_is_refused_before_anything_starts(url):
-    from gui_classes.MangaDexDownloaderView import get_downloader
+    from panelyze.gui_classes.MangaDexDownloaderView import get_downloader
 
     with pytest.raises(ValueError, match="Not a web link"):
         get_downloader(url)
@@ -265,7 +265,7 @@ def test_text_that_is_not_a_web_link_is_refused_before_anything_starts(url):
 def test_the_downloader_tab_downloads_comix_links_with_a_cancel_button(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
     from tests.fake_gui import fake_event
 
     downloads = []
@@ -318,7 +318,7 @@ def test_the_download_tab_refuses_text_that_is_not_a_link(make_gui, monkeypatch)
 def test_the_download_tab_saves_a_web_pages_images_in_the_downloads_folder(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
     from tests.fake_gui import fake_event
 
     def fake_download_pages_from_url(url, cancel_event=None, min_side=0):
@@ -360,7 +360,7 @@ def test_the_download_tab_saves_a_web_pages_images_in_the_downloads_folder(
     ],
 )
 def test_the_reading_direction_comes_from_the_series(language, manga_type, expected):
-    from download_from_comix import get_reading_direction_from_comix
+    from panelyze.download_from_comix import get_reading_direction_from_comix
 
     manga = MangaInfo(title="Series", original_language=language, manga_type=manga_type)
     assert get_reading_direction_from_comix(manga) == expected
@@ -495,7 +495,7 @@ def get_status(gui):
 def test_the_download_tab_locks_the_link_while_downloading_and_shows_the_result(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
     from tests.fake_gui import fake_event
 
     gui = make_gui()
@@ -542,9 +542,9 @@ def test_the_download_tab_locks_the_link_while_downloading_and_shows_the_result(
 def test_a_cancelled_download_is_shown_as_cancelled_not_as_an_error(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
     from tests.fake_gui import fake_event
-    from utils import DownloadCancelled
+    from panelyze.utils import DownloadCancelled
 
     def cancelled_download(*arguments):
         raise DownloadCancelled(
@@ -577,7 +577,7 @@ def test_a_cancelled_download_is_shown_as_cancelled_not_as_an_error(
 def test_a_failed_download_shows_why_in_the_status_view(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
     from tests.fake_gui import fake_event
 
     def failing_download(*arguments):
@@ -604,7 +604,7 @@ def test_a_failed_download_shows_why_in_the_status_view(
 
 
 def test_the_comix_progress_shows_the_pages_of_one_chapter(monkeypatch):
-    from download_from_comix import ChapterProgressReporter
+    from panelyze.download_from_comix import ChapterProgressReporter
 
     reports = []
     monkeypatch.setattr(
@@ -630,7 +630,7 @@ def test_the_comix_progress_shows_the_pages_of_one_chapter(monkeypatch):
 def test_the_comix_progress_counts_chapters_and_the_pages_downloaded_so_far(
     monkeypatch,
 ):
-    from download_from_comix import ChapterProgressReporter
+    from panelyze.download_from_comix import ChapterProgressReporter
 
     reports = []
     monkeypatch.setattr(
@@ -666,7 +666,7 @@ def test_cancelling_a_comix_download_keeps_the_chapters_that_were_done(
     monkeypatch, tmp_path
 ):
     from src.core import downloader
-    from utils import DownloadCancelled
+    from panelyze.utils import DownloadCancelled
 
     fake_comix(monkeypatch, SLAM_DUNK_CHAPTERS)
     stopped = []
@@ -1002,7 +1002,8 @@ def test_a_pipeline_download_copies_a_chapter_from_the_download_tabs_folder(
     assert asked["downloaded"] == [11, 20, 30]
     # The Download tab's folder is the library; the pipeline saves somewhere else.
     monkeypatch.setattr(
-        "default_settings.get_output_directory", lambda storage, key: str(library)
+        "panelyze.default_settings.get_output_directory",
+        lambda storage, key: str(library),
     )
 
     summary = download_from_comix(SERIES_LINK, str(pipeline), None, {"x": 1})
@@ -1021,7 +1022,8 @@ def test_a_pipeline_download_copies_one_chapter_from_the_download_tabs_folder(
     asked = watch_comix(monkeypatch, library, [3])
     download_from_comix(CHAPTER_LINK, str(library), None, {})
     monkeypatch.setattr(
-        "default_settings.get_output_directory", lambda storage, key: str(library)
+        "panelyze.default_settings.get_output_directory",
+        lambda storage, key: str(library),
     )
 
     summary = download_from_comix(CHAPTER_LINK, str(pipeline), None, {"x": 1})
@@ -1090,7 +1092,7 @@ def test_a_page_comix_to_serves_as_a_gif_is_saved_as_a_png(monkeypatch, tmp_path
 def test_a_cancel_clicked_while_the_download_was_starting_still_stops_it(
     monkeypatch, tmp_path
 ):
-    from utils import CANCELLING_TEXT, DownloadCancelled
+    from panelyze.utils import CANCELLING_TEXT, DownloadCancelled
 
     downloaded = fake_comix(monkeypatch, SLAM_DUNK_CHAPTERS)
     # The Download tab's own Cancel was clicked before the downloader said what it stops.
@@ -1172,7 +1174,7 @@ def test_a_start_or_end_chapter_that_is_not_a_number_gives_a_clear_error():
 def test_the_download_tab_downloads_a_link_pasted_with_spaces_around_it(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
     from tests.fake_gui import fake_event
 
     gui = make_gui()

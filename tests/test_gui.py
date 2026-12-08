@@ -27,7 +27,7 @@ def test_a_new_video_is_timed_by_the_voice_and_only_its_settings_show(make_gui):
         control for control in controls if isinstance(control, ft.RadioGroup)
     )
     assert radio_group.value == "use_text_to_speech_azure"
-    from gui_classes.SettingsImagesToVideo import SettingsImagesToVideo
+    from panelyze.gui_classes.SettingsImagesToVideo import SettingsImagesToVideo
 
     settings = next(
         control for control in controls if isinstance(control, SettingsImagesToVideo)
@@ -123,7 +123,7 @@ def test_the_terminal_stays_on_the_page_when_switching_tabs(make_gui):
 def test_the_settings_page_shows_which_gpu_the_ai_models_use(make_gui):
     import time
 
-    from gui_classes import Nord
+    from panelyze.gui_classes import Nord
 
     gui = make_gui()
     assert gui.AppSettingsView.device_text.value == "Checking..."
@@ -161,7 +161,7 @@ def test_reset_all_settings_restores_defaults(make_gui):
 
 
 def test_reset_all_settings_puts_every_setting_back_and_the_tabs_show_it(make_gui):
-    from default_settings import DEFAULT_SETTINGS
+    from panelyze.default_settings import DEFAULT_SETTINGS
     from tests.test_mangadex_folders import find_checkbox
 
     gui = make_gui()
@@ -186,7 +186,7 @@ def test_reset_all_settings_puts_every_setting_back_and_the_tabs_show_it(make_gu
 def test_reset_keeps_the_settings_page_shows_its_defaults_and_a_message_for_a_few_seconds(
     make_gui, monkeypatch, tmp_path
 ):
-    from gui_classes import AppSettingsView
+    from panelyze.gui_classes import AppSettingsView
 
     monkeypatch.setattr(AppSettingsView, "RESET_MESSAGE_SECONDS", 0.01)
     gui = make_gui()
@@ -459,7 +459,7 @@ def test_reading_direction_dropdown_saves_the_setting(make_gui):
 def test_a_failed_job_shows_a_short_error_and_does_not_crash(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import UpscaleImagesView
+    from panelyze.gui_classes import UpscaleImagesView
 
     def no_internet():
         raise OSError("No internet")
@@ -488,13 +488,13 @@ def test_a_failed_job_shows_a_short_error_and_does_not_crash(
 
 
 def test_best_is_the_upscale_model_by_default(make_gui):
-    from default_settings import get_upscale_model
+    from panelyze.default_settings import get_upscale_model
 
     assert get_upscale_model(make_gui().page.client_storage) == "best"
 
 
 def test_every_setting_starts_at_its_default(make_gui):
-    from default_settings import DEFAULT_SETTINGS
+    from panelyze.default_settings import DEFAULT_SETTINGS
 
     gui = make_gui()
 
@@ -511,7 +511,7 @@ def test_upscaled_images_are_1440p_sharp_by_default(make_gui):
 def test_open_log_file_opens_the_log_or_says_there_is_none_yet(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import AppSettingsView
+    from panelyze.gui_classes import AppSettingsView
 
     gui = make_gui()
     opened, errors = [], []
@@ -533,7 +533,7 @@ def test_open_log_file_opens_the_log_or_says_there_is_none_yet(
 def test_open_logs_folder_opens_the_folder_with_the_past_runs(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import AppSettingsView
+    from panelyze.gui_classes import AppSettingsView
 
     gui = make_gui()
     opened = []
@@ -581,8 +581,8 @@ def test_about_shows_the_version_and_links_to_the_repo(make_gui):
 
 def test_app_downloads_are_kept_where_the_system_keeps_app_data():
     # The upscale models and waifu2x go in it too, but every test points those at a temporary folder (conftest.py).
-    from default_settings import APP_DATA_FOLDER
-    from download_from_comix import COMIX_DOWNLOADER_FOLDER  # noqa: F401 (puts "src" on the path)
+    from panelyze.default_settings import APP_DATA_FOLDER
+    from panelyze.download_from_comix import COMIX_DOWNLOADER_FOLDER  # noqa: F401 (puts "src" on the path)
     from src.api import comix
 
     if sys.platform == "win32":
@@ -598,7 +598,7 @@ def test_app_downloads_are_kept_where_the_system_keeps_app_data():
 
 
 def test_logs_are_kept_where_the_system_keeps_app_logs():
-    from gui_classes.AppOutput import LOG_FILE_PATH
+    from panelyze.gui_classes.AppOutput import LOG_FILE_PATH
 
     if sys.platform == "win32":
         expected_folder = os.path.join(os.environ["LOCALAPPDATA"], "Panelyze", "Logs")
@@ -812,7 +812,7 @@ def get_download_tab_controls(tab):
 def test_the_download_tab_can_not_be_changed_while_it_downloads_but_can_be_cancelled(
     make_gui, tmp_path, monkeypatch, outcome
 ):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
 
     gui = make_gui()
     gui.page.client_storage.set("output_directory_mangadex", str(tmp_path))
@@ -1194,7 +1194,7 @@ def test_a_job_that_fails_as_it_starts_never_leaves_the_app_locked(
 
 def test_settings_are_still_read_after_their_tab_is_left():
     # Flet 0.28 sets a control's page back to None when it's taken off the screen (another tab is opened), and Settings → Storage still reads Translate's settings then.
-    from gui_classes.SettingsBase import SettingsBase
+    from panelyze.gui_classes.SettingsBase import SettingsBase
     from tests.fake_gui import FakeClientStorage
 
     page = SimpleNamespace(client_storage=FakeClientStorage())
@@ -1245,7 +1245,7 @@ def get_preview(row):
 def test_a_picked_folder_shows_its_first_images_and_the_rest_open_in_finder(
     make_gui, tmp_path, monkeypatch, view_name
 ):
-    from gui_classes import InputPreviewRow
+    from panelyze.gui_classes import InputPreviewRow
 
     gui = make_gui()
     opened = []
@@ -1328,7 +1328,7 @@ def test_the_pipeline_shows_the_picked_input_s_first_pages(make_gui, tmp_path):
 
 def test_a_new_input_never_shows_the_last_one_s_thumbnails(make_gui, tmp_path):
     import threading
-    from gui_classes import InputPreviewRow
+    from panelyze.gui_classes import InputPreviewRow
 
     gui = make_gui()
     directories = gui.TranslateView.pick_input_output_directories_container
@@ -1381,7 +1381,7 @@ def test_the_more_comic_files_card_opens_the_folder_they_are_in(
     make_gui, tmp_path, monkeypatch
 ):
     import zipfile
-    from gui_classes import InputPreviewRow
+    from panelyze.gui_classes import InputPreviewRow
 
     gui = make_gui()
     opened = []
@@ -1420,7 +1420,7 @@ def test_a_broken_image_anywhere_in_a_folder_is_warned_about(make_gui, tmp_path)
 
 
 def test_a_heic_photo_named_png_says_what_it_is(make_gui, tmp_path):
-    from gui_classes.InputPreviewRow import get_unreadable_warning
+    from panelyze.gui_classes.InputPreviewRow import get_unreadable_warning
 
     gui = make_gui()
     directories = gui.UpscaleImagesView.pick_input_output_directories_container

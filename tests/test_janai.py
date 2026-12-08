@@ -7,9 +7,9 @@ import numpy
 import pytest
 from PIL import Image
 
-from gui_classes.ProgressPanel import get_download_detail
-import janai
-import magi
+from panelyze.gui_classes.ProgressPanel import get_download_detail
+from panelyze import janai
+from panelyze import magi
 
 
 def upscale_tile_like_nearest(tile):
@@ -51,7 +51,7 @@ def test_pytorch_tiles_are_all_the_same_size_only_with_amd_s_pytorch(
 
 
 def test_the_status_view_shows_where_best_runs(monkeypatch):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     reported = []
     monkeypatch.setattr(
@@ -89,7 +89,7 @@ def test_on_a_mac_converting_for_core_ml_is_a_step_only_the_first_time(
     import sys
     import types
 
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     # A fake Core ML, so this also runs on a computer without it.
     class FakeMLModel:
@@ -142,7 +142,7 @@ def test_on_a_mac_converting_for_core_ml_is_a_step_only_the_first_time(
 def test_when_core_ml_fails_pytorch_is_used_and_the_status_view_goes_on(
     monkeypatch, tmp_path
 ):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     def fail(*args):
         raise RuntimeError("Core ML broke")
@@ -243,7 +243,7 @@ def test_the_manga_model_is_picked_by_the_page_height_saved_in_the_panel(tmp_pat
 
 
 def test_panel_by_panel_saves_the_page_height_in_each_panel(tmp_path):
-    from magi import Magi
+    from panelyze.magi import Magi
 
     page = numpy.zeros((1600, 1000, 3), dtype=numpy.uint8)
     Magi().save_cropped_panels(page, {"panels": [[0, 0, 500, 400]]}, str(tmp_path))
@@ -415,7 +415,7 @@ def test_a_model_download_says_where_the_model_comes_from(tmp_path, monkeypatch)
 
 
 def test_only_the_2x_models_are_downloaded_out_of_the_zip(tmp_path, monkeypatch):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     monkeypatch.setattr(janai, "MODELS_FOLDER", str(tmp_path / "models"))
     zip_path = tmp_path / "models.zip"
@@ -471,7 +471,7 @@ def test_a_download_that_stops_half_way_leaves_no_broken_model(tmp_path, monkeyp
 def test_a_model_is_not_downloaded_without_enough_space(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    import utils
+    from panelyze import utils
 
     monkeypatch.setattr(
         utils.shutil, "disk_usage", lambda path: SimpleNamespace(free=1_000_000)
@@ -557,7 +557,7 @@ def test_the_steps_a_model_still_needs(
 def test_a_4x_upscale_lists_both_manga_models_steps_before_the_first_one_starts(
     monkeypatch, tmp_path
 ):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     monkeypatch.setattr(janai, "MODELS_FOLDER", str(tmp_path))
     monkeypatch.setattr(janai, "can_use_coreml", lambda: True)

@@ -11,9 +11,9 @@ from typing import Any, cast
 
 import pytest
 
-import ollama_setup
-import storage
-from utils import DownloadCancelled
+from panelyze import ollama_setup
+from panelyze import storage
+from panelyze.utils import DownloadCancelled
 
 # The real functions (conftest.py swaps them for ones that refuse, in every test).
 REAL_FIND_OLLAMA_APP = ollama_setup.find_ollama_app
@@ -181,7 +181,7 @@ def test_cancel_stops_the_wait_for_ollama(monkeypatch):
         ollama_setup, "find_ollama_app", lambda: "C:/Ollama/ollama app.exe"
     )
     monkeypatch.setattr(ollama_setup, "open_ollama", lambda app: None)
-    import ollama_gpu
+    from panelyze import ollama_gpu
 
     monkeypatch.setattr(ollama_gpu, "is_ollama_answering", lambda: False)
     started = time.monotonic()
@@ -403,7 +403,7 @@ def test_the_question_waits_for_an_answer(monkeypatch):
     import flet as ft
 
     from fake_gui import FakePage
-    from gui_classes.AskDialog import ask_and_wait
+    from panelyze.gui_classes.AskDialog import ask_and_wait
 
     page = FakePage()
     opened = []
@@ -442,7 +442,7 @@ def test_the_question_waits_for_an_answer(monkeypatch):
 
 
 def test_translate_starts_or_installs_ollama_before_a_job(monkeypatch):
-    from gui_classes import TranslateView
+    from panelyze.gui_classes import TranslateView
 
     view = cast(Any, SimpleNamespace())
     calls = []

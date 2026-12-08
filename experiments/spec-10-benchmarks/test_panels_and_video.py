@@ -19,7 +19,7 @@ def files(folder, extensions):
 
 
 def test_batman(make_gui, monkeypatch):
-    from gui_classes import JobView, PipelineView
+    from panelyze.gui_classes import JobView, PipelineView
     for module in (JobView, PipelineView):
         monkeypatch.setattr(module, "open_directory", lambda path: None)
     gui = make_gui()

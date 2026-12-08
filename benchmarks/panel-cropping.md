@@ -18,7 +18,7 @@ Magi finds each panel's **border**. But many artists draw speech bubbles and cha
 | Optional setting | — | **"Show full characters"**: always fits the whole character, even if it takes a lot of another panel |
 | 4-koma (comic strips) | Read row by row, which mixed up the strips | New **"4-koma"** reading order: each strip top to bottom, right strip first |
 
-**How it works:** Magi's one detection pass already finds the panels, the text and the characters. Each piece of text and each character belongs to the panel it overlaps most. If it sticks out, the panel grows to fit it, but only if that takes no more than **30%** of any other panel. That keeps a crop from swallowing the next panel and its dialogue. The code is `get_grown_panels` in [magi.py](../magi.py).
+**How it works:** Magi's one detection pass already finds the panels, the text and the characters. Each piece of text and each character belongs to the panel it overlaps most. If it sticks out, the panel grows to fit it, but only if that takes no more than **30%** of any other panel. That keeps a crop from swallowing the next panel and its dialogue. The code is `get_grown_panels` in [panelyze/magi.py](../panelyze/magi.py).
 
 ## How the rule was found
 

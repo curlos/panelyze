@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import flet as ft
 import pytest
 
-from default_settings import OUTPUT_SUBFOLDERS, PANELYZE_FOLDER
+from panelyze.default_settings import OUTPUT_SUBFOLDERS, PANELYZE_FOLDER
 from tests.fake_gui import fake_event, wait_for_thumbnails
 from tests.fake_pages import TINY_IMAGE
 
@@ -349,7 +349,7 @@ def test_panel_by_panel_fills_in_upscale_and_video_but_never_an_earlier_tab(
 def test_running_from_source_saves_everything_in_the_repos_own_folder(
     tmp_path, monkeypatch
 ):
-    import default_settings
+    from panelyze import default_settings
 
     worktree = tmp_path / "17-second-downloader"
     worktree.mkdir()
@@ -384,7 +384,7 @@ def test_running_from_source_saves_everything_in_the_repos_own_folder(
 def test_output_folders_can_not_be_picked_when_running_from_source(
     make_gui, monkeypatch
 ):
-    import default_settings
+    from panelyze import default_settings
 
     def is_output_folder_button(control):
         return (
@@ -564,7 +564,7 @@ def test_no_question_is_asked_while_a_job_runs(make_gui, tmp_path):
 def test_the_input_can_be_opened_in_finder_or_file_explorer(
     make_gui, tmp_path, monkeypatch, view_name
 ):
-    from gui_classes import PickInputAndOutputDirectories
+    from panelyze.gui_classes import PickInputAndOutputDirectories
 
     gui = make_gui()
     directories = get_directories(gui, view_name)
@@ -684,7 +684,7 @@ def test_a_whole_new_series_downloaded_fills_in_the_series(make_gui, tmp_path):
 def test_a_job_on_downloaded_chapters_runs_on_just_those_named_after_the_series(
     make_gui, tmp_path
 ):
-    from utils import get_relative_output_path
+    from panelyze.utils import get_relative_output_path
 
     gui = make_gui()
     series = tmp_path / "Shachou"
@@ -775,7 +775,7 @@ def test_folders_added_one_by_one_run_as_picked_named_after_their_series(
 
 
 def test_an_output_folder_next_to_added_folders_is_fine_but_not_inside_one(tmp_path):
-    from utils import get_input_and_output_error
+    from panelyze.utils import get_input_and_output_error
 
     home = tmp_path / "home"
     chapters = make_chapters(home / "Manga" / "Shachou", "Ch 1") + make_chapters(
@@ -878,7 +878,9 @@ def test_folders_on_different_drives_can_t_be_added_together(
 
 
 def test_folders_from_different_places_are_named_without_the_folder_they_share():
-    from gui_classes.PickInputAndOutputDirectories import get_input_folders_label
+    from panelyze.gui_classes.PickInputAndOutputDirectories import (
+        get_input_folders_label,
+    )
 
     # Chapters of one series: the series first.
     assert (
@@ -965,7 +967,7 @@ def test_fifty_folders_keep_a_short_name_and_a_list_that_scrolls(make_gui, tmp_p
 def test_the_more_folders_card_opens_the_folder_or_the_list_of_folders(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import InputPreviewRow
+    from panelyze.gui_classes import InputPreviewRow
     from tests.test_gui import get_preview
 
     gui = make_gui()
@@ -1021,7 +1023,7 @@ def test_the_folder_opened_after_a_job_is_the_one_with_what_it_made(
 
 
 def test_each_folder_in_the_list_can_be_opened(make_gui, tmp_path, monkeypatch):
-    from gui_classes import PickInputAndOutputDirectories
+    from panelyze.gui_classes import PickInputAndOutputDirectories
 
     gui = make_gui()
     opened = []
@@ -1074,7 +1076,7 @@ def test_a_job_skips_images_that_can_t_be_read_and_says_so(make_gui, tmp_path):
 
 def test_listing_a_folder_s_images_leaves_out_the_ones_that_can_t_be_read(tmp_path):
     from PIL import Image
-    from utils import list_images
+    from panelyze.utils import list_images
 
     Image.new("RGB", (8, 8)).save(tmp_path / "1.png")
     (tmp_path / "2.png").write_bytes(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00")
@@ -1135,7 +1137,7 @@ def test_several_folders_picked_at_once_are_used_like_added_ones(make_gui, tmp_p
 def test_folders_from_far_apart_are_each_named_from_the_folder_they_re_in(
     make_gui, tmp_path
 ):
-    from utils import get_relative_output_path
+    from panelyze.utils import get_relative_output_path
 
     gui = make_gui()
     documents = tmp_path / "Documents"

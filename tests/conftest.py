@@ -15,7 +15,7 @@ def act_like_the_packaged_app(monkeypatch):
     """
     The tests run the same wherever they're run from (from source, the app saves to the repo's own folder, see "get_dev_output_folder").
     """
-    import default_settings
+    from panelyze import default_settings
 
     monkeypatch.setattr(default_settings, "DEV_OUTPUT_FOLDER", None)
 
@@ -25,7 +25,7 @@ def never_check_the_gpu_in_settings(monkeypatch):
     """
     The Settings page finds the GPU when it's opened, which loads PyTorch and sets up every GPU. Tests use a fixed answer instead, so they don't depend on this computer's GPUs.
     """
-    from gui_classes import AppSettingsView
+    from panelyze.gui_classes import AppSettingsView
 
     monkeypatch.setattr(
         AppSettingsView,
@@ -42,7 +42,7 @@ def no_supported_gpu_for_the_gpu_pytorch(monkeypatch):
     """
     Settings → Storage's GPU PyTorch row and the question before a job depend on this PC's cards (listing them asks Windows). Tests act like a PC without a supported one, unless they say otherwise (see "fake_gpu_pytorch_folder" in test_gpu_detection.py).
     """
-    import gpu_detection
+    from panelyze import gpu_detection
 
     monkeypatch.setattr(gpu_detection, "get_this_pcs_build", lambda: None)
 
@@ -52,7 +52,7 @@ def start_with_no_cloud_tokens_counted():
     """
     The cloud translator's tokens are counted for the whole job (see "translate.count_tokens"), so each test starts from zero, as a job does.
     """
-    import translate
+    from panelyze import translate
 
     translate.reset_cloud_usage()
 
@@ -62,7 +62,7 @@ def start_without_a_status_view(monkeypatch):
     """
     Each test starts without the Status view a test before it made (making one makes it the one that's reported to), so what one test reported never shows up in another.
     """
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     monkeypatch.setattr(ProgressPanel, "current_progress_panel", None)
 
@@ -72,7 +72,7 @@ def never_download_waifu2x(monkeypatch):
     """
     The Upscale tab downloads waifu2x when it isn't installed. Tests must never download it, and shouldn't depend on whether it's installed (the tests that run waifu2x fake it).
     """
-    from gui_classes import UpscaleImagesView
+    from panelyze.gui_classes import UpscaleImagesView
 
     monkeypatch.setattr(UpscaleImagesView, "download_waifu2x", lambda: "/fake/waifu2x")
 
@@ -82,7 +82,7 @@ def never_change_the_computers_sleep(monkeypatch):
     """
     Every job keeps the computer awake while it runs (see "keep_awake.py"). Tests don't touch the real setting (Windows) or start "caffeinate" (Mac).
     """
-    import keep_awake
+    from panelyze import keep_awake
 
     monkeypatch.setattr(keep_awake, "set_thread_execution_state", lambda flags: None)
     monkeypatch.setattr(
@@ -97,8 +97,8 @@ def never_open_finder_windows(monkeypatch):
     """
     The app opens a job's output folder in Finder when it finishes. Tests must never do that (it would open a window every time one runs), whichever part of the app starts the job.
     """
-    import utils
-    from gui_classes import (
+    from panelyze import utils
+    from panelyze.gui_classes import (
         AppSettingsView,
         InputPreviewRow,
         JobView,
@@ -122,7 +122,7 @@ def sizes_counted_like_finder(monkeypatch):
     """
     The sizes in the tests are written the Mac's way (1 KB = 1000 bytes), on every computer. On Windows the app writes them like File Explorer, which is tested on its own (see "test_a_size_is_written_the_way_file_explorer_shows_it_on_windows").
     """
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     monkeypatch.setattr(ProgressPanel, "USE_FILE_EXPLORER_SIZES", False)
 
@@ -132,11 +132,11 @@ def keep_storage_in_tmp_path(monkeypatch, tmp_path):
     """
     Settings → Storage adds up the size of the app's folders whenever Settings is opened. Tests point it at empty folders in "tmp_path" instead, so they never read (or delete) the real downloads, models or Hugging Face cache.
     """
-    import janai
-    import storage
-    from default_settings import OUTPUT_SUBFOLDERS
-    import utils
-    from gui_classes import StorageSection
+    from panelyze import janai
+    from panelyze import storage
+    from panelyze.default_settings import OUTPUT_SUBFOLDERS
+    from panelyze import utils
+    from panelyze.gui_classes import StorageSection
 
     panelyze_folder = tmp_path / "Documents" / "Panelyze"
     monkeypatch.setattr(
@@ -157,7 +157,7 @@ def keep_storage_in_tmp_path(monkeypatch, tmp_path):
     def whole_files_only(url):
         raise utils.PartialDownloadNotSupported(url)
 
-    import waifu2x
+    from panelyze import waifu2x
 
     # waifu2x.py has its own copy of the folder (imported from utils.py), which it deletes before a download.
     monkeypatch.setattr(
@@ -183,8 +183,8 @@ def never_ask_for_the_translators_model_lists(monkeypatch):
     """
     Translate's settings list the models Ollama has installed, or the ones an API key can use. Tests never ask Ollama or the internet for that (tests of "list_models" itself fake the answers).
     """
-    import translate
-    from gui_classes import SettingsTranslate, TranslateView
+    from panelyze import translate
+    from panelyze.gui_classes import SettingsTranslate, TranslateView
 
     monkeypatch.setattr(SettingsTranslate, "list_models", lambda engine, api_key="": [])
     # Nor checks a cloud key with its service before a job (tested on its own: see "REAL_CHECK_CLOUD_KEY" in test_translate.py).
@@ -205,7 +205,7 @@ def never_ask_for_the_translators_model_lists(monkeypatch):
     )
     monkeypatch.setattr(translate, "get_ollama_built_in_graphics", lambda: None)
     # Never starts or installs the real Ollama (tested on its own, in test_ollama_setup.py): a Translate job finds it not running, and it counts as not installed.
-    import ollama_setup
+    from panelyze import ollama_setup
 
     monkeypatch.setattr(TranslateView, "make_sure_ollama_runs", lambda **kwargs: False)
     monkeypatch.setattr(ollama_setup, "find_ollama_app", lambda: None)
@@ -225,7 +225,7 @@ def wait_for_the_thumbnails():
     """
     The thumbnails under a picked input load in the background. Each test waits for its own, so none is still running in the next test. Each test starts with no small copies kept (see "preview_images").
     """
-    import utils
+    from panelyze import utils
 
     utils.preview_images.clear()
     yield

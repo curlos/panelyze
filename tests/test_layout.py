@@ -4,9 +4,9 @@ from typing import Any, cast
 
 import flet as ft
 
-from gui_classes import Nord
-from gui_classes.AppBar import TAB_NAMES
-from gui_classes.WrappingCheckbox import WrappingCheckbox
+from panelyze.gui_classes import Nord
+from panelyze.gui_classes.AppBar import TAB_NAMES
+from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
 from tests.fake_gui import fake_event, get_all_controls
 
 TABS = [
@@ -67,7 +67,7 @@ def test_every_checkbox_in_the_app_wraps_its_label(make_gui):
 
 
 def test_every_dropdown_with_descriptions_is_shown_with_them(make_gui):
-    from gui_classes.DropdownTextOptions import DropdownTextOptions
+    from panelyze.gui_classes.DropdownTextOptions import DropdownTextOptions
 
     gui = make_gui()
     all_controls = []
@@ -129,7 +129,7 @@ def test_on_windows_the_tabs_go_in_the_title_bar_with_panelyzes_own_window_butto
     make_gui, monkeypatch
 ):
     from tests import fake_gui
-    from gui_classes.AppBar import WindowButtons
+    from panelyze.gui_classes.AppBar import WindowButtons
 
     original_init = fake_gui.FakePage.__init__
 
@@ -413,7 +413,7 @@ def test_the_tabs_settings_have_no_border_on_their_left(make_gui):
 
 def test_only_a_long_dropdown_list_gets_a_fixed_menu_height():
     import flet as ft
-    from gui_classes.DropdownTextOptions import DropdownTextOptions
+    from panelyze.gui_classes.DropdownTextOptions import DropdownTextOptions
 
     def dropdown_with(count):
         options = [ft.dropdown.Option(key=str(i)) for i in range(count)]
@@ -439,7 +439,7 @@ def test_only_a_long_dropdown_list_gets_a_fixed_menu_height():
 
 def test_a_dropdown_with_descriptions_shows_the_one_of_the_selected_choice():
     import flet as ft
-    from gui_classes.DropdownTextOptions import DropdownTextOptions
+    from panelyze.gui_classes.DropdownTextOptions import DropdownTextOptions
 
     changed = []
     dropdown = DropdownTextOptions(

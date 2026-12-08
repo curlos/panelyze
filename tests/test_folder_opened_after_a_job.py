@@ -7,7 +7,7 @@ import os
 import pytest
 
 from tests.fake_gui import fake_event
-from utils import get_panels_folder, get_relative_output_path
+from panelyze.utils import get_panels_folder, get_relative_output_path
 
 TABS = [
     "TranslateView",
@@ -44,7 +44,7 @@ def run_job(make_gui, tmp_path, monkeypatch):
     """
     Runs a tab's job on an input, as if Submit was clicked, and returns the folder that would open.
     """
-    from gui_classes import JobView
+    from panelyze.gui_classes import JobView
 
     def run(view_name, input_directory, only_folders=(), makes_results=True):
         gui = make_gui()

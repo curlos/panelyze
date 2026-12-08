@@ -6,16 +6,16 @@ from typing import Any, cast
 import flet as ft
 import pytest
 
-from utils import get_panels_folder
+from panelyze.utils import get_panels_folder
 from PIL import Image
 
-import gui_classes.PipelineView as pipeline_module
-from gui_classes.PipelineView import (
+import panelyze.gui_classes.PipelineView as pipeline_module
+from panelyze.gui_classes.PipelineView import (
     PipelineView,
     get_settings_review,
     get_step_output_directory,
 )
-from utils import get_relative_output_path
+from panelyze.utils import get_relative_output_path
 
 
 def save_image(path):
@@ -524,7 +524,7 @@ def test_the_review_says_when_panel_by_panel_reads_the_text():
 def test_upscaling_keeps_the_text_panel_by_panel_read_with_the_images(
     make_gui, tmp_path, monkeypatch
 ):
-    import gui_classes.UpscaleImagesView as upscale_module
+    import panelyze.gui_classes.UpscaleImagesView as upscale_module
 
     gui = make_gui()
 
@@ -675,7 +675,7 @@ def test_the_download_step_uses_the_site_the_link_is_from(
 
         return download
 
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
 
     monkeypatch.setattr(
         MangaDexDownloaderView, "download_from_comix", fake_downloader("comix.to")
@@ -721,7 +721,7 @@ def test_the_pipeline_refuses_download_text_that_is_not_a_link(
 
 
 def test_after_a_download_the_next_steps_start_from_the_series_folder(tmp_path):
-    from gui_classes.PipelineView import get_next_step_input_directory
+    from panelyze.gui_classes.PipelineView import get_next_step_input_directory
 
     downloads = tmp_path / "1-downloads"
     (downloads / "Shachou to Sake to Hoshi" / "Ch 8").mkdir(parents=True)
@@ -786,9 +786,9 @@ def test_cancel_stops_the_step_that_is_running_and_the_steps_after_it(
 
 
 def test_cancel_stops_the_download_step(make_gui, tmp_path, monkeypatch):
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
     from tests.fake_gui import fake_event
-    from utils import DownloadCancelled, get_cancel_event
+    from panelyze.utils import DownloadCancelled, get_cancel_event
 
     def download_until_cancelled(
         url, output_directory, terminal_output_list_view, storage, cancel_button=None
@@ -952,7 +952,9 @@ def test_picked_comic_files_inside_a_step_folder_are_fine_since_they_are_copied_
     ],
 )
 def test_a_one_chapter_link_with_a_chapter_range_is_refused(url, refused):
-    from gui_classes.MangaDexDownloaderView import check_chapter_range_fits_link
+    from panelyze.gui_classes.MangaDexDownloaderView import (
+        check_chapter_range_fits_link,
+    )
 
     with_range = {
         "use_start_and_end_chapters": True,
@@ -994,7 +996,7 @@ def test_the_pipeline_refuses_a_one_chapter_link_with_a_chapter_range(
 def test_after_a_download_only_the_chapters_the_link_asked_for_are_worked_on(
     tmp_path,
 ):
-    from utils import DownloadSummary
+    from panelyze.utils import DownloadSummary
 
     downloads = tmp_path / "1-downloads"
     # Left by earlier runs ("1-downloads" is kept): another chapter, and another series.
@@ -1044,7 +1046,7 @@ def test_the_download_step_keeps_what_earlier_runs_downloaded(
     make_gui, tmp_path, monkeypatch
 ):
     from tests.fake_gui import fake_event
-    from gui_classes import MangaDexDownloaderView
+    from panelyze.gui_classes import MangaDexDownloaderView
 
     def download(
         url, output_directory, terminal_output_list_view, storage, cancel_button=None

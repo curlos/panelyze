@@ -6,7 +6,7 @@ import sys
 
 # In the packaged app, PyInstaller points matplotlib at a new, empty folder every time the app opens, so it rebuilt its font cache (about 12 seconds) every time the app was opened. A folder that stays keeps the cache (matplotlib itself is only loaded when text boxes are drawn, see DrawBoxCoords.py). It's set before anything imports matplotlib.
 if getattr(sys, "frozen", False):
-    from default_settings import MATPLOTLIB_CACHE_FOLDER
+    from panelyze.default_settings import MATPLOTLIB_CACHE_FOLDER
 
     os.environ["MPLCONFIGDIR"] = MATPLOTLIB_CACHE_FOLDER
     # The Windows app shows a splash ("Starting...", see build_windows_app.ps1) until its window shows. The copies of itself it starts (pip, the MangaDex downloader, PyTorch's helpers) have no window, so they don't show it.
@@ -17,7 +17,7 @@ source_splash = None
 
 # Only one Panelyze window at a time (see single_instance.py): opening it again brings the open one to the front and closes. Checked first, before anything that could get in the open one's way (like deleting the GPU PyTorch below).
 if __name__ == "__main__" and len(sys.argv) == 1:
-    import single_instance
+    from panelyze import single_instance
 
     if not single_instance.claim():
         try:
@@ -32,13 +32,15 @@ if __name__ == "__main__" and len(sys.argv) == 1:
             [
                 sys.executable,
                 os.path.join(
-                    os.path.dirname(os.path.abspath(__file__)), "source_splash.py"
+                    os.path.dirname(os.path.abspath(__file__)),
+                    "panelyze",
+                    "source_splash.py",
                 ),
             ]
         )
 
 # On Windows, the GPU PyTorch once "Use my GPU" has downloaded it (see gpu_detection.py), instead of the CPU one the app (or the venv) comes with: in the packaged app and from source alike. Set before anything imports torch.
-from gpu_detection import use_gpu_pytorch_if_installed
+from panelyze.gpu_detection import use_gpu_pytorch_if_installed
 
 # Only the app's window (started with no arguments) deletes it after Settings → Storage's Delete; the processes it starts may still use it, and so may a test or script that imports gui.py.
 use_gpu_pytorch_if_installed(clean_up=__name__ == "__main__" and len(sys.argv) == 1)
@@ -56,7 +58,7 @@ if getattr(sys, "frozen", False):
         and sys.argv[1].endswith(".py")
         and os.path.isfile(sys.argv[1])
     ):
-        from gpu_detection import run_python_script
+        from panelyze.gpu_detection import run_python_script
 
         run_python_script(sys.argv[1:])
         sys.exit(0)
@@ -66,14 +68,14 @@ multiprocessing.freeze_support()
 
 # The packaged app starts a second copy of itself with "--run-mangadex" to run the MangaDex Downloader (a packaged app has no separate Python to run it with). That copy only runs the downloader, never the window.
 if len(sys.argv) > 1 and sys.argv[1] == "--run-mangadex":
-    from run_mangadex import run_mangadex
+    from panelyze.run_mangadex import run_mangadex
 
     run_mangadex(sys.argv[2:])
     sys.exit(0)
 
 # Checks that everything the app needs works, with no window (see "self_test.py").
 if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
-    from self_test import run_self_test
+    from panelyze.self_test import run_self_test
 
     # No window to wait for: the splash ("Starting...") would stay up the whole test.
     try:
@@ -86,26 +88,26 @@ if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
     sys.exit(run_self_test())
 
 import flet as ft
-from gui_classes.AppBar import (
+from panelyze.gui_classes.AppBar import (
     AppBar,
     SHORTCUT_KEYS,
     TAB_LIST_KEYS,
     TAB_NAMES,
     WindowButtons,
 )
-from gui_classes import Nord
-from gui_classes.MangaDexDownloaderView import MangaDexDownloaderView
-from gui_classes.TerminalOutput import TerminalOutput
-from gui_classes.MagiPanelByPanelView import MagiPanelByPanelView
-from gui_classes.UpscaleImagesView import UpscaleImagesView
-from gui_classes.TranslateView import TranslateView
-from gui_classes.ImagesToVideoView import ImagesToVideoView
-from gui_classes.AppSettingsView import AppSettingsView
-from gui_classes.PipelineView import PipelineView
-from default_settings import DEFAULT_SETTINGS
-from gui_classes.AppOutput import show_all_output_in_app
-from keep_awake import start_keeping_awake, stop_keeping_awake
-from utils import (
+from panelyze.gui_classes import Nord
+from panelyze.gui_classes.MangaDexDownloaderView import MangaDexDownloaderView
+from panelyze.gui_classes.TerminalOutput import TerminalOutput
+from panelyze.gui_classes.MagiPanelByPanelView import MagiPanelByPanelView
+from panelyze.gui_classes.UpscaleImagesView import UpscaleImagesView
+from panelyze.gui_classes.TranslateView import TranslateView
+from panelyze.gui_classes.ImagesToVideoView import ImagesToVideoView
+from panelyze.gui_classes.AppSettingsView import AppSettingsView
+from panelyze.gui_classes.PipelineView import PipelineView
+from panelyze.default_settings import DEFAULT_SETTINGS
+from panelyze.gui_classes.AppOutput import show_all_output_in_app
+from panelyze.keep_awake import start_keeping_awake, stop_keeping_awake
+from panelyze.utils import (
     add_line_to_terminal_output_list_view,
     get_all_mangadex_languages,
     get_mac_window_app_folder,
@@ -228,7 +230,7 @@ class GUI:
         self.page.on_resized = self.handle_resized
         self.page.on_keyboard_event = self.handle_keyboard_shortcut
         # Panelyze opened again: this window comes to the front instead (see single_instance.py).
-        import single_instance
+        from panelyze import single_instance
 
         single_instance.on_show = self.bring_to_front
 
@@ -250,7 +252,7 @@ class GUI:
         self.content_container = None
         self.terminal_output = TerminalOutput(self.page)
         # The yellow line's "Download the GPU PyTorch" link in Status (see "ask_about_gpu_pytorch").
-        from gui_classes import ProgressPanel
+        from panelyze.gui_classes import ProgressPanel
 
         ProgressPanel.open_gpu_pytorch_download = self.download_gpu_pytorch
         # From here on, everything printed (including errors and progress bars) also shows up in the app's terminal and the log file. This matters most when the app wasn't opened from a terminal.
@@ -264,10 +266,10 @@ class GUI:
         Before a job that uses PyTorch ("jobs": keys of "gpu_detection.JOB_BENCHMARKS"), on a Windows PC with a supported AMD or NVIDIA card but without its PyTorch: ask whether to download it first or use the CPU, with how much faster the job would be (spec 32). Returns True when it asked (the job starts only if "Use the CPU" is clicked, through "continue_job"), False when the job can go on now.
         Asked once: after "Use the CPU", Status shows a yellow line instead while such a job runs on the CPU, and Settings → Storage can always download it. Not asked where the GPU wouldn't make much difference.
         """
-        import storage
-        from gpu_detection import get_this_pcs_build
-        from gui_classes import GpuPytorchQuestion, ProgressPanel
-        from gui_classes.ProgressPanel import format_size
+        from panelyze import storage
+        from panelyze.gpu_detection import get_this_pcs_build
+        from panelyze.gui_classes import GpuPytorchQuestion, ProgressPanel
+        from panelyze.gui_classes.ProgressPanel import format_size
 
         rows = storage.get_gpu_pytorch_rows()
         build = get_this_pcs_build()
@@ -324,7 +326,7 @@ class GUI:
         """
         Downloads the GPU PyTorch from the question before a job, or the yellow line in Status, without leaving the tab: its progress and Cancel show in Status. Panelyze restarts by itself once it's downloaded (see "StorageSection.download_rows").
         """
-        import storage
+        from panelyze import storage
 
         if row is None:
             rows = storage.get_gpu_pytorch_rows()
@@ -683,6 +685,6 @@ if __name__ == "__main__":
         assets_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets"),
     )
     # The window has closed: Panelyze can be opened again, even while a job started here still finishes.
-    import single_instance
+    from panelyze import single_instance
 
     single_instance.release()

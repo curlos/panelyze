@@ -6,8 +6,8 @@ from typing import Any, cast
 import edge_tts
 import pytest
 
-import TextToSpeech as text_to_speech_module
-from TextToSpeech import TextToSpeech
+from panelyze import TextToSpeech as text_to_speech_module
+from panelyze.TextToSpeech import TextToSpeech
 
 
 def test_azure_without_a_key_gives_a_clear_error(tmp_path):
@@ -140,7 +140,7 @@ def test_azure_fixed_voice_style_the_voice_lacks_is_skipped():
 
 
 def test_auto_voice_style_uses_the_emotion_of_each_line(monkeypatch):
-    import EmotionAnalyzer
+    from panelyze import EmotionAnalyzer
 
     emotions = {"I'm so happy!": "joy", "Leave me alone.": "anger"}
     analyzer = EmotionAnalyzer.EmotionAnalyzer()
@@ -161,7 +161,7 @@ def test_auto_voice_style_uses_the_emotion_of_each_line(monkeypatch):
 )
 def test_the_emotion_model_runs_on_the_gpu_magi_picked(magi_device, expected_device):
     # On the Windows PC, transformers' own pick ("cuda:0") was the built-in graphics, where it fails with "invalid kernel file". Magi picks "cuda:1", the RX 6700 XT.
-    from EmotionAnalyzer import get_emotion_model_device
+    from panelyze.EmotionAnalyzer import get_emotion_model_device
 
     assert get_emotion_model_device(magi_device) == expected_device
 
@@ -173,7 +173,7 @@ def test_the_emotion_model_is_loaded_once_when_several_lines_need_it_at_the_same
     import threading
     import time
 
-    import EmotionAnalyzer
+    from panelyze import EmotionAnalyzer
 
     loads = []
 
@@ -199,12 +199,12 @@ def test_the_emotion_model_is_loaded_once_when_several_lines_need_it_at_the_same
 
 
 def test_the_emotion_model_is_loaded_on_the_gpu_magi_picked(monkeypatch):
-    import EmotionAnalyzer
-    import magi
+    from panelyze import EmotionAnalyzer
+    from panelyze import magi
 
     monkeypatch.setattr(magi, "get_device", lambda: "cuda:1")
     # Plenty of space, whatever this computer has (the download is checked against it first).
-    import utils
+    from panelyze import utils
     from types import SimpleNamespace
 
     monkeypatch.setattr(
@@ -227,7 +227,7 @@ def test_the_emotion_model_is_loaded_on_the_gpu_magi_picked(monkeypatch):
 
 
 def test_auto_voice_style_ignores_unsure_emotions(monkeypatch):
-    import EmotionAnalyzer
+    from panelyze import EmotionAnalyzer
 
     analyzer = EmotionAnalyzer.EmotionAnalyzer()
     monkeypatch.setattr(analyzer, "get_emotion", lambda text: ("fear", 0.43))
@@ -236,7 +236,7 @@ def test_auto_voice_style_ignores_unsure_emotions(monkeypatch):
 
 
 def test_the_emotion_model_is_not_loaded_unless_auto_is_used(monkeypatch):
-    import EmotionAnalyzer
+    from panelyze import EmotionAnalyzer
 
     loaded = []
     monkeypatch.setattr(
@@ -276,7 +276,7 @@ def test_auto_style_reads_each_line_separately(monkeypatch, tmp_path):
 
 
 def test_voice_without_styles_never_loads_the_emotion_model(monkeypatch):
-    import EmotionAnalyzer
+    from panelyze import EmotionAnalyzer
 
     loaded = []
     monkeypatch.setattr(
@@ -395,7 +395,7 @@ def test_lines_with_nothing_to_say_are_left_out_of_the_voice_over(
 
 
 def test_words_split_across_lines_of_a_speech_bubble_are_read_as_one_word():
-    from TextToSpeech import join_words_split_across_lines
+    from panelyze.TextToSpeech import join_words_split_across_lines
 
     # As Magi reads them from the bubbles of a real chapter (Shachou to Sake to Hoshi ch. 8).
     assert (
@@ -426,7 +426,7 @@ def test_words_split_across_lines_of_a_speech_bubble_are_read_as_one_word():
 
 
 def test_the_voice_reads_split_words_as_one_word(monkeypatch, tmp_path):
-    from TextToSpeech import TextToSpeech
+    from panelyze.TextToSpeech import TextToSpeech
 
     tts = TextToSpeech({})
     said = []

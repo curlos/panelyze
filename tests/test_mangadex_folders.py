@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 import requests
 
-import download_from_mangadex
-from default_settings import DEFAULT_SETTINGS
-from download_from_mangadex import (
+from panelyze import download_from_mangadex
+from panelyze.default_settings import DEFAULT_SETTINGS
+from panelyze.download_from_mangadex import (
     CHAPTER_FOLDER_NAME_WITH_TITLE,
     get_additional_terminal_options,
     get_chapter_folders,
@@ -18,7 +18,7 @@ from download_from_mangadex import (
     get_tidy_chapter_folder_name,
     save_reading_direction,
 )
-from utils import READING_DIRECTION_FILE_NAME, DownloadSummary
+from panelyze.utils import READING_DIRECTION_FILE_NAME, DownloadSummary
 from tests.fake_gui import FakeClientStorage
 
 
@@ -55,7 +55,7 @@ def test_the_downloader_names_a_chapter_folder_with_a_dash_only_before_a_title(
     monkeypatch, title, folder_name
 ):
     from mangadex_downloader.path.placeholders import Placeholder
-    from run_mangadex import use_chapter_titles_without_a_lone_dash
+    from panelyze.run_mangadex import use_chapter_titles_without_a_lone_dash
 
     # Put back after the test (the change is for the whole downloader).
     monkeypatch.setattr(
@@ -83,7 +83,10 @@ def test_the_downloader_names_a_chapter_folder_with_a_dash_only_before_a_title(
 
 def test_a_long_series_or_chapter_title_is_cut_to_60_letters(monkeypatch):
     from mangadex_downloader.path.placeholders import Placeholder
-    from run_mangadex import get_short_name, use_chapter_titles_without_a_lone_dash
+    from panelyze.run_mangadex import (
+        get_short_name,
+        use_chapter_titles_without_a_lone_dash,
+    )
 
     monkeypatch.setattr(
         Placeholder,
@@ -209,7 +212,7 @@ def test_the_picked_language_is_downloaded():
 
 
 def find_checkbox(root, label):
-    from gui_classes.WrappingCheckbox import WrappingCheckbox
+    from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
     from tests.fake_gui import get_all_controls
 
     return next(
@@ -251,7 +254,7 @@ def test_ticking_a_download_checkbox_in_the_tab_adds_its_option(
 def test_picking_a_language_in_the_tab_saves_its_code(make_gui):
     from tests.fake_gui import fake_event
 
-    from utils import get_all_mangadex_languages
+    from panelyze.utils import get_all_mangadex_languages
 
     gui = make_gui()
     # The name the downloader gives Spanish ("es"), as listed in the dropdown.
@@ -299,7 +302,7 @@ def test_a_dash_with_no_title_after_it_is_dropped():
 def test_a_chapter_folder_without_a_title_keeps_the_downloader_s_name_but_the_result_line_drops_the_dash(
     tmp_path,
 ):
-    from download_from_mangadex import get_download_summary
+    from panelyze.download_from_mangadex import get_download_summary
 
     # Renaming it made the next download of the same link miss its pages and download it again (Eleceed ch. 2).
     chapter = tmp_path / "Eleceed" / "Ch. 2 - "
@@ -489,7 +492,10 @@ def make_chapter(output, series, chapter, page_count):
 
 
 def test_a_download_is_summed_up_in_one_line(tmp_path):
-    from download_from_mangadex import get_chapter_folders, get_download_summary
+    from panelyze.download_from_mangadex import (
+        get_chapter_folders,
+        get_download_summary,
+    )
 
     old = make_chapter(tmp_path, "Other Series", "Ch. 1", 9)
     before = get_chapter_folders(str(tmp_path))
@@ -554,7 +560,7 @@ def test_a_finished_mangadex_download_returns_what_was_downloaded(
 
 
 def test_a_cancelled_mangadex_download_says_so(tmp_path, monkeypatch):
-    from utils import DownloadCancelled
+    from panelyze.utils import DownloadCancelled
 
     with pytest.raises(DownloadCancelled):
         run_fake_mangadex_download(
@@ -578,7 +584,10 @@ def test_a_mangadex_link_that_is_already_downloaded_is_not_an_error(
 
 
 def test_a_download_summary_is_a_line_of_text_that_knows_its_folder(tmp_path):
-    from download_from_mangadex import get_chapter_folders, get_download_summary
+    from panelyze.download_from_mangadex import (
+        get_chapter_folders,
+        get_download_summary,
+    )
 
     before = get_chapter_folders(str(tmp_path))
     one = make_chapter(tmp_path, "Slam Dunk", "Vol. 1 Ch. 3", 2)
