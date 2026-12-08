@@ -6,9 +6,9 @@ from typing import Any, cast
 
 import pytest
 
-import gpu_detection
-from gpu_detection import choose_pytorch_build, parse_gpu_list
-from gui_classes import Nord
+from panelyze import gpu_detection
+from panelyze.gpu_detection import choose_pytorch_build, parse_gpu_list
+from panelyze.gui_classes import Nord
 from tests.fake_gui import get_shown_text
 
 
@@ -124,7 +124,7 @@ def fake_gpu_pytorch_folder(tmp_path, monkeypatch):
     """
     The packaged Windows app on a PC with an RX 6700 XT, with "Use my GPU"'s folder in "tmp_path".
     """
-    import storage
+    from panelyze import storage
 
     folder = tmp_path / "gpu-pytorch"
     monkeypatch.setattr(gpu_detection, "GPU_PYTORCH_FOLDER", str(folder))
@@ -146,7 +146,7 @@ def fake_gpu_pytorch_folder(tmp_path, monkeypatch):
 def test_storage_offers_the_gpu_pytorch_and_deletes_it_when_panelyze_starts_again(
     tmp_path, monkeypatch
 ):
-    import storage
+    from panelyze import storage
 
     folder = fake_gpu_pytorch_folder(tmp_path, monkeypatch)
 
@@ -193,7 +193,7 @@ def test_storage_offers_the_gpu_pytorch_and_deletes_it_when_panelyze_starts_agai
 
 
 def test_no_gpu_pytorch_row_without_a_supported_card_or_on_a_mac(tmp_path, monkeypatch):
-    import storage
+    from panelyze import storage
 
     fake_gpu_pytorch_folder(tmp_path, monkeypatch)
     monkeypatch.setattr(gpu_detection, "get_this_pcs_build", lambda: None)
@@ -206,7 +206,7 @@ def test_no_gpu_pytorch_row_without_a_supported_card_or_on_a_mac(tmp_path, monke
 
 
 def test_from_source_the_gpu_pytorch_goes_in_its_own_folder_too(tmp_path, monkeypatch):
-    import storage
+    from panelyze import storage
 
     fake_gpu_pytorch_folder(tmp_path, monkeypatch)
     monkeypatch.delattr(sys, "frozen", raising=False)
@@ -254,7 +254,7 @@ def test_the_downloaded_torch_is_imported_and_the_apps_own_other_packages_kept(
     script = f"""
 import sys
 sys.platform = "win32"
-import gpu_detection
+from panelyze import gpu_detection
 assert gpu_detection.use_gpu_pytorch_if_installed({str(folder)!r})
 # Again (gui.py, then magi.py): still one finder.
 assert gpu_detection.use_gpu_pytorch_if_installed({str(folder)!r})
@@ -316,7 +316,7 @@ def test_the_packaged_app_runs_pips_build_scripts_like_python_would(tmp_path):
     script.write_text(
         "import sys, fake_setuptools, fake_glob\nprint(fake_setuptools.NAME, sys.argv[1:])\n"
     )
-    code = f"import sys; sys._MEIPASS = {str(app_folder)!r}; sys.path.append(sys._MEIPASS); import gpu_detection; gpu_detection.run_python_script(sys.argv[1:])"
+    code = f"import sys; sys._MEIPASS = {str(app_folder)!r}; sys.path.append(sys._MEIPASS); from panelyze import gpu_detection; gpu_detection.run_python_script(sys.argv[1:])"
 
     # "-S": like the packaged app, Python doesn't run the sitecustomize by itself.
     result = subprocess.run(
@@ -346,7 +346,7 @@ def record_started_jobs(gui, monkeypatch):
 def test_a_job_that_uses_pytorch_asks_about_the_gpu_pytorch_first(
     tmp_path, monkeypatch, make_gui
 ):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     fake_gpu_pytorch_folder(tmp_path, monkeypatch)
     gui = make_gui()
@@ -562,7 +562,7 @@ def test_restart_starts_panelyze_again_the_same_way(monkeypatch):
 def test_panelyze_restarts_by_itself_once_the_gpu_pytorch_is_downloaded(
     tmp_path, monkeypatch, make_gui
 ):
-    import storage
+    from panelyze import storage
 
     import gui as gui_module
 
@@ -609,7 +609,7 @@ def test_panelyze_restarts_by_itself_once_the_gpu_pytorch_is_downloaded(
 
 
 def test_deleting_the_gpu_pytorch_restarts_panelyze(tmp_path, monkeypatch, make_gui):
-    import storage
+    from panelyze import storage
 
     import gui as gui_module
 
@@ -642,7 +642,7 @@ def get_gpu_question_box(section):
     """
     The "Before a job, ask..." box under Settings → Storage's GPU PyTorch, or None.
     """
-    from gui_classes.WrappingCheckbox import WrappingCheckbox
+    from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
     from tests.fake_gui import get_all_controls
 
     section.render()
@@ -655,7 +655,7 @@ def get_gpu_question_box(section):
 
 
 def test_storage_can_ask_about_the_gpu_pytorch_again(tmp_path, monkeypatch, make_gui):
-    from gui_classes import GpuPytorchQuestion
+    from panelyze.gui_classes import GpuPytorchQuestion
     from tests.test_storage import open_storage, wait_for_refresh
 
     fake_gpu_pytorch_folder(tmp_path, monkeypatch)
@@ -696,7 +696,7 @@ def test_storage_can_ask_about_the_gpu_pytorch_again(tmp_path, monkeypatch, make
 
 
 def storage_model_rows():
-    import storage
+    from panelyze import storage
 
     return storage.get_model_rows()
 

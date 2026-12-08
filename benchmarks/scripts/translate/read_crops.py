@@ -99,7 +99,7 @@ if reader.startswith("ollama:"):
 elif reader == "qwen-page":
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
     from PIL import Image
-    import translate
+    from panelyze import translate
 
     def read_page(index, page):
         if not page["boxes"]:

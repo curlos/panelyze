@@ -5,10 +5,10 @@
 import threading
 from typing import Any, cast
 
-import ollama_setup
-import storage
-import translate
-from storage import StorageRow
+from panelyze import ollama_setup
+from panelyze import storage
+from panelyze import translate
+from panelyze.storage import StorageRow
 from tests.fake_gui import get_all_box, get_boxes
 from tests.test_storage import get_buttons, open_storage
 

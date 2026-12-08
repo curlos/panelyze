@@ -125,7 +125,7 @@ def make_gui(monkeypatch):
     )
 
     import gui
-    from gui_classes import TextToSpeechAzure
+    from panelyze.gui_classes import TextToSpeechAzure
 
     monkeypatch.setattr(
         TextToSpeechAzure.TextToSpeechAzure,

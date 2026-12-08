@@ -7,8 +7,8 @@ import sys
 from typing import Any, cast
 
 from tests.fake_pages import TINY_IMAGE
-import utils
-from utils import (
+from panelyze import utils
+from panelyze.utils import (
     ProcessManager,
     construct_directory_structure,
     get_relative_output_path,
@@ -68,7 +68,7 @@ def test_output_dir_would_overwrite_input(tmp_path):
 
 
 def test_the_panels_folder_is_like_every_other_tab_s_and_grouped_panels_get_a_series_folder_of_their_own():
-    from utils import get_panels_folder
+    from panelyze.utils import get_panels_folder
 
     assert get_panels_folder("/out", os.path.join("One Piece", "Ch 1")) == os.path.join(
         "/out", "One Piece", "Ch 1"
@@ -326,7 +326,7 @@ def fake_waifu2x_download(tmp_path, monkeypatch, fail=False, extra_files=None):
     """
     waifu2x isn't installed, and its "download" is a zip made here, laid out like the real one. Returns the list of downloaded links.
     """
-    import waifu2x
+    from panelyze import waifu2x
 
     program_name = (
         "waifu2x-ncnn-vulkan.exe" if sys.platform == "win32" else "waifu2x-ncnn-vulkan"
@@ -355,7 +355,7 @@ def fake_waifu2x_download(tmp_path, monkeypatch, fail=False, extra_files=None):
 
 
 def test_waifu2x_photo_model_is_not_kept(tmp_path, monkeypatch):
-    import waifu2x
+    from panelyze import waifu2x
 
     fake_waifu2x_download(
         tmp_path,
@@ -372,7 +372,7 @@ def test_waifu2x_photo_model_is_not_kept(tmp_path, monkeypatch):
 
 
 def test_waifu2x_is_downloaded_the_first_time_it_is_needed(tmp_path, monkeypatch):
-    import waifu2x
+    from panelyze import waifu2x
 
     downloaded = fake_waifu2x_download(tmp_path, monkeypatch)
     assert utils.get_waifu2x_path() is None
@@ -392,7 +392,7 @@ def test_waifu2x_is_downloaded_the_first_time_it_is_needed(tmp_path, monkeypatch
 def test_a_waifu2x_zip_made_on_a_mac_with_extra_entries_still_works(
     tmp_path, monkeypatch
 ):
-    import waifu2x
+    from panelyze import waifu2x
 
     # A zip made on a Mac can have a "__MACOSX" folder, and a stray file next to the program's folder.
     fake_waifu2x_download(
@@ -410,7 +410,7 @@ def test_a_waifu2x_zip_made_on_a_mac_with_extra_entries_still_works(
 
 
 def test_a_half_finished_waifu2x_folder_is_downloaded_again(tmp_path, monkeypatch):
-    import waifu2x
+    from panelyze import waifu2x
 
     downloaded = fake_waifu2x_download(tmp_path, monkeypatch)
     # Only the models made it, not the program.
@@ -425,9 +425,9 @@ def test_a_half_finished_waifu2x_folder_is_downloaded_again(tmp_path, monkeypatc
 def test_the_upscale_tab_downloads_waifu2x_and_then_upscales(
     make_gui, tmp_path, monkeypatch
 ):
-    from gui_classes import UpscaleImagesView
+    from panelyze.gui_classes import UpscaleImagesView
 
-    import waifu2x
+    from panelyze import waifu2x
 
     fake_waifu2x_download(tmp_path, monkeypatch)
     # The real download (with the fake internet above), not the stand-in every other test uses.
@@ -450,7 +450,7 @@ def test_download_file_saves_what_it_downloads(tmp_path):
 
 
 def test_the_waifu2x_download_is_the_one_for_this_computer(monkeypatch):
-    import waifu2x
+    from panelyze import waifu2x
 
     for platform, system in (
         ("win32", "windows"),
@@ -464,7 +464,7 @@ def test_the_waifu2x_download_is_the_one_for_this_computer(monkeypatch):
 
 
 def test_a_failed_waifu2x_download_leaves_nothing_behind(tmp_path, monkeypatch):
-    import waifu2x
+    from panelyze import waifu2x
 
     fake_waifu2x_download(tmp_path, monkeypatch, fail=True)
 
@@ -476,7 +476,7 @@ def test_a_failed_waifu2x_download_leaves_nothing_behind(tmp_path, monkeypatch):
 
 
 def test_mangadex_downloader_command_in_the_packaged_app(monkeypatch):
-    from download_from_mangadex import get_mangadex_downloader_command
+    from panelyze.download_from_mangadex import get_mangadex_downloader_command
 
     # From source: run_mangadex.py, which names chapter folders without a lone dash.
     assert get_mangadex_downloader_command()[1].endswith("run_mangadex.py")
@@ -508,7 +508,7 @@ def test_a_finished_command_does_not_open_a_finder_window_in_tests(
 def test_a_folder_is_saved_as_a_comic_file_in_reading_order(tmp_path):
     import zipfile
 
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     chapter = tmp_path / "Ch 1"
     for page, panel in [
@@ -538,7 +538,7 @@ def test_a_folder_is_saved_as_a_comic_file_in_reading_order(tmp_path):
 def test_a_series_folder_s_comic_file_has_only_its_own_images(tmp_path):
     import zipfile
 
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     # A downloaded series: its cover, and a folder for each chapter (each has a comic file of its own).
     series = tmp_path / "Dragon Ball"
@@ -553,7 +553,7 @@ def test_a_series_folder_s_comic_file_has_only_its_own_images(tmp_path):
 def test_a_panel_comic_file_shows_one_panel_at_a_time_and_reads_right_to_left(tmp_path):
     import zipfile
 
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     chapter = tmp_path / "Ch 1"
     chapter.mkdir()
@@ -579,7 +579,11 @@ def test_a_panel_comic_file_shows_one_panel_at_a_time_and_reads_right_to_left(tm
 def test_a_comic_file_reads_right_to_left_from_the_saved_reading_direction(tmp_path):
     import zipfile
 
-    from utils import READING_DIRECTION_FILE_NAME, get_comic_info, save_folder_as_cbz
+    from panelyze.utils import (
+        READING_DIRECTION_FILE_NAME,
+        get_comic_info,
+        save_folder_as_cbz,
+    )
 
     manga, comic = tmp_path / "Manga", tmp_path / "Comic"
     for chapter, direction in [(manga, "rtl"), (comic, "ltr")]:
@@ -603,7 +607,7 @@ def test_a_comic_file_reads_right_to_left_from_the_saved_reading_direction(tmp_p
 
 
 def test_a_folder_without_images_makes_no_comic_file(tmp_path):
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     assert save_folder_as_cbz(str(tmp_path)) is None
     assert not (tmp_path.parent / f"{tmp_path.name}.cbz").exists()
@@ -617,7 +621,7 @@ def test_a_small_comic_file_has_webp_images_sized_for_tablets_and_grayscale_for_
 
     from PIL import Image
 
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     chapter = tmp_path / "Ch 1"
     chapter.mkdir()
@@ -647,7 +651,7 @@ def test_a_small_comic_file_keeps_a_page_as_it_is_when_its_webp_would_be_bigger(
     import numpy as np
     from PIL import Image
 
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     chapter = tmp_path / "Ch 1"
     chapter.mkdir()
@@ -983,7 +987,7 @@ def test_an_error_while_reading_the_output_stops_the_command():
 
 def test_a_comic_file_that_fails_halfway_leaves_nothing_behind(tmp_path):
     from PIL import Image, UnidentifiedImageError
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     chapter = tmp_path / "Ch 1"
     chapter.mkdir()
@@ -997,7 +1001,7 @@ def test_a_comic_file_that_fails_halfway_leaves_nothing_behind(tmp_path):
 
 
 def test_a_broken_shortcut_to_an_image_is_skipped(tmp_path):
-    from utils import construct_directory_structure
+    from panelyze.utils import construct_directory_structure
 
     chapter = tmp_path / "Ch 1"
     chapter.mkdir()
@@ -1016,7 +1020,7 @@ def test_a_broken_shortcut_to_an_image_is_skipped(tmp_path):
 
 
 def test_the_output_folder_is_the_same_folder_in_another_case(tmp_path):
-    from utils import output_dir_would_overwrite_input
+    from panelyze.utils import output_dir_would_overwrite_input
 
     (tmp_path / "Manga" / "One Piece").mkdir(parents=True)
 
@@ -1035,7 +1039,7 @@ def test_comic_file_pages_in_other_image_formats_are_saved_as_png(tmp_path):
     import shutil
     import zipfile
     from PIL import Image
-    from utils import count_comic_file_pages, extract_comic_files_to_folder
+    from panelyze.utils import count_comic_file_pages, extract_comic_files_to_folder
 
     def image_bytes(image_format):
         data = io.BytesIO()
@@ -1072,7 +1076,7 @@ def test_a_16_bit_tiff_page_in_a_comic_file_keeps_its_grays(tmp_path):
     import zipfile
     import numpy
     from PIL import Image
-    from utils import extract_comic_files_to_folder
+    from panelyze.utils import extract_comic_files_to_folder
 
     # Dark gray, as a 16-bit scan.
     data = io.BytesIO()
@@ -1094,7 +1098,7 @@ def test_a_16_bit_tiff_page_in_a_comic_file_keeps_its_grays(tmp_path):
     reason="Windows ignores chmod on folders, so the folder can't be made read-only this way",
 )
 def test_a_comic_file_that_cant_be_written_says_why(tmp_path):
-    from utils import save_folder_as_cbz
+    from panelyze.utils import save_folder_as_cbz
 
     chapter = tmp_path / "Ch 1"
     chapter.mkdir()
@@ -1108,7 +1112,7 @@ def test_a_comic_file_that_cant_be_written_says_why(tmp_path):
 
 
 def test_the_download_tab_folder_in_another_case_is_the_same_folder(tmp_path):
-    from utils import get_library_directory
+    from panelyze.utils import get_library_directory
 
     (tmp_path / "Downloads").mkdir()
 
@@ -1123,7 +1127,7 @@ def test_the_download_tab_folder_in_another_case_is_the_same_folder(tmp_path):
 
 def test_a_web_link_in_a_line_can_be_clicked():
     import flet as ft
-    from utils import set_text_with_links
+    from panelyze.utils import set_text_with_links
 
     line = ft.Text()
     set_text_with_links(
@@ -1154,7 +1158,7 @@ def test_a_web_link_in_a_line_can_be_clicked():
 
 def test_the_end_of_a_sentence_is_not_part_of_a_link():
     import flet as ft
-    from utils import set_text_with_links
+    from panelyze.utils import set_text_with_links
 
     for text in (
         "(about 2 GB from https://huggingface.co/ragavsachdeva/magiv2).",
@@ -1169,7 +1173,7 @@ def test_the_end_of_a_sentence_is_not_part_of_a_link():
 
 def test_quotes_and_brackets_around_a_link_are_not_part_of_it():
     import flet as ft
-    from utils import set_text_with_links
+    from panelyze.utils import set_text_with_links
 
     # E.g. an error that shows a list of addresses.
     line = ft.Text()
@@ -1186,7 +1190,7 @@ def test_quotes_and_brackets_around_a_link_are_not_part_of_it():
 
 def test_a_message_about_links_with_no_real_link_stays_plain_text():
     import flet as ft
-    from utils import set_text_with_links
+    from panelyze.utils import set_text_with_links
 
     line = ft.Text()
     set_text_with_links(
@@ -1332,7 +1336,7 @@ def test_a_dropped_connection_is_tried_again(monkeypatch):
 def test_a_download_that_ends_early_is_an_error(monkeypatch, tmp_path):
     import urllib.request
 
-    import utils
+    from panelyze import utils
 
     class Response:
         headers = {"Content-Length": "10"}
@@ -1698,7 +1702,7 @@ def test_a_shortcut_back_up_the_folders_doesn_t_find_a_chapter_again(tmp_path):
 
 
 def test_every_sharpness_level_has_a_description():
-    from gui_classes.SettingsUpscaleImages import SHARPNESS_DESCRIPTIONS
+    from panelyze.gui_classes.SettingsUpscaleImages import SHARPNESS_DESCRIPTIONS
 
     assert [int(side) for side in SHARPNESS_DESCRIPTIONS] == list(
         utils.SHARPNESS_LEVELS

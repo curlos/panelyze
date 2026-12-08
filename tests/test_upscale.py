@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-import default_settings
-import gui_classes.UpscaleImagesView as upscale_module
+from panelyze import default_settings
+import panelyze.gui_classes.UpscaleImagesView as upscale_module
 from tests.test_utils import is_lossy_webp
-from utils import replace_extension
+from panelyze.utils import replace_extension
 
 
 @pytest.fixture(autouse=True)
@@ -192,7 +192,7 @@ def test_images_already_that_sharp_with_no_clean_up_are_saved_without_waifu2x(
 def test_waifu2x_is_run_with_the_ratio_noise_level_format_and_model(
     monkeypatch, tmp_path
 ):
-    import waifu2x
+    from panelyze import waifu2x
 
     commands = []
     monkeypatch.setattr(
@@ -264,7 +264,7 @@ def test_webp_images_left_from_an_earlier_run_are_removed_when_the_folder_is_sav
 def test_images_finished_before_a_cancel_are_still_resized_to_the_sharpness(
     make_gui, tmp_path, monkeypatch
 ):
-    from utils import DownloadCancelled
+    from panelyze.utils import DownloadCancelled
 
     gui = make_gui()
     view = gui.UpscaleImagesView
@@ -290,7 +290,7 @@ def test_images_finished_before_a_cancel_are_still_resized_to_the_sharpness(
     )
 
     # The text Pages to Panels read is only copied along when the whole folder is done.
-    from utils import PANEL_TEXT_FILE_NAME
+    from panelyze.utils import PANEL_TEXT_FILE_NAME
 
     (tmp_path / "panels" / "Ch 1").mkdir(parents=True)
     (tmp_path / "panels" / "Ch 1" / PANEL_TEXT_FILE_NAME).write_text("[]")
@@ -346,7 +346,7 @@ def test_a_saved_better_model_which_was_removed_upscales_with_standard(
 def test_the_best_model_upscales_each_image_with_janai_except_ones_already_that_sharp(
     make_gui, tmp_path, monkeypatch
 ):
-    import janai
+    from panelyze import janai
 
     runs, janai_runs = [], []
     make_fake_waifu2x(monkeypatch, runs)
@@ -390,7 +390,7 @@ def test_the_best_model_upscales_each_image_with_janai_except_ones_already_that_
 def test_best_skips_a_broken_image_and_still_upscales_the_others(
     make_gui, tmp_path, monkeypatch
 ):
-    import janai
+    from panelyze import janai
 
     janai_runs, errors = [], []
 
@@ -431,7 +431,7 @@ def test_best_skips_a_broken_image_and_still_upscales_the_others(
 
 
 def test_standard_downloads_waifu2x_at_the_start_of_the_job(make_gui, monkeypatch):
-    from gui_classes import UpscaleImagesView
+    from panelyze.gui_classes import UpscaleImagesView
 
     downloads = []
     monkeypatch.setattr(
@@ -450,8 +450,8 @@ def test_standard_downloads_waifu2x_at_the_start_of_the_job(make_gui, monkeypatc
     [[(100, 80), (60, 90)], [(100, 80), (400, 300)]],
 )
 def test_best_never_downloads_waifu2x(make_gui, tmp_path, monkeypatch, sizes):
-    import janai
-    from gui_classes import UpscaleImagesView
+    from panelyze import janai
+    from panelyze.gui_classes import UpscaleImagesView
 
     downloads = []
     monkeypatch.setattr(
@@ -496,7 +496,7 @@ def test_images_upscaled_less_get_their_own_run(make_gui, tmp_path, monkeypatch)
 def test_progress_counts_each_finished_image_and_a_failed_one_is_reported(
     make_gui, tmp_path, monkeypatch
 ):
-    import gui_classes.UpscaleImagesView as view_module
+    import panelyze.gui_classes.UpscaleImagesView as view_module
 
     runs = []
     make_fake_waifu2x(monkeypatch, runs, fail_on=("panel_2.png",))
@@ -603,7 +603,7 @@ def test_an_image_is_copied_when_a_hard_link_cant_be_made(tmp_path, monkeypatch)
 def test_best_does_most_of_the_upscale_and_a_resize_lands_it_on_the_sharpness(
     make_gui, tmp_path, monkeypatch
 ):
-    import janai
+    from panelyze import janai
 
     runs, janai_runs = [], []
     make_fake_waifu2x(monkeypatch, runs)
@@ -631,7 +631,7 @@ def test_best_does_most_of_the_upscale_and_a_resize_lands_it_on_the_sharpness(
 def test_the_best_model_keeps_an_image_already_that_sharp_without_any_upscaler(
     make_gui, tmp_path, monkeypatch
 ):
-    import janai
+    from panelyze import janai
 
     runs, janai_runs = [], []
     make_fake_waifu2x(monkeypatch, runs)
@@ -736,7 +736,7 @@ def test_tiny_and_thin_images_stay_within_waifu2x_s_limits_and_are_saved_as_webp
 def test_an_upscale_is_refused_when_the_results_might_not_fit_on_the_disk(
     make_gui, tmp_path, monkeypatch
 ):
-    import utils
+    from panelyze import utils
 
     runs = []
     make_fake_waifu2x(monkeypatch, runs)

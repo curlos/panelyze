@@ -9,8 +9,8 @@ import sys
 import time
 
 sys.path.insert(0, sys.argv[1])
-import translate
-from utils import list_images
+from panelyze import translate
+from panelyze.utils import list_images
 
 chapter, out, model, target, reader = sys.argv[2:7]
 read_only = "--read-only" in sys.argv[7:]

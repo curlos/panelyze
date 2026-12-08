@@ -4,14 +4,14 @@ from typing import Any, cast
 import flet as ft
 import pytest
 
-from gui_classes.DropdownTextOptions import DropdownTextOptions
-from gui_classes.SettingHelp import (
+from panelyze.gui_classes.DropdownTextOptions import DropdownTextOptions
+from panelyze.gui_classes.SettingHelp import (
     SETTING_HELP,
     get_help_lines,
     split_label,
 )
-from gui_classes.WrappingCheckbox import WrappingCheckbox
-import gui_classes.Nord as Nord
+from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
+import panelyze.gui_classes.Nord as Nord
 from tests.fake_gui import FakePage, get_all_controls
 from tests.test_layout import TABS
 

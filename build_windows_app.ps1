@@ -76,7 +76,7 @@ if (-not (Test-Path (Join-Path $Waifu2xDir "waifu2x-ncnn-vulkan.exe")) -or -not 
 # 3. The small panels-only Magi model (built from the full model the first time; this downloads about 2 GB once). Loading it also builds it again when it's from an older version of Panelyze (missing parts Magi needs now), like build_mac_app.sh: the packaged app can't.
 Push-Location $RepoDir
 try {
-    Invoke-Checked $Python -c "import magi; magi.load_panels_magi_model()"
+    Invoke-Checked $Python -c "from panelyze import magi; magi.load_panels_magi_model()"
 } finally { Pop-Location }
 
 Assert-AppClosed

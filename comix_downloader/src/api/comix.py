@@ -24,7 +24,7 @@ _browser_lock = threading.Lock()
 
 # Panelyze patch: kept in Panelyze's own settings folder, not next to this code (which is inside the app when it's packaged).
 # Panelyze patch: in the app's own folder ("AppData\Local\Panelyze" on Windows).
-from default_settings import APP_DATA_FOLDER
+from panelyze.default_settings import APP_DATA_FOLDER
 
 _CANONICAL_COOKIE_FILE = Path(APP_DATA_FOLDER) / "cf_cookies.dat"
 _CLOUDFLARE_TIMEOUT_SECONDS = 60.0

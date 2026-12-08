@@ -4,13 +4,13 @@ from typing import Any, cast
 import flet as ft
 import pytest
 
-import gui_classes.ProgressPanel as progress_panel_module
-from download_from_mangadex import (
+import panelyze.gui_classes.ProgressPanel as progress_panel_module
+from panelyze.download_from_mangadex import (
     get_mangadex_progress_reporter,
     parse_mangadex_progress_line,
 )
-from gui_classes import Nord
-from gui_classes.ProgressPanel import ProgressPanel, report_progress
+from panelyze.gui_classes import Nord
+from panelyze.gui_classes.ProgressPanel import ProgressPanel, report_progress
 from tests.fake_gui import get_all_controls, get_shown_text
 from tests.fake_pages import TINY_IMAGE
 
@@ -225,7 +225,9 @@ def test_pipeline_step_is_shown_before_the_title():
 
 
 def test_reporting_without_a_panel_does_nothing(monkeypatch):
-    monkeypatch.setattr("gui_classes.ProgressPanel.current_progress_panel", None)
+    monkeypatch.setattr(
+        "panelyze.gui_classes.ProgressPanel.current_progress_panel", None
+    )
 
     report_progress(pages_done=1, pages_total=2)
 
@@ -249,9 +251,9 @@ def test_the_progress_tab_is_shown_first_and_switches_to_the_raw_output(make_gui
 def test_copy_all_copies_every_line_of_the_raw_output_and_only_shows_with_it(
     make_gui, monkeypatch
 ):
-    from gui_classes import TerminalOutput
+    from panelyze.gui_classes import TerminalOutput
 
-    from utils import set_text_with_links
+    from panelyze.utils import set_text_with_links
 
     timers = []
     monkeypatch.setattr(
@@ -540,7 +542,7 @@ def test_an_error_clears_the_counts_that_were_shown_while_it_ran():
 
 
 def test_the_raw_output_says_it_is_empty_until_there_is_a_line(make_gui):
-    from utils import add_line_to_terminal_output_list_view
+    from panelyze.utils import add_line_to_terminal_output_list_view
 
     terminal_output = make_gui().terminal_output
     empty_message = terminal_output.raw_output_empty_text
@@ -568,7 +570,7 @@ def test_an_error_also_takes_the_empty_message_away(make_gui):
 
 
 def test_a_duration_is_written_as_days_hours_minutes_and_seconds():
-    from gui_classes.ProgressPanel import format_duration
+    from panelyze.gui_classes.ProgressPanel import format_duration
 
     assert [
         format_duration(seconds)
@@ -587,7 +589,7 @@ def test_a_duration_is_written_as_days_hours_minutes_and_seconds():
 def test_the_timer_runs_while_a_job_runs_and_says_how_long_it_took_when_it_is_over(
     monkeypatch,
 ):
-    from gui_classes import ProgressPanel as progress_module
+    from panelyze.gui_classes import ProgressPanel as progress_module
 
     now = [100.0]
     monkeypatch.setattr(progress_module.time, "monotonic", lambda: now[0])
@@ -611,7 +613,7 @@ def test_the_timer_runs_while_a_job_runs_and_says_how_long_it_took_when_it_is_ov
 
 
 def test_a_size_is_written_the_way_finder_shows_it():
-    from gui_classes.ProgressPanel import format_size
+    from panelyze.gui_classes.ProgressPanel import format_size
 
     assert [
         format_size(size)
@@ -631,7 +633,7 @@ def test_a_size_is_written_the_way_finder_shows_it():
     reason="File Explorer's sizes are written by Windows itself",
 )
 def test_a_size_is_written_the_way_file_explorer_shows_it_on_windows(monkeypatch):
-    from gui_classes.ProgressPanel import format_size
+    from panelyze.gui_classes.ProgressPanel import format_size
 
     monkeypatch.setattr(progress_panel_module, "USE_FILE_EXPLORER_SIZES", True)
     # Slam Dunk ch. 1 from comix.to: 70,413,414 bytes is 67.1 MB in File Explorer (70.4 MB in Finder). Explorer counts 1 KB as 1024 bytes, keeps 3 digits without rounding up, and goes to the next unit at 1000.
@@ -651,7 +653,7 @@ def test_a_size_is_written_the_way_file_explorer_shows_it_on_windows(monkeypatch
 def test_the_status_view_shows_how_much_the_job_has_saved_as_it_reports_progress(
     monkeypatch, tmp_path
 ):
-    from gui_classes import ProgressPanel as progress_module
+    from panelyze.gui_classes import ProgressPanel as progress_module
 
     now = [100.0]
     monkeypatch.setattr(progress_module.time, "monotonic", lambda: now[0])
@@ -684,7 +686,7 @@ def test_the_status_view_shows_how_much_the_job_has_saved_as_it_reports_progress
 
 
 def test_the_size_says_how_much_of_it_is_comic_files(monkeypatch, tmp_path):
-    from gui_classes import ProgressPanel as progress_module
+    from panelyze.gui_classes import ProgressPanel as progress_module
 
     monkeypatch.setattr(
         progress_module.threading,
@@ -708,7 +710,7 @@ def test_the_size_says_how_much_of_it_is_comic_files(monkeypatch, tmp_path):
 
 
 def test_a_video_s_size_says_how_much_is_the_video_and_its_audio(monkeypatch, tmp_path):
-    from gui_classes import ProgressPanel as progress_module
+    from panelyze.gui_classes import ProgressPanel as progress_module
 
     monkeypatch.setattr(
         progress_module.threading,
@@ -733,7 +735,7 @@ def test_a_video_s_size_says_how_much_is_the_video_and_its_audio(monkeypatch, tm
 
 
 def test_one_kind_of_file_isn_t_split(monkeypatch, tmp_path):
-    from gui_classes import ProgressPanel as progress_module
+    from panelyze.gui_classes import ProgressPanel as progress_module
 
     monkeypatch.setattr(
         progress_module.threading,
@@ -753,7 +755,7 @@ def test_one_kind_of_file_isn_t_split(monkeypatch, tmp_path):
 
 
 def test_a_video_shows_its_stages(monkeypatch):
-    from gui_classes import ProgressPanel as progress_module
+    from panelyze.gui_classes import ProgressPanel as progress_module
 
     monkeypatch.setattr(
         progress_module.threading,
@@ -1045,13 +1047,16 @@ def test_counts_in_the_thousands_get_commas():
     assert panel.count_text.value == "Chapter 2 of 1,200"
 
     # And in the summaries ("Downloaded Slam Dunk: 278 chapters · 5,497 pages").
-    from utils import pluralize
+    from panelyze.utils import pluralize
 
     assert pluralize(5497, "page") == "5,497 pages"
 
 
 def test_a_download_says_it_only_happens_once():
-    from gui_classes.ProgressPanel import DOWNLOAD_ONCE_DETAIL, get_download_detail
+    from panelyze.gui_classes.ProgressPanel import (
+        DOWNLOAD_ONCE_DETAIL,
+        get_download_detail,
+    )
 
     panel = ProgressPanel()
     panel.start("Upscaling images...")

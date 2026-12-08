@@ -13,13 +13,13 @@ import zipfile
 import pytest
 from PIL import Image
 
-import default_settings
-import keep_awake
-import utils
+from panelyze import default_settings
+from panelyze import keep_awake
+from panelyze import utils
 from tests.test_pipeline import make_pipeline_view, save_image
-import gui_classes.UpscaleImagesView as upscale_module
+import panelyze.gui_classes.UpscaleImagesView as upscale_module
 from tests.test_upscale import make_fake_waifu2x
-from utils import NotEnoughSpace, delete_images_kept_in_comic_file
+from panelyze.utils import NotEnoughSpace, delete_images_kept_in_comic_file
 
 
 @pytest.fixture(autouse=True)
@@ -356,7 +356,7 @@ def use_fake_translator(monkeypatch, gui, translated, skipped_pages=None):
     """
     Translate runs its real job, with "translate_chapter" (the models) faked: each page is copied as it is, and its chapter added to "translated". "skipped_pages" (a list of lists, one per call) are pages it "couldn't translate".
     """
-    from gui_classes import TranslateView as translate_view_module
+    from panelyze.gui_classes import TranslateView as translate_view_module
 
     def translate_chapter(image_folder, page_names, output_folder, settings, **kwargs):
         translated.append(os.path.basename(image_folder))
@@ -459,7 +459,7 @@ def test_a_chapter_translated_again_loses_its_old_pages_first(
     def fail(*args, **kwargs):
         raise RuntimeError("a broken page")
 
-    from gui_classes import TranslateView as translate_view_module
+    from panelyze.gui_classes import TranslateView as translate_view_module
 
     monkeypatch.setattr(translate_view_module, "translate_chapter", fail)
     assert not view.start_job(str(series), str(output))
@@ -597,7 +597,7 @@ def test_a_video_whose_transcript_was_edited_is_made_again_and_a_retyped_number_
 
 
 def test_every_video_setting_the_info_file_keeps_is_a_real_setting():
-    from gui_classes.ImagesToVideoView import VIDEO_INFO_SETTINGS
+    from panelyze.gui_classes.ImagesToVideoView import VIDEO_INFO_SETTINGS
 
     assert set(VIDEO_INFO_SETTINGS) <= set(default_settings.DEFAULT_SETTINGS)
 

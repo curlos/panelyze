@@ -2,10 +2,12 @@ import sys
 
 import pytest
 
-import ollama_gpu
+from panelyze import ollama_gpu
 
 # The real check, before conftest.py turns it off for every test.
-from translate import get_ollama_built_in_graphics as real_built_in_graphics_check
+from panelyze.translate import (
+    get_ollama_built_in_graphics as real_built_in_graphics_check,
+)
 
 BUILT_IN = ("AMD Radeon(TM) Graphics", True, False, 512 * 2**20)
 CARD = ("AMD Radeon RX 6700 XT", False, True, 12 * 2**30)
@@ -281,7 +283,7 @@ def test_vulkan_lists_this_pcs_gpus_without_crashing():
 def test_translate_fixes_ollamas_gpu_before_using_it_and_only_for_ollama(
     make_gui, monkeypatch, engine, fixed
 ):
-    from gui_classes import TranslateView
+    from panelyze.gui_classes import TranslateView
 
     calls = []
     monkeypatch.setattr(

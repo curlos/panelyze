@@ -16,7 +16,7 @@ A **mistake** is a wrong meaning, wrong person or broken name, counted by Claude
 | 32 GB+ RAM | The 16 GB picks | PLaMo 31B, TranslateGemma 27B and Ministral 3 14B were tested on the Windows PC: none beat PLaMo 8B for Japanese to English, and they were 3–25 times slower (other pairs not tested with them) |
 | Best quality overall | **Gemini, ChatGPT or Claude** with an API key | 0–1 mistakes. Gemini's free tier allows about 20 requests a day (about one chapter) |
 
-The app picks the default this way (`get_default_model` in [translate.py](../translate.py)): the best model for the picked languages that fits the computer's RAM and is downloaded already or has room to be.
+The app picks the default this way (`get_default_model` in [panelyze/translate.py](../panelyze/translate.py)): the best model for the picked languages that fits the computer's RAM and is downloaded already or has room to be.
 
 ## Japanese to English (three chapters)
 
@@ -169,7 +169,7 @@ Found on Dragon Tofu ch. 24 and Soul Anomaly ch. 1 after Shachou ch. 3 looked cl
 ![Before](images/translate/1-dragon-tofu-issues-before.jpg)
 ![After](images/translate/2-dragon-tofu-issues-after.jpg)
 
-| Problem | Cause | Fix (in [translate.py](../translate.py)) |
+| Problem | Cause | Fix (in [panelyze/translate.py](../panelyze/translate.py)) |
 |---|---|---|
 | Text lettered on top of other text (a chapter title, "…GUILD WON") | Magi found one bubble twice, once "in the bubble" and once "on the art" | Two lines whose boxes overlap by half and whose text is almost the same become one (`remove_repeated_lines`) |
 | "▯." lettered | The translator sent back Japanese (ド), which the fonts can't draw | Japanese in a translation is dropped; the line is empty if no letters are left (`remove_japanese`) |

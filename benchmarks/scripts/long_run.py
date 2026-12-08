@@ -59,7 +59,7 @@ def make_gui():
 
 
 def count_images(folder):
-    from utils import is_image_file
+    from panelyze.utils import is_image_file
 
     count = size = 0
     for directory, _, file_names in os.walk(folder):
@@ -124,7 +124,11 @@ def main():
     )
     args = parser.parse_args()
 
-    from default_settings import DEFAULT_SETTINGS, DEV_OUTPUT_FOLDER, PANELYZE_FOLDER
+    from panelyze.default_settings import (
+        DEFAULT_SETTINGS,
+        DEV_OUTPUT_FOLDER,
+        PANELYZE_FOLDER,
+    )
 
     output_root = os.path.join(
         DEV_OUTPUT_FOLDER or PANELYZE_FOLDER, "long-runs", args.name
@@ -151,7 +155,7 @@ def main():
         storage.set("end_chapter", end or start)
 
     # Like a job started in the app (see "gui.set_job_running"), which a tab's "start_job" called here doesn't go through.
-    from keep_awake import start_keeping_awake
+    from panelyze.keep_awake import start_keeping_awake
 
     start_keeping_awake()
     chapter_times = []
@@ -161,7 +165,7 @@ def main():
     result_text = ""
 
     if args.tab == "download":
-        from gui_classes.MangaDexDownloaderView import (
+        from panelyze.gui_classes.MangaDexDownloaderView import (
             get_downloader,
             save_downloads_as_comic_files,
         )

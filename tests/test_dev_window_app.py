@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from default_settings import CODE_FOLDER
+from panelyze.default_settings import CODE_FOLDER
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Only made on a Mac")

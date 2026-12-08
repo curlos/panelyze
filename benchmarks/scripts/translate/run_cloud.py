@@ -9,8 +9,8 @@ import anthropic.resources.beta.messages as anthropic_messages
 import openai
 import openai.resources.chat.completions as openai_completions
 
-import translate
-from utils import list_images
+from panelyze import translate
+from panelyze.utils import list_images
 
 chapter, out, engine, model, target, start, n = (
     sys.argv[2],

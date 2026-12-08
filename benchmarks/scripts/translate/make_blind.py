@@ -4,7 +4,7 @@ import json
 import os
 
 sys.path.insert(0, sys.argv[1])
-import translate
+from panelyze import translate
 from PIL import Image
 
 chapter, saved, out = sys.argv[2], json.load(open(sys.argv[3])), sys.argv[4]

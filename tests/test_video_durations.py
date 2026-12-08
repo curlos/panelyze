@@ -9,8 +9,8 @@ import pytest
 from moviepy import AudioClip, AudioFileClip
 from PIL import Image
 
-from SpeechTextParser import SpeechTextParser
-from VideoCreatorFromImages import VideoCreatorFromImages
+from panelyze.SpeechTextParser import SpeechTextParser
+from panelyze.VideoCreatorFromImages import VideoCreatorFromImages
 
 
 def test_reading_speed_gives_each_image_time_for_its_words():

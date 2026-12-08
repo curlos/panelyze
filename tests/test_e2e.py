@@ -13,8 +13,8 @@ import pytest
 from PIL import Image
 
 from tests.fake_gui import fake_event, get_shown_text
-import utils
-from utils import get_waifu2x_path
+from panelyze import utils
+from panelyze.utils import get_waifu2x_path
 
 pytestmark = pytest.mark.e2e
 
@@ -56,7 +56,7 @@ def use_the_real_waifu2x(monkeypatch):
     """
     Every other test points at an empty waifu2x folder (see "conftest.py"), so none can delete or download the real one. These tests run the real waifu2x, so they use its real folder (none of them downloads or deletes it: they're skipped when it isn't downloaded).
     """
-    import waifu2x
+    from panelyze import waifu2x
 
     monkeypatch.setattr(utils, "DOWNLOADED_WAIFU2X_FOLDER", REAL_WAIFU2X_FOLDER)
     monkeypatch.setattr(waifu2x, "DOWNLOADED_WAIFU2X_FOLDER", REAL_WAIFU2X_FOLDER)
@@ -65,7 +65,7 @@ def use_the_real_waifu2x(monkeypatch):
 @pytest.fixture
 def gui(make_gui, monkeypatch):
     # Don't open Finder windows during tests.
-    from gui_classes import JobView, PipelineView
+    from panelyze.gui_classes import JobView, PipelineView
 
     for module in (JobView, PipelineView):
         monkeypatch.setattr(module, "open_directory", lambda path: None)
@@ -102,8 +102,8 @@ def download_test_chapter(output_directory):
     """
     Download the first 3 pages of the test chapter: the cover and 2 story pages with panels and text.
     """
-    from default_settings import DEFAULT_SETTINGS
-    from download_from_mangadex import download_from_mangadex
+    from panelyze.default_settings import DEFAULT_SETTINGS
+    from panelyze.download_from_mangadex import download_from_mangadex
     from tests.fake_gui import FakeClientStorage
 
     storage = FakeClientStorage()
@@ -156,7 +156,7 @@ def get_installed_ollama_model():
     """
     import requests
 
-    import translate
+    from panelyze import translate
 
     try:
         installed = [
@@ -167,7 +167,7 @@ def get_installed_ollama_model():
         ]
     except Exception:
         return None
-    from translate import OLLAMA_MODELS, get_default_model
+    from panelyze.translate import OLLAMA_MODELS, get_default_model
 
     return next(
         (
@@ -184,8 +184,8 @@ def test_translate_letters_real_japanese_pages_and_panel_by_panel_runs_on_them(
     gui, tmp_path
 ):
     import json
-    from default_settings import DEFAULT_SETTINGS
-    from download_from_mangadex import download_from_mangadex
+    from panelyze.default_settings import DEFAULT_SETTINGS
+    from panelyze.download_from_mangadex import download_from_mangadex
     from tests.fake_gui import FakeClientStorage
 
     model = get_installed_ollama_model()
@@ -214,7 +214,7 @@ def test_translate_letters_real_japanese_pages_and_panel_by_panel_runs_on_them(
 
     # No Japanese is left where a line was translated: reading those boxes again finds only the lettered translation.
     import re
-    from translate import read_japanese
+    from panelyze.translate import read_japanese
 
     chapter_folder = os.path.dirname(translations[0])
     translated_pages = [
@@ -272,8 +272,8 @@ def test_upscale_to_4k_sharpness(gui, tmp_path):
 
 @needs_internet
 def test_text_to_speech_makes_real_audio(tmp_path):
-    from TextToSpeech import TextToSpeech
-    from VideoCreatorFromImages import get_audio_duration
+    from panelyze.TextToSpeech import TextToSpeech
+    from panelyze.VideoCreatorFromImages import get_audio_duration
 
     output_file = str(tmp_path / "speech.mp3")
     TextToSpeech({}).generate_audio(["Hello there.", "This is a test."], output_file)
@@ -369,8 +369,8 @@ def test_mangadex_downloads_real_pages(tmp_path):
 
 @needs_internet
 def test_mangadex_downloads_a_range_of_chapters(tmp_path):
-    from default_settings import DEFAULT_SETTINGS
-    from download_from_mangadex import download_from_mangadex
+    from panelyze.default_settings import DEFAULT_SETTINGS
+    from panelyze.download_from_mangadex import download_from_mangadex
     from tests.fake_gui import FakeClientStorage
 
     storage = FakeClientStorage()
@@ -428,7 +428,7 @@ def test_a_real_fast_upscale(gui, tmp_path):
 
 def test_a_real_best_upscale_of_a_color_panel(gui, tmp_path):
     # Uses the GPU, and downloads the color model (IllustrationJaNai) the first time ("Best" doesn't use waifu2x at 2x).
-    from janai import COLOR_MODEL_FILE, MODELS_FOLDER
+    from panelyze.janai import COLOR_MODEL_FILE, MODELS_FOLDER
 
     if (
         not os.path.exists(os.path.join(MODELS_FOLDER, COLOR_MODEL_FILE))
@@ -459,7 +459,7 @@ def test_a_real_best_upscale_of_a_color_panel(gui, tmp_path):
 
 @needs_internet
 def test_the_pipeline_downloads_from_comix_to_and_splits_the_panels(gui, tmp_path):
-    from download_from_comix import find_browser
+    from panelyze.download_from_comix import find_browser
 
     try:
         find_browser()
@@ -545,9 +545,9 @@ def test_azure_reads_each_line_in_the_style_of_its_emotion(tmp_path):
     if not (subscription_key and region):
         pytest.skip("No AZURE_SUBSCRIPTION_KEY and AZURE_REGION environment variables")
 
-    from EmotionAnalyzer import get_emotion_analyzer
-    from TextToSpeech import TextToSpeech
-    from VideoCreatorFromImages import get_audio_duration
+    from panelyze.EmotionAnalyzer import get_emotion_analyzer
+    from panelyze.TextToSpeech import TextToSpeech
+    from panelyze.VideoCreatorFromImages import get_audio_duration
 
     # Aria has many styles. The emotion model should pick different ones for these lines.
     tts = TextToSpeech(

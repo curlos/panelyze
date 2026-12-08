@@ -4,8 +4,8 @@ import os
 import time
 
 sys.path.insert(0, sys.argv[1])
-import translate
-from utils import list_images
+from panelyze import translate
+from panelyze.utils import list_images
 
 chapter, out, model, source, target, start, n = (
     sys.argv[2],

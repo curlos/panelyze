@@ -79,7 +79,7 @@ The same check for the two tabs that got their own "already done" check last (`t
 
 | Found | What was done |
 |---|---|
-| A whole-series MangaDex download also saves the series' cover (`cover.jpg`), so the series folder counted as a "chapter" of its own, and its comic file was made from **every** image under it: all 50 chapters' panels again (113 s, and a duplicate of the whole series on disk) | A chapter's comic file now holds only its own images and its pages' folders (`get_chapter_image_paths` in `utils.py`) |
+| A whole-series MangaDex download also saves the series' cover (`cover.jpg`), so the series folder counted as a "chapter" of its own, and its comic file was made from **every** image under it: all 50 chapters' panels again (113 s, and a duplicate of the whole series on disk) | A chapter's comic file now holds only its own images and its pages' folders (`get_chapter_image_paths` in `panelyze/utils.py`) |
 | Images to Video kept every panel of a chapter in memory as moviepy clips, each with the full panel, its scaled copy, a 1080p background and a mask: about 50 MB a panel, 9–13 GB for a 170-panel chapter (more for upscaled panels or a long webtoon chapter: out of memory on a 16 GB computer) | Each frame is made once with Pillow (the panel scaled and centered on black), so a clip holds one 6 MB image (`get_image_clip_fit_to_video_frame`) |
 | Upscale (Best) left the GPU idle while each image was resized and saved as WebP (~0.5 s a panel, one at a time, after the whole chapter was upscaled) | Saved on 4 threads at once (one at a time for images over 40 megapixels) |
 

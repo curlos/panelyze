@@ -5,7 +5,7 @@ Only one Panelyze window at a time: opening it again brings the open one to the 
 import socket
 import threading
 
-import single_instance
+from panelyze import single_instance
 
 
 def get_free_port():

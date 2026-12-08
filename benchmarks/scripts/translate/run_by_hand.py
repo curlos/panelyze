@@ -4,8 +4,8 @@ import os
 import json
 
 sys.path.insert(0, sys.argv[1])
-import translate
-from utils import list_images
+from panelyze import translate
+from panelyze.utils import list_images
 
 chapter, out, lines_path, n = sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
 all_pages = json.load(open(lines_path))

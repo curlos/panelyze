@@ -6,9 +6,9 @@ import pytest
 import torch
 from tqdm import tqdm
 
-import magi as magi_module
+from panelyze import magi as magi_module
 from tests.fake_pages import drawn_page
-from magi import Magi, get_dialogue_for_each_panel
+from panelyze.magi import Magi, get_dialogue_for_each_panel
 
 
 def test_magi_runs_on_the_mac_gpu_then_an_nvidia_or_amd_gpu_then_the_cpu(monkeypatch):
@@ -188,7 +188,7 @@ def test_device_names_come_from_the_computer(monkeypatch):
 
 
 def test_the_status_view_shows_where_magi_runs(monkeypatch):
-    from gui_classes import ProgressPanel
+    from panelyze.gui_classes import ProgressPanel
 
     reported = []
     monkeypatch.setattr(
@@ -275,7 +275,7 @@ def test_only_the_dialogue_is_read_and_the_lists_stay_lined_up():
 
 
 def test_the_text_used_for_the_video_is_only_the_dialogue():
-    from SpeechTextParser import SpeechTextParser
+    from panelyze.SpeechTextParser import SpeechTextParser
 
     results = get_magi_with_model(FakeModel()).get_per_page_results(["page 1"])
 
@@ -418,7 +418,7 @@ def test_panel_by_panel_saves_the_text_for_each_saved_panel_in_order(
 def test_panel_by_panel_that_reads_the_text_shows_the_text_stages_too(
     tmp_path, monkeypatch
 ):
-    import gui_classes.ProgressPanel as progress_module
+    import panelyze.gui_classes.ProgressPanel as progress_module
 
     reported = []
     monkeypatch.setattr(
@@ -470,7 +470,7 @@ def test_panel_by_panel_does_not_read_the_text_unless_asked(tmp_path, monkeypatc
 
 
 def test_finding_and_reading_the_text_shows_its_progress(monkeypatch):
-    import gui_classes.ProgressPanel as progress_panel
+    import panelyze.gui_classes.ProgressPanel as progress_panel
 
     reports = []
     monkeypatch.setattr(
@@ -526,7 +526,7 @@ def test_a_failed_magi_download_says_where_the_model_comes_from(monkeypatch):
 
     monkeypatch.setattr(Magiv2Model, "from_pretrained", no_internet)
     # Plenty of space, whatever this computer has (the download is checked against it first).
-    import utils
+    from panelyze import utils
     from types import SimpleNamespace
 
     monkeypatch.setattr(
