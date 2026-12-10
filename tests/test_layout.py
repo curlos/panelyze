@@ -87,11 +87,66 @@ def test_every_dropdown_with_descriptions_is_shown_with_them(make_gui):
         assert id(dropdown.get_description()) in shown, dropdown.label
 
 
-def test_the_window_opens_big_and_cannot_be_made_smaller_than_the_minimum(make_gui):
+def test_the_window_opens_big_and_cannot_be_made_smaller_than_the_minimum(
+    make_gui, monkeypatch
+):
+    import gui as gui_module
+
+    monkeypatch.setattr(gui_module, "get_screen_free_area", lambda: None)
     window = make_gui().page.window
 
-    assert (window.width, window.height) == (1100, 750)
+    # The first time: VS Code's size for a new window.
+    assert (window.width, window.height) == (1200, 800)
     assert (window.min_width, window.min_height) == (360, 600)
+
+
+def test_the_window_opens_at_its_last_size_but_never_bigger_than_the_screen():
+    from gui import get_window_size
+
+    # First time, on a big screen and on a 1366 x 768 laptop (the taskbar takes 40 px).
+    assert get_window_size(None, (1920, 1040)) == (1200, 800)
+    assert get_window_size(None, (1366, 728)) == (1200, 728)
+    # The size it was left at (e.g. made full screen), capped to this screen.
+    assert get_window_size({"width": 2560, "height": 1400}, (2560, 1400)) == (
+        2560,
+        1400,
+    )
+    assert get_window_size({"width": 2560, "height": 1400}, (1366, 728)) == (1366, 728)
+    # Screen not known (a Mac): as saved. Never smaller than the minimum, and a broken setting is ignored.
+    assert get_window_size({"width": 900, "height": 650}, None) == (900, 650)
+    assert get_window_size({"width": 100, "height": 100}, None) == (360, 600)
+    assert get_window_size({"width": "x"}, None) == (1200, 800)
+
+
+def test_the_window_size_is_saved_once_it_stays_the_same(make_gui, monkeypatch):
+    gui = make_gui()
+    timers = []
+    monkeypatch.setattr(
+        "gui.threading.Timer",
+        lambda seconds, function: type(
+            "Timer",
+            (),
+            {
+                "start": lambda self: timers.append(function),
+                "cancel": lambda self: timers.remove(function),
+                "daemon": True,
+            },
+        )(),
+    )
+    gui.page.window.width, gui.page.window.height = 1500, 900
+
+    gui.save_window_size_soon()
+    gui.save_window_size_soon()
+    # Only the last resize's timer is left.
+    assert len(timers) == 1
+    timers[0]()
+    assert gui.page.client_storage.get("window_size") == {"width": 1500, "height": 900}
+
+    # A minimized window (no size) isn't saved.
+    gui.page.window.width = gui.page.window.height = 0
+    gui.page.width = gui.page.height = 0
+    gui.save_window_size()
+    assert gui.page.client_storage.get("window_size") == {"width": 1500, "height": 900}
 
 
 def test_on_a_mac_the_tabs_go_in_the_title_bar_and_drag_the_window(

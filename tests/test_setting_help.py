@@ -40,6 +40,18 @@ def test_every_help_picture_is_in_the_app_assets():
             assert help_info.get("source")
 
 
+def test_every_help_picture_is_as_wide_as_the_dialog():
+    # A picture is never made bigger: a narrower one sits small in the middle of a box as tall as it would be at full width, with empty space above and below.
+    from PIL import Image
+
+    from panelyze.gui_classes.SettingHelp import HELP_DIALOG_WIDTH
+
+    for help_info in SETTING_HELP.values():
+        if help_info.get("image"):
+            with Image.open(os.path.join(ASSETS, "help", help_info["image"])) as image:
+                assert image.width >= HELP_DIALOG_WIDTH, help_info["image"]
+
+
 def test_the_harder_settings_have_a_question_mark(make_gui):
     gui = make_gui()
     shown = set()

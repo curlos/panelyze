@@ -995,7 +995,9 @@ def test_a_download_makes_no_comic_file_without_the_setting(
 ):
     fake_internet(monkeypatch, COMIC_PAGE_WITH_AN_AD)
 
-    gui, downloads, panel = download_in_the_tab(make_gui, tmp_path, PAGE_URL)
+    gui, downloads, panel = download_in_the_tab(
+        make_gui, tmp_path, PAGE_URL, save_as_cbz=""
+    )
 
     assert not list(downloads.glob("*.cbz"))
 

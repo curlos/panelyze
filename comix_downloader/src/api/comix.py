@@ -35,6 +35,9 @@ _INITIAL_DATA_TIMEOUT_SECONDS = 15.0
 _INITIAL_DATA_POLL_SECONDS = 0.05
 _CHAPTER_EXTRACTION_MIN_SECONDS = 180.0
 _CHAPTER_EXTRACTION_MAX_SECONDS = 900.0
+# Panelyze patch: how long a page can take to be drawn (75 x 0.2 s, about 15 s; it was 30 s), and how many pages in a row that aren't drawn end the chapter (the pages after them weren't drawn either: 6 x 30 s were waited for nothing). The chapter is then tried again in a new browser (see "ChapterReaderService._fetch").
+_PAGE_RENDER_ATTEMPTS = 75
+_STUCK_PAGES_IN_A_ROW = 3
 _BROWSE_API_TIMEOUT_SECONDS = 30.0
 _CHAPTER_LIST_TIMEOUT_SECONDS = 15.0
 _CHAPTER_PAGE_TIMEOUT_SECONDS = 10.0
@@ -43,6 +46,8 @@ _FULL_CHAPTER_PAGE_ROW_COUNT = 20
 
 # Panelyze patch: set by Panelyze to a function that's called with (the page number, the uploads found so far) after each page of the chapter list, which can have 75 pages and take minutes.
 CHAPTER_LIST_PROGRESS_CALLBACK = None
+# Panelyze patch: called with a chapter's number when the browser starts reading it (the slow part), so Panelyze can say which chapter it's on.
+CHAPTER_READING_CALLBACK = None
 _WAF_COOKIE_NAME = "waf_pass"
 _WAF_CHALLENGE_URL = f"{COMIX_BASE_URL}/@waf/challenge"
 _WAF_TIMEOUT_SECONDS = 60.0
@@ -1168,7 +1173,14 @@ class ComixAPI:
                 max(_CHAPTER_EXTRACTION_MIN_SECONDS, page_count * 5.0),
             )
             
+            # Panelyze patch: Stop stops between pages too (it used to wait for the whole chapter).
+            from ..core.downloader import is_cancelled
+
+            stuck_pages = 0
             for page_num in range(1, page_count + 1):
+                if is_cancelled():
+                    failed_pages.extend(range(page_num, page_count + 1))
+                    break
                 if time.monotonic() >= extraction_deadline:
                     failed_pages.extend(range(page_num, page_count + 1))
                     logger.error(
@@ -1186,7 +1198,9 @@ class ComixAPI:
                     
                 # Wait for image element or canvas element to be ready
                 ready = None
-                for _attempt in range(150):
+                for _attempt in range(_PAGE_RENDER_ATTEMPTS):
+                    if is_cancelled():
+                        break
                     try:
                         ready_res = await page.evaluate(
                             f"""(() => {{
@@ -1231,7 +1245,16 @@ class ComixAPI:
                 if not ready:
                     logger.error(f"Page {page_num} timed out waiting for render.")
                     failed_pages.append(page_num)
+                    stuck_pages += 1
+                    if stuck_pages >= _STUCK_PAGES_IN_A_ROW:
+                        failed_pages.extend(range(page_num + 1, page_count + 1))
+                        logger.error(
+                            "%s pages in a row weren't drawn, so the rest won't be either",
+                            stuck_pages,
+                        )
+                        break
                     continue
+                stuck_pages = 0
                     
                 if ready.get('type') == 'skip':
                     logger.debug(f"Page {page_num} is an ad/placeholder page. Skipping.")
@@ -1385,17 +1408,32 @@ class ChapterReaderService:
         if not hasattr(self, "_operation_lock"):
             self._operation_lock = asyncio.Lock()
         async with self._operation_lock:
+            if CHAPTER_READING_CALLBACK:
+                CHAPTER_READING_CALLBACK(chapter_number)
             last_error = None
             for attempt in range(2):
                 try:
                     browser = await self._ensure_browser()
-                    return await ComixAPI._get_chapter_images_async(
+                    report = await ComixAPI._get_chapter_images_async(
                         chapter_id,
                         manga_slug,
                         chapter_number,
                         self.headless,
                         browser=browser,
                     )
+                    # Panelyze patch: a new browser for each chapter, and a chapter whose pages weren't all drawn is tried again once in a new one. Comix sometimes stops drawing a chapter's pages after a few (Slam Dunk ch. 272, 2026-12-10: 3 of 17 pages after ch. 271, then 14 of 17 in a new browser, but all 17 on its own). Its cookies are saved, so the new browser isn't checked for a bot again.
+                    await _close_comix_browser(self._browser)
+                    self._browser = None
+                    from ..core.downloader import is_cancelled
+
+                    if report.failed_pages and attempt == 0 and not is_cancelled():
+                        logger.error(
+                            "Chapter %s: %s pages weren't drawn. Trying it again in a new browser...",
+                            chapter_number,
+                            len(report.failed_pages),
+                        )
+                        continue
+                    return report
                 except Exception as exc:
                     last_error = exc
                     await _close_comix_browser(self._browser)

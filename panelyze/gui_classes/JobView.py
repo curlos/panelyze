@@ -1,5 +1,6 @@
 import errno
 import os
+import threading
 import traceback
 import flet as ft
 from panelyze.gui_classes import Nord
@@ -10,6 +11,9 @@ from panelyze.gui_classes.PickInputAndOutputDirectories import (
 )
 from panelyze.utils import (
     get_error_text,
+    get_comic_files_zip_path,
+    reveal_in_file_manager,
+    zip_comic_files,
     DownloadCancelled,
     NotEnoughSpace,
     delete_images_kept_in_comic_file,
@@ -93,6 +97,11 @@ class JobView(ft.Container):
         # The chapters already done (and kept), and the ones that failed and were skipped, in this run (see "start_job").
         self.kept_chapters = []
         self.failed_chapters = []
+        # How many comic files this run made, and how many of them were for chapters that were already done (e.g. images made with comic files off, then the job run again with them on).
+        self.comic_files_made = 0
+        self.kept_chapters_with_new_comic_files = 0
+        # This run's comic files (made now or already up to date), for "Zip the comic files".
+        self.run_comic_files = []
         # Set by the Pipeline: no comic file in this step (a later step makes the one to read), and no images deleted after it (the later steps need them; the Pipeline cleans up when it finishes).
         self.skip_comic_file = False
         self.keep_images = False
@@ -127,6 +136,10 @@ class JobView(ft.Container):
             return
         if not is_comic_file_up_to_date(folder):
             save_folder_as_cbz(folder, size=size, **options)
+            self.comic_files_made += 1
+        comic_file = f"{folder.rstrip(os.sep)}.cbz"
+        if os.path.isfile(comic_file):
+            self.run_comic_files.append(comic_file)
         if delete_images and self.deletes_images_after_comic_file():
             delete_images_kept_in_comic_file(folder)
 
@@ -283,6 +296,9 @@ class JobView(ft.Container):
         skipped_images = []
         self.kept_chapters = []
         self.failed_chapters = []
+        self.comic_files_made = 0
+        self.kept_chapters_with_new_comic_files = 0
+        self.run_comic_files = []
         # How many chapters were worked on (not kept, and with images), and the last chapter's error.
         tried_chapters = 0
         last_error = None
@@ -321,13 +337,29 @@ class JobView(ft.Container):
                 ):
                     print(f"{self.kept_text}: {chapter_name}")
                     self.kept_chapters.append(chapter_name)
+                    # Its comic file is part of this run's chapters, for "Zip the comic files".
+                    self.run_comic_files.append(
+                        self.get_output_folder(
+                            output_directory,
+                            get_relative_output_path(image_folder, naming_folder),
+                        ).rstrip(os.sep)
+                        + ".cbz"
+                    )
                     report_progress(detail=self.kept_text)
                     continue
                 tried_chapters += 1
+                kept_before = len(self.kept_chapters)
+                comic_files_before = self.comic_files_made
                 try:
                     self.process_image_folder(
                         image_folder, readable_images, naming_folder, output_directory
                     )
+                    # A chapter that was already done, but got its comic file now.
+                    if (
+                        len(self.kept_chapters) > kept_before
+                        and self.comic_files_made > comic_files_before
+                    ):
+                        self.kept_chapters_with_new_comic_files += 1
                 except (DownloadCancelled, NotEnoughSpace, MemoryError):
                     raise
                 except Exception as error:
@@ -375,6 +407,7 @@ class JobView(ft.Container):
             )
             finished_text += f" Skipped {pluralize(len(skipped_images), 'image')} that can't be read ({names})."
         terminal_output.hide_loading_text(finished_text)
+        offer_to_zip_comic_files(self.parent_gui, self.run_comic_files)
         return True
 
     def get_finished_text(self, chapter_count):
@@ -383,12 +416,26 @@ class JobView(ft.Container):
         """
         if not self.kept_chapters:
             return self.finished_text
+        # E.g. images made with comic files off, then the job run again with them on: the chapters are kept, and their comic files made now.
+        made = self.kept_chapters_with_new_comic_files
+        made_text = (
+            ""
+            if not made
+            else " Its comic file was made now."
+            if len(self.kept_chapters) == 1
+            else f" {made:,} of their comic files were made now."
+            if made < len(self.kept_chapters)
+            else " Their comic files were made now."
+        )
         if len(self.kept_chapters) == chapter_count:
-            if chapter_count == 1:
-                return f"{self.kept_text}: {self.kept_chapters[0]}"
-            return f"{self.kept_text}: {pluralize(chapter_count, 'chapter')}"
+            name = (
+                self.kept_chapters[0]
+                if chapter_count == 1
+                else pluralize(chapter_count, "chapter")
+            )
+            return f"{self.kept_text}: {name}" + (f".{made_text}" if made else "")
         verb = "was" if len(self.kept_chapters) == 1 else "were"
-        return f"{self.finished_text} {len(self.kept_chapters)} of {pluralize(chapter_count, 'chapter')} {verb} {self.kept_words} (kept)."
+        return f"{self.finished_text} {len(self.kept_chapters)} of {pluralize(chapter_count, 'chapter')} {verb} {self.kept_words} (kept).{made_text}"
 
     def before_job(self):
         """
@@ -399,3 +446,69 @@ class JobView(ft.Container):
         self, image_folder, images, input_directory, output_directory
     ):
         raise NotImplementedError
+
+
+def offer_to_zip_comic_files(parent_gui, comic_files):
+    """
+    After a job (any tab, or the Pipeline) that has two or more comic files: a "Zip the comic files" button next to the finished line, to move them in one file. Only when clicked (a second zip of the .cbz files is about as big as they are).
+    """
+    # Only the ones that are there (e.g. a kept chapter has none when comic files are off).
+    comic_files = [path for path in dict.fromkeys(comic_files) if os.path.isfile(path)]
+    if len(comic_files) < 2:
+        return
+    parent_gui.terminal_output.progress_panel.show_action(
+        "Zip the comic files",
+        lambda: parent_gui.page.run_thread(
+            zip_run_comic_files, parent_gui, comic_files
+        ),
+    )
+
+
+def zip_run_comic_files(parent_gui, comic_files):
+    """
+    Saves this run's comic files in one zip next to their series folder (see "zip_comic_files"), with progress and Cancel, and opens its folder with it selected.
+    """
+    # Checked again: some may have been deleted or moved since the button was shown.
+    comic_files = [path for path in comic_files if os.path.isfile(path)]
+    if not comic_files:
+        return
+    # Counts as a job, so no other job starts while it zips (they share the progress panel).
+    if not parent_gui.try_to_start_job("Zip the comic files"):
+        return
+    try:
+        zip_comic_files_with_progress(parent_gui, comic_files)
+    finally:
+        parent_gui.set_job_running(False)
+
+
+def zip_comic_files_with_progress(parent_gui, comic_files):
+    terminal_output = parent_gui.terminal_output
+    zip_path = get_comic_files_zip_path(comic_files)
+    cancel_event = threading.Event()
+    terminal_output.show_loading_text("Zipping the comic files...")
+    terminal_output.progress_panel.show_cancel(cancel_event.set)
+    try:
+        zip_comic_files(
+            comic_files,
+            zip_path,
+            report=lambda done, total: report_progress(
+                detail=f"{done:,} of {pluralize(total, 'comic file')}"
+            ),
+            cancel_event=cancel_event,
+        )
+    except DownloadCancelled as cancelled:
+        terminal_output.hide_loading_text(str(cancelled), success=False, cancelled=True)
+        return
+    except Exception as error:
+        write_to_log_file_only(traceback.format_exc())
+        terminal_output.hide_loading_text(
+            "Couldn't zip the comic files.", success=False
+        )
+        terminal_output.update_terminal_with_error_message(
+            f"ERROR: {get_error_text(error)}"
+        )
+        return
+    terminal_output.hide_loading_text(
+        f"Zipped {pluralize(len(comic_files), 'comic file')} into {os.path.basename(zip_path)}"
+    )
+    reveal_in_file_manager(zip_path)

@@ -259,3 +259,22 @@ Two typical panels at full size: the difference column is almost white, so the C
 The most different panel: only the grainy screentone's dots moved, the left jacket and every line are the same. Still the same quality, and the same at reading size.
 
 The app's question before the first job that uses PyTorch ("Use your GPU?") shows these numbers for ch. 3 alone (Pages to Panels 9.3 s vs 26.0 s, "Best" 4.1 vs 40.3 min), with Translate's ([translate.md](translate.md)) and a video's ([video.md](video.md)).
+
+## 1080p, the new default Sharpness (spec 60, Windows PC, 2026-12-10)
+
+Shachou ch. 3, 3.5 and 4 (193 panels from Pages to Panels), upscaled with Best by the app (`benchmarks/scripts/long_run.py upscale`), the same panels at each level. The 1080p run started while the fast tests ran for about a minute, so its time is if anything a little long.
+
+| Sharpness | Ch. 3 (97 panels) | Ch. 3.5 (6) | Ch. 4 (90) | All 193 | Saved |
+|---|---|---|---|---|---|
+| **1080p (new default)** | 131 s | 8 s | 127 s | **267 s** | **84.7 MB** |
+| 1440p (old default) | 240 s | 30 s | 216 s | 486 s | 130.4 MB |
+
+1080p takes **about 55% of the time** (1.8× faster) and **35% less space**, in line with the estimate above (~14.5 h vs ~25 h for Eyeshield 21). On a phone the two look the same (spec 52, above). Shown as an iPad Pro shows a panel full screen, 1440p is a little crisper:
+
+![The president's eye from a 667 × 437 px Shachou panel, as downloaded, at 1080p and at 1440p, each stretched to an iPad Pro's full-screen width](images/default-sharpness/1-ipad-eye-1080p-vs-1440p.webp)
+*Shachou ch. 3, panel 71, at an iPad Pro's full-screen size: the download is blurry; 1080p is clean, a touch softer; 1440p is a little crisper in the hatching and screentone.*
+
+![The whole Shachou panel at 1080p and at 1440p, at the size you read it](images/default-sharpness/2-whole-panel-1080p-vs-1440p.webp)
+*The same panel, whole, at reading size: 1080p and 1440p look the same. A phone screen is about 1080–1290 px wide, so it can't show 1440p's extra pixels; an iPad shows a whole panel at about 1640–2048 px, where the two differ by about 3% of a pixel's brightness on average (8 of 255). The difference above only shows when you zoom in.*
+
+So 1080p is the default (the best for speed, sharp on phones, tablets and 1080p screens, and the same as the 1080p video), and 1440p or 4K stays a click away for reading full screen on a Mac's Retina screen (a MacBook Air is 2560 px wide, about the size of the zoomed-in picture above) or a 1440p/4K monitor. The GPU question's numbers (`JOB_BENCHMARKS` in `gpu_detection.py`) are still the 1440p ones: they say so, and what they compare is the GPU against the CPU, which 1080p doesn't change.

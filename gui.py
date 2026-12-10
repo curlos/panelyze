@@ -104,7 +104,7 @@ from panelyze.gui_classes.TranslateView import TranslateView
 from panelyze.gui_classes.ImagesToVideoView import ImagesToVideoView
 from panelyze.gui_classes.AppSettingsView import AppSettingsView
 from panelyze.gui_classes.PipelineView import PipelineView
-from panelyze.default_settings import DEFAULT_SETTINGS
+from panelyze.default_settings import DEFAULT_SETTINGS, SETTINGS_KEPT_ON_RESET
 from panelyze.gui_classes.AppOutput import show_all_output_in_app
 from panelyze.keep_awake import start_keeping_awake, stop_keeping_awake
 from panelyze.utils import (
@@ -116,9 +116,13 @@ from panelyze.utils import (
 )
 
 
-# The window opens at the default size. It can't be made smaller than the minimum size (about a phone's width), because the views don't fit in less space.
-DEFAULT_WINDOW_WIDTH = 1100
-DEFAULT_WINDOW_HEIGHT = 750
+# The first time, the window opens at the default size (VS Code's for a new window), centered; after that at the size it was last left at (see "save_window_size"), so a window that was made full screen opens about full screen again. Never bigger than the screen. It can't be made smaller than the minimum size (about a phone's width), because the views don't fit in less space.
+DEFAULT_WINDOW_WIDTH = 1200
+DEFAULT_WINDOW_HEIGHT = 800
+# The setting the window's last size is saved in: {"width": ..., "height": ...}. Not in DEFAULT_SETTINGS: it's the window's, not a choice.
+WINDOW_SIZE_SETTING = "window_size"
+# How long the window has to stay the same size before it's saved, so a drag doesn't save at every step.
+SAVE_WINDOW_SIZE_AFTER_SECONDS = 1.0
 MIN_WINDOW_WIDTH = 360
 MIN_WINDOW_HEIGHT = 600
 # When the window is narrower than this, each tab's settings go under it instead of on its right, and the tabs at the top only show their icons.
@@ -191,6 +195,40 @@ def get_restart_command(process_id):
         + (f" -ArgumentList {arguments}" if arguments else "")
     )
     return ["powershell", "-NoProfile", "-Command", script]
+
+
+def get_screen_free_area():
+    """
+    The size of the screen's free area (without the taskbar), on Windows, or None. It's in the same scaled pixels as the window's size (Panelyze's Python isn't DPI-aware, so Windows gives it scaled ones). A Mac's smallest screen (1440 x 900) fits the default size, and macOS keeps windows on screen by itself.
+    """
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        # SPI_GETWORKAREA
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(rect), 0):
+            return rect.right - rect.left, rect.bottom - rect.top
+    except Exception:
+        pass
+    return None
+
+
+def get_window_size(saved_size, free_area):
+    """
+    The size to open the window at: the one it was last left at ("saved_size", see "save_window_size"), or the default the first time, made to fit "free_area" (the screen's, or None when it isn't known), and never smaller than the minimum.
+    """
+    width, height = DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT
+    if isinstance(saved_size, dict):
+        try:
+            width, height = int(saved_size["width"]), int(saved_size["height"])
+        except (KeyError, TypeError, ValueError):
+            pass
+    if free_area:
+        width, height = min(width, free_area[0]), min(height, free_area[1])
+    return max(width, MIN_WINDOW_WIDTH), max(height, MIN_WINDOW_HEIGHT)
 
 
 class GUI:
@@ -363,10 +401,52 @@ class GUI:
 
     def set_window_size(self):
         window = self.page.window
-        window.width = DEFAULT_WINDOW_WIDTH
-        window.height = DEFAULT_WINDOW_HEIGHT
+        self.save_window_size_timer = None
+        window.width, window.height = get_window_size(
+            self.page.client_storage.get(WINDOW_SIZE_SETTING), get_screen_free_area()
+        )
         window.min_width = MIN_WINDOW_WIDTH
         window.min_height = MIN_WINDOW_HEIGHT
+        # The position isn't kept: a screen that's no longer plugged in could leave the window off screen.
+        center = getattr(window, "center", None)
+        if callable(center) and not self.page.web:
+            center()
+
+    def save_window_size_soon(self):
+        """
+        Saves the window's size once it stays the same for a moment (see "save_window_size").
+        """
+        if self.page.web:
+            return
+        if self.save_window_size_timer:
+            self.save_window_size_timer.cancel()
+        self.save_window_size_timer = threading.Timer(
+            SAVE_WINDOW_SIZE_AFTER_SECONDS, self.save_window_size
+        )
+        self.save_window_size_timer.daemon = True
+        self.save_window_size_timer.start()
+
+    def save_window_size(self):
+        """
+        The window's size, to open at next time (see "get_window_size"). Maximized or full screen, that's the screen's size, so it opens about that big again. Not a minimized window's.
+        """
+        window = self.page.window
+        width = window.width or self.page.width
+        height = window.height or self.page.height
+        if (
+            not width
+            or not height
+            or width < MIN_WINDOW_WIDTH
+            or height < MIN_WINDOW_HEIGHT
+        ):
+            return
+        size = {"width": int(width), "height": int(height)}
+        try:
+            if self.page.client_storage.get(WINDOW_SIZE_SETTING) != size:
+                self.page.client_storage.set(WINDOW_SIZE_SETTING, size)
+        except Exception:
+            # E.g. the window closed meanwhile.
+            pass
 
     def create_views(self, keep_settings_view=False):
         self.MangaDexDownloaderView = MangaDexDownloaderView(self)
@@ -476,6 +556,7 @@ class GUI:
 
     def handle_resized(self, e):
         self.window_width = self.page.width
+        self.save_window_size_soon()
         self.update_content_width()
 
         is_narrow = self.get_is_narrow()
@@ -551,7 +632,8 @@ class GUI:
             return
 
         for setting_key in DEFAULT_SETTINGS:
-            self.page.client_storage.remove(setting_key)
+            if setting_key not in SETTINGS_KEPT_ON_RESET:
+                self.page.client_storage.remove(setting_key)
 
         self.set_client_storage_default_values()
 

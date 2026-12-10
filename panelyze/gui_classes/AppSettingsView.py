@@ -297,7 +297,7 @@ class AppSettingsView(ft.Container):
             "Reset",
             [
                 get_help_text(
-                    "Set every setting in every tab back to its default value. Your Azure key and region are kept."
+                    "Set every setting in every tab back to its default value. Your API keys (Translate and Azure) are kept."
                 ),
                 self.reset_message_above,
                 ft.Row(
@@ -309,9 +309,7 @@ class AppSettingsView(ft.Container):
                             style=Nord.button_style("danger"),
                             text="Reset All Settings",
                             icon=ft.Icons.RESTART_ALT,
-                            on_click=lambda e: (
-                                self.parent_gui.reset_settings_to_default()
-                            ),
+                            on_click=lambda e: self.confirm_reset_settings(),
                         ),
                         self.reset_message_beside,
                     ],
@@ -478,6 +476,41 @@ class AppSettingsView(ft.Container):
                     style=Nord.button_style("primary"),
                     text="Change Folder",
                     on_click=change,
+                ),
+            ],
+        )
+        page.open(dialog)
+
+    def confirm_reset_settings(self):
+        """
+        Ask before "Reset All Settings": it can't be undone, so one misclick doesn't lose every setting.
+        """
+        page = self.parent_gui.page
+
+        def reset(e):
+            page.close(dialog)
+            self.parent_gui.reset_settings_to_default()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Reset all settings?", size=18, weight=ft.FontWeight.BOLD),
+            content=ft.Text(
+                "Every setting in every tab goes back to its default value. This can't be undone. Your API keys are kept."
+            ),
+            actions=[
+                ft.TextButton(
+                    "Cancel",
+                    on_click=lambda e: page.close(dialog),
+                    style=ft.ButtonStyle(
+                        color=Nord.TEXT_BRIGHT,
+                        shape=Nord.SQUARE,
+                        side=Nord.get_focus_border(),
+                    ),
+                ),
+                ft.ElevatedButton(
+                    style=Nord.button_style("danger"),
+                    text="Reset All Settings",
+                    on_click=reset,
                 ),
             ],
         )

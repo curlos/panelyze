@@ -329,9 +329,9 @@ def open_storage(make_gui):
 
 def wait_for_refresh(section):
     # The models and sizes are found in the background (slower while the whole test suite runs).
-    deadline = time.monotonic() + 10
-    while section.sizes is None and time.monotonic() < deadline:
-        time.sleep(0.02)
+    thread = getattr(section, "sizes_thread", None)
+    if thread:
+        thread.join(10)
     assert section.sizes is not None, "Storage's refresh didn't finish"
     # Drawn again here, so the test never reads the screen while the background thread is still drawing it.
     section.render()
@@ -362,6 +362,21 @@ def test_settings_opens_without_waiting_for_the_models(make_gui, monkeypatch):
     found.set()
     wait_for_refresh(section)
     assert get_row(section.model_rows, "IllustrationJaNai")
+
+    # Opened again (or after "Reset All Settings"): the rows and sizes stay until the new ones are found, so the page doesn't get shorter and scroll up.
+    found.clear()
+    section.refresh()
+    assert get_row(section.model_rows, "IllustrationJaNai")
+    assert section.sizes is not None
+    found.set()
+    wait_for_refresh(section)
+
+    # After a delete or download, though, the old rows go at once (a deleted model's Delete button would still work).
+    found.clear()
+    section.refresh_everywhere()
+    assert section.model_rows == [] and section.sizes is None
+    found.set()
+    wait_for_refresh(section)
 
 
 def get_buttons(control, text):
@@ -1282,20 +1297,13 @@ def test_delete_everything_is_off_with_nothing_to_delete_or_during_a_job(
     assert button.disabled
     gui.set_job_running(False)
 
-    # Only Ollama itself and the built-in model: nothing for it to delete.
-    monkeypatch.setattr(
-        storage,
-        "get_model_rows",
-        lambda: [
-            row
-            for row in section.model_rows
-            if row.name in ("Ollama", "Magi (panels only)")
-        ],
-    )
+    # Only the built-in model: nothing for it to delete. (Ollama itself can be deleted, with its own uninstaller.)
+    rows_left = [row for row in section.model_rows if row.name == "Magi (panels only)"]
+    monkeypatch.setattr(storage, "get_model_rows", lambda: rows_left)
     section.refresh()
     wait_for_refresh(section)
     deadline = time.monotonic() + 10
-    while len(section.model_rows) != 2 and time.monotonic() < deadline:
+    while len(section.model_rows) != 1 and time.monotonic() < deadline:
         time.sleep(0.02)
     section.render()
     (button,) = get_buttons(section, "Delete everything")

@@ -26,29 +26,31 @@ CHAPTER_FOLDER_NAME_WITH_TITLE = "{chapter.simple_name}{chapter.title}"
 
 all_options_with_terminal_command = {
     "use_chapter_title": ["--filename-chapter", CHAPTER_FOLDER_NAME_WITH_TITLE],
-    "no_group_name": "--no-group-name",
     "language": ["--language", "en"],
     "start_page": 1,
     "end_page": 9999,  # Random max value just to show what the values could look like.
     "start_chapter": 1,
     "end_chapter": 9999,
+    "start_volume": 1,
+    "end_volume": 99,
     "replace_existing_manga": ["--replace", "-r"],
     "no_oneshot_chapters": "--no-oneshot-chapter",
-    "use_chapter_cover": "--use-chapter-cover",
-    "use_volume_cover": "--use-volume-cover",
     "upload_choice": "",
 }
 
 
 def get_additional_terminal_options(flet_page_client_storage):
     if not flet_page_client_storage:
-        return ["--filename-chapter", CHAPTER_FOLDER_NAME_WITH_TITLE, "--no-group-name"]
+        return ["--filename-chapter", CHAPTER_FOLDER_NAME_WITH_TITLE]
 
     additional_terminal_options = []
 
     use_start_and_end_pages = flet_page_client_storage.get("use_start_and_end_pages")
     use_start_and_end_chapters = flet_page_client_storage.get(
         "use_start_and_end_chapters"
+    )
+    use_start_and_end_volumes = flet_page_client_storage.get(
+        "use_start_and_end_volumes"
     )
 
     for key, terminal_command in all_options_with_terminal_command.items():
@@ -70,6 +72,12 @@ def get_additional_terminal_options(flet_page_client_storage):
         elif key == "end_chapter" and storage_value:
             if use_start_and_end_chapters:
                 additional_terminal_options.extend(["--end-chapter", storage_value])
+        elif key == "start_volume" and storage_value:
+            if use_start_and_end_volumes:
+                additional_terminal_options.extend(["--start-volume", storage_value])
+        elif key == "end_volume" and storage_value:
+            if use_start_and_end_volumes:
+                additional_terminal_options.extend(["--end-volume", storage_value])
         elif key == "upload_choice":
             # By default, the downloader takes the newest upload of each chapter.
             preferred_group = (
@@ -78,7 +86,7 @@ def get_additional_terminal_options(flet_page_client_storage):
             if storage_value == "first":
                 additional_terminal_options.extend(["--order", "oldest"])
             elif storage_value == "group" and preferred_group:
-                # This group's upload of each chapter, or the newest when that group skipped the chapter.
+                # This group's upload of each chapter, or the newest when that group skipped the chapter (made to work in run_mangadex.py: "use_other_uploads_for_chapters_the_group_skipped").
                 additional_terminal_options.extend(
                     [
                         "--group",
@@ -196,21 +204,11 @@ def get_reading_direction_from_mangadex(mangadex_url):
     """
     The reading direction of the series a MangaDex series or chapter URL belongs to (see "get_reading_direction_from_manga"), or None if it can't be found (another kind of URL, or no internet).
     """
-    match = re.search(r"/(title|chapter)/([0-9a-f-]{36})", mangadex_url)
-    if not match:
+    if not re.search(r"/(title|chapter)/([0-9a-f-]{36})", mangadex_url):
         return None
 
-    kind, mangadex_id = match.groups()
     try:
-        if kind == "chapter":
-            chapter = requests.get(
-                f"{MANGADEX_API_URL}/chapter/{mangadex_id}", timeout=10
-            ).json()
-            mangadex_id = next(
-                relationship["id"]
-                for relationship in chapter["data"]["relationships"]
-                if relationship["type"] == "manga"
-            )
+        mangadex_id = get_manga_id(mangadex_url)
         manga = requests.get(
             f"{MANGADEX_API_URL}/manga/{mangadex_id}", timeout=10
         ).json()
@@ -226,6 +224,196 @@ def get_reading_direction_from_mangadex(mangadex_url):
             f"Couldn't get the reading direction from MangaDex ({error}). It will be guessed from the images."
         )
         return None
+
+
+# A volume's cover, added as the first page of the volume's first chapter (see "add_volume_covers"). The name sorts before the downloader's pages ("00.png", "01.png", ...), both by number ("natural_sort_key": 0, then "-" before ".") and letter by letter.
+# Sorts before the downloader's first page ("00.png") both in the order every step uses (by number) and in Windows Explorer ("0-volume-cover" came after "00.png" there). Inside a comic file the pages are numbered again (0001, 0002, ...), so reader apps keep it first too.
+VOLUME_COVER_NAME = "000-volume-cover"
+MANGADEX_COVERS_URL = "https://uploads.mangadex.org/covers"
+# "Vol. 1 Ch. 3 - Title" (the downloader's chapter folder names, see "CHAPTER_FOLDER_NAME_WITH_TITLE"): the volume and the chapter.
+VOLUME_AND_CHAPTER_IN_FOLDER_NAME = re.compile(r"^Vol\. (\S+) Ch\. (\S+)")
+
+
+def get_manga_id(mangadex_url):
+    """
+    The series' MangaDex id from a series or chapter URL (a chapter's is looked up), or None.
+    """
+    match = re.search(r"/(title|chapter)/([0-9a-f-]{36})", mangadex_url)
+    if not match:
+        return None
+    kind, mangadex_id = match.groups()
+    if kind == "title":
+        return mangadex_id
+    chapter = requests.get(
+        f"{MANGADEX_API_URL}/chapter/{mangadex_id}", timeout=10
+    ).json()
+    return next(
+        relationship["id"]
+        for relationship in chapter["data"]["relationships"]
+        if relationship["type"] == "manga"
+    )
+
+
+def as_number(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def get_first_chapter_of_each_volume(manga_id, language_code):
+    """
+    The number of each volume's first chapter in "language_code" on MangaDex, as {"1": 1.0, "2": 8.0, ...}. From MangaDex's list of the series' chapters, not from what was downloaded, so it's the same chapter every time. Chapters with no volume ("none") have no cover.
+    """
+    aggregate = requests.get(
+        f"{MANGADEX_API_URL}/manga/{manga_id}/aggregate",
+        params={"translatedLanguage[]": language_code},
+        timeout=10,
+    ).json()
+    first_chapters = {}
+    for volume, volume_info in (aggregate.get("volumes") or {}).items():
+        chapters = (volume_info or {}).get("chapters") or {}
+        numbers = [as_number(chapter) for chapter in chapters]
+        numbers = [number for number in numbers if number is not None]
+        if volume != "none" and numbers:
+            first_chapters[volume] = min(numbers)
+    return first_chapters
+
+
+def limit_chapters_to_volumes(
+    options, manga_id, language_code, start_volume, end_volume
+):
+    """
+    "Only some volumes": the downloader always adds the chapters with no volume (often a running series' newest ones, e.g. ch. 70 with "volumes 7 to 7"). So the chapters of those volumes, from MangaDex's chapter list, are also given as a chapter range (inside the one the user set, if any), which leaves the others out. Changes "options" (the downloader's arguments). If MangaDex can't be reached, the downloader's own volume range still applies.
+    """
+    start, end = as_number(start_volume), as_number(end_volume)
+    try:
+        aggregate = requests.get(
+            f"{MANGADEX_API_URL}/manga/{manga_id}/aggregate",
+            params={"translatedLanguage[]": language_code},
+            timeout=10,
+        ).json()
+    except (requests.RequestException, ValueError) as error:
+        print(f"Couldn't look up the chapters of those volumes: {error}")
+        return
+    numbers = []
+    for volume, volume_info in (aggregate.get("volumes") or {}).items():
+        volume_number = as_number(volume)
+        if (
+            volume_number is None
+            or (start is not None and volume_number < start)
+            or (end is not None and volume_number > end)
+        ):
+            continue
+        for chapter in (volume_info or {}).get("chapters") or {}:
+            if as_number(chapter) is not None:
+                numbers.append(as_number(chapter))
+    if not numbers:
+        return
+    for flag, value, pick in (
+        ("--start-chapter", min(numbers), max),
+        ("--end-chapter", max(numbers), min),
+    ):
+        if flag in options:
+            index = options.index(flag) + 1
+            set_value = as_number(options[index])
+            options[index] = (
+                f"{value if set_value is None else pick(set_value, value):g}"
+            )
+        else:
+            options.extend([flag, f"{value:g}"])
+
+
+def get_volume_cover_urls(manga_id, language_code):
+    """
+    The cover image of each volume, as {"1": url, ...}: like the downloader's own volume covers, the one in "language_code", else in the series' original language, else any (a Japanese cover is fine: it's the art that matters).
+    """
+    manga = requests.get(f"{MANGADEX_API_URL}/manga/{manga_id}", timeout=10).json()
+    original_language = manga["data"]["attributes"].get("originalLanguage")
+    # A long series has hundreds of covers (one per volume and language), 100 at a time.
+    covers, offset, total = [], 0, 1
+    while offset < total:
+        page = requests.get(
+            f"{MANGADEX_API_URL}/cover",
+            params={"manga[]": manga_id, "limit": 100, "offset": offset},
+            timeout=10,
+        ).json()
+        covers += page.get("data") or []
+        offset += 100
+        total = page.get("total") or 0
+    preference = {language_code: 0, original_language: 1}
+    best = {}
+    for cover in covers:
+        attributes = cover["attributes"]
+        volume, rank = (
+            attributes.get("volume"),
+            preference.get(attributes.get("locale"), 2),
+        )
+        if volume and (volume not in best or rank < best[volume][0]):
+            best[volume] = (
+                rank,
+                f"{MANGADEX_COVERS_URL}/{manga_id}/{attributes['fileName']}",
+            )
+    return {volume: url for volume, (_, url) in best.items()}
+
+
+def has_volume_cover(chapter_folder):
+    return any(
+        os.path.splitext(name)[0] == VOLUME_COVER_NAME
+        for name in os.listdir(chapter_folder)
+    )
+
+
+def add_volume_covers(mangadex_url, language_code, chapter_folders):
+    """
+    Add each volume's cover as the first page of the volume's first chapter, among "chapter_folders" (this download's chapters), like opening a printed volume. Only when it isn't there yet, so downloading again doesn't add it twice. Returns how many were added. MangaDex only (the downloader's own "--use-volume-cover" only works for whole volumes in one file, not a folder per chapter).
+    """
+    folders = []
+    for folder in chapter_folders:
+        match = VOLUME_AND_CHAPTER_IN_FOLDER_NAME.match(os.path.basename(folder))
+        if match and os.path.isdir(folder) and not has_volume_cover(folder):
+            folders.append((folder, match.group(1), as_number(match.group(2))))
+    if not folders:
+        return 0
+    try:
+        # A MangaDex list (several series) has no one series to ask about.
+        manga_id = get_manga_id(mangadex_url)
+        if not manga_id:
+            return 0
+        first_chapters = get_first_chapter_of_each_volume(manga_id, language_code)
+        firsts = [
+            (folder, volume)
+            for folder, volume, chapter in folders
+            if chapter is not None and first_chapters.get(volume) == chapter
+        ]
+        if not firsts:
+            return 0
+        cover_urls = get_volume_cover_urls(manga_id, language_code)
+        added = 0
+        for folder, volume in firsts:
+            url = cover_urls.get(volume)
+            if not url:
+                continue
+            response = requests.get(url, timeout=60)
+            response.raise_for_status()
+            extension = os.path.splitext(url)[1] or ".jpg"
+            with open(
+                os.path.join(folder, VOLUME_COVER_NAME + extension), "wb"
+            ) as file:
+                file.write(response.content)
+            print(f"Added the Vol. {volume} cover to {os.path.basename(folder)}")
+            added += 1
+        return added
+    except (
+        requests.RequestException,
+        ValueError,
+        KeyError,
+        TypeError,
+        StopIteration,
+        OSError,
+    ) as error:
+        print(f"Couldn't add the volume covers from MangaDex ({error}).")
+        return 0
 
 
 def get_changed_chapter_folders(output_directory, chapter_folders_before):
@@ -342,6 +530,27 @@ def download_from_mangadex(
         get_download_folder(output_directory),
     ]
 
+    if flet_page_client_storage and flet_page_client_storage.get(
+        "use_start_and_end_volumes"
+    ):
+        start_volume = flet_page_client_storage.get("start_volume")
+        end_volume = flet_page_client_storage.get("end_volume")
+        # A series link (a range of volumes can't be used with a chapter link, see "check_chapter_range_fits_link").
+        manga_id = (
+            (start_volume or end_volume)
+            and "/title/" in mangadex_url_to_download_from
+            and get_manga_id(mangadex_url_to_download_from)
+        )
+        if manga_id:
+            language = flet_page_client_storage.get("language") or {}
+            limit_chapters_to_volumes(
+                additional_terminal_options,
+                manga_id,
+                language.get("code") or "en",
+                start_volume,
+                end_volume,
+            )
+
     terminal_command.extend(additional_terminal_options)
 
     process_manager = ProcessManager()
@@ -405,6 +614,20 @@ def download_from_mangadex(
         # In reading order, new and already there mixed.
         summary.folders = sorted(
             set(summary.folders + verified_folders), key=natural_sort_key
+        )
+    # The volume covers go in after the summary is worked out, so a chapter that was already there isn't counted as downloaded because its cover was added.
+    # Also for chapters that were already there ("Nothing new"), so turning covers on and downloading again adds them.
+    if (
+        process
+        and process.returncode == 0
+        and flet_page_client_storage
+        and flet_page_client_storage.get("use_volume_cover")
+    ):
+        language = flet_page_client_storage.get("language") or {}
+        add_volume_covers(
+            mangadex_url_to_download_from,
+            language.get("code") or "en",
+            summary.folders if summary else verified_folders,
         )
     if summary is None and process and process.returncode != 0:
         raise RuntimeError(

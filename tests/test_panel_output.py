@@ -246,8 +246,8 @@ def test_the_comic_file_setting_is_in_the_app_settings(make_gui):
         if isinstance(control, ft.Dropdown) and ".cbz" in str(control.label)
     )
 
-    # "No" (saved as "") is "no" in the dropdown, since a choice with an empty key shows nothing in the box.
-    assert dropdown.value == "no"
+    # On by default, as they are (spec 60). "No" (saved as "") is "no" in the dropdown, since a choice with an empty key shows nothing in the box.
+    assert dropdown.value == "full"
     assert dropdown.on_change is not None
     dropdown.on_change(fake_event(data="small"))
     assert gui.page.client_storage.get("save_as_cbz") == "small"

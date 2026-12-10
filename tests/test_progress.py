@@ -292,6 +292,34 @@ def test_copy_all_copies_every_line_of_the_raw_output_and_only_shows_with_it(
     assert not terminal_output.copy_all_button.visible
 
 
+def test_open_the_full_log_opens_the_log_file_and_only_shows_with_the_log(
+    make_gui, monkeypatch, tmp_path
+):
+    from panelyze.gui_classes import TerminalOutput
+
+    opened = []
+    monkeypatch.setattr(TerminalOutput, "open_directory", opened.append)
+    terminal_output = make_gui().terminal_output
+
+    assert not terminal_output.open_full_log_button.visible
+    terminal_output.show_tab("raw_output")
+    assert terminal_output.open_full_log_button.visible
+    # By default it's the app's own log file, the one Settings → "Open Current Log" opens.
+    assert TerminalOutput.TerminalOutput.open_full_log.__defaults__ == (
+        TerminalOutput.LOG_FILE_PATH,
+    )
+    # The Copy button says it only has the last lines.
+    assert "2,000" in str(terminal_output.copy_all_button.tooltip)
+
+    log_file = tmp_path / "panelyze.log"
+    terminal_output.open_full_log(None, log_file_path=str(log_file))
+    assert opened == []
+    assert "no log file yet" in terminal_output.get_raw_output_text()
+    log_file.write_text("every line\n", encoding="utf-8")
+    terminal_output.open_full_log(None, log_file_path=str(log_file))
+    assert opened == [str(log_file)]
+
+
 def test_the_terminal_header_does_not_repeat_the_running_job(make_gui):
     gui = make_gui()
 

@@ -229,6 +229,8 @@ class StorageSection(ft.Column):
         self.sizes = None
         # Counts the refreshes, so the sizes of an older one that finished late aren't shown.
         self.refresh_count = 0
+        # The thread working out the sizes (see "refresh").
+        self.sizes_thread = None
         self.saved_files_rows = []
         self.model_rows = []
         # The model being downloaded, whose row shows a Cancel button (Ollama's models).
@@ -250,13 +252,13 @@ class StorageSection(ft.Column):
         self.saved_files_rows = storage.get_saved_files_rows(
             self.parent_gui.page.client_storage
         )
-        # The models are found in the background too: asking Ollama which ones it has can take a while (about 0.5 s when it isn't running).
-        self.model_rows = []
-        self.sizes = None
+        # The models are found in the background too: asking Ollama which ones it has can take a while (about 0.5 s when it isn't running). Until then the last rows and sizes stay ("Calculating..." the first time): taking them away made the page shorter for a moment, which moved its scroll up (e.g. after "Reset All Settings").
         self.render()
-        threading.Thread(
+        # Kept, so the tests can wait for it.
+        self.sizes_thread = threading.Thread(
             target=self.find_sizes, args=[self.refresh_count], daemon=True
-        ).start()
+        )
+        self.sizes_thread.start()
 
     def find_sizes(self, refresh_count):
         try:
@@ -285,7 +287,8 @@ class StorageSection(ft.Column):
         self.render()
 
     def get_size_text(self, row):
-        if self.sizes is None:
+        # A new row's size isn't known until the sizes are worked out again.
+        if self.sizes is None or row.name not in self.sizes:
             return CALCULATING_TEXT
         return format_size(self.sizes[row.name])
 
@@ -466,7 +469,9 @@ class StorageSection(ft.Column):
     def get_total_text(self):
         if self.sizes is None:
             return CALCULATING_TEXT
-        return format_size(sum(self.sizes[row.name] for row in self.saved_files_rows))
+        return format_size(
+            sum(self.sizes.get(row.name, 0) for row in self.saved_files_rows)
+        )
 
     def get_saved_files_row(self, row, is_locked):
         controls = [
@@ -913,7 +918,7 @@ class StorageSection(ft.Column):
         message += [
             ft.TextSpan("All together: "),
             ft.TextSpan(
-                format_size(sum(self.sizes[row.name] for row in rows))
+                format_size(sum(self.sizes.get(row.name, 0) for row in rows))
                 if self.sizes
                 else CALCULATING_TEXT,
                 bold,
@@ -1169,6 +1174,9 @@ class StorageSection(ft.Column):
         Storage and Translate's settings, once a delete or download is done. Logged, not raised: Flet sometimes fails to redraw ("AssertionError" in "build_update_commands", 2026-12-07), and that stopped "Delete and restart" and the GPU PyTorch's download from restarting Panelyze.
         """
         try:
+            # What was deleted or downloaded changed: its old row and size aren't shown while they're found again (a deleted model's Delete button would still work).
+            self.model_rows = []
+            self.sizes = None
             self.refresh()
             self.refresh_translate_settings()
         except Exception:

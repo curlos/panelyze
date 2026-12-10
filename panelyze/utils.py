@@ -39,6 +39,19 @@ def open_directory(path):
         raise OSError(f"Unsupported operating system: {platform.system()}")
 
 
+def reveal_in_file_manager(path):
+    """
+    Opens the folder "path" is in, with it selected (Finder or File Explorer).
+    """
+    if platform.system() == "Darwin":
+        subprocess.run(["open", "-R", path])
+    elif platform.system() == "Windows":
+        # One string, with quotes only around the path: given as a list, Python puts quotes around all of "/select,..." when the path has a space (e.g. "Slam Dunk.zip"), and File Explorer then opens Documents instead.
+        subprocess.run(f'explorer /select,"{os.path.normpath(path)}"')
+    else:
+        open_directory(os.path.dirname(path))
+
+
 def pick_folders_on_windows():
     """
     Windows' own folder picker, set to let several folders be picked at once (Ctrl- or Shift-click), which Flet's can't. Returns the paths picked ([] for Cancel). Raises an error if it can't be opened, so Flet's one-folder picker is used instead (see "open_picker").
@@ -1015,6 +1028,8 @@ def construct_directory_structure(path):
             return {}  # Skip directories without permissions
 
         images = []
+        # Chapters already kept only as comic files (".cbz" next to the series' cover), see below.
+        has_comic_files = False
         for entry in entries:
             entry_path = os.path.join(current_path, entry)
 
@@ -1026,15 +1041,20 @@ def construct_directory_structure(path):
                 if os.path.realpath(entry_path) in looked_in:
                     continue
                 looked_in.add(os.path.realpath(entry_path))
-                # Recursively traverse subdirectories
-                directory_content[entry] = traverse_directory(entry_path)
+                # Recursively traverse subdirectories. A folder with no images anywhere in it is left out, so it doesn't count as a chapter next to a series' cover.
+                subdirectory_content = traverse_directory(entry_path)
+                if subdirectory_content:
+                    directory_content[entry] = subdirectory_content
             # "isfile" also skips a shortcut (symlink) to an image that's gone.
             elif is_image_file(entry) and os.path.isfile(entry_path):
                 # Add image files and their sizes to the list
                 image_size = os.path.getsize(entry_path)
                 images.append({"name": entry, "size": image_size})
+            elif entry.lower().endswith(".cbz"):
+                has_comic_files = True
 
-        if images:
+        # Images next to folders of images aren't an item of their own: a series folder's "cover.jpg" next to its chapters isn't split into panels, upscaled, or made into a one-image comic file. Nor next to comic files: the chapters whose images were deleted ("Keep only the comic files"). A folder with only images (a chapter) still is.
+        if images and not any(directory_content.values()) and not has_comic_files:
             # Sort images by their filenames
             images.sort(key=lambda x: natural_sort_key(x["name"]))
             directory_content["__images__"] = images
@@ -1968,6 +1988,36 @@ def read_saved_reading_direction(folder):
         return None
     with open(path, encoding="utf-8") as file:
         return file.read().strip()
+
+
+def get_comic_files_zip_path(comic_files):
+    """
+    Where "zip_comic_files" saves them: "<series>.zip" next to the folder they're all in (e.g. "Upscaled Images/Shachou to Sake to Hoshi.zip").
+    """
+    folder = os.path.commonpath([os.path.dirname(path) for path in comic_files])
+    return f"{folder.rstrip(os.sep)}.zip"
+
+
+def zip_comic_files(comic_files, zip_path, report=None, cancel_event=None):
+    """
+    Saves "comic_files" in one zip ("zip_path"), to move a whole series in one file. Stored, not compressed: a .cbz is already a zip of images, so compressing again would only take longer. Written to a temporary file first (like "save_folder_as_cbz"), so a half-written zip is never left behind, also when it's cancelled ("cancel_event" set: raises "DownloadCancelled"). "report(done, total)" after each file.
+    """
+    folder = os.path.commonpath([os.path.dirname(path) for path in comic_files])
+    temporary_path = f"{zip_path}.tmp"
+    try:
+        with zipfile.ZipFile(temporary_path, "w", zipfile.ZIP_STORED) as zip_file:
+            for number, path in enumerate(comic_files, start=1):
+                if cancel_event and cancel_event.is_set():
+                    raise DownloadCancelled("Zipping stopped. No zip was saved.")
+                zip_file.write(path, os.path.relpath(path, folder))
+                if report:
+                    report(number, len(comic_files))
+    except BaseException:
+        if os.path.exists(temporary_path):
+            os.remove(temporary_path)
+        raise
+    os.replace(temporary_path, zip_path)
+    return zip_path
 
 
 def get_comic_info(image_count, reading_direction, one_image_at_a_time):

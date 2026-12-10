@@ -1045,8 +1045,8 @@ def test_a_job_skips_images_that_can_t_be_read_and_says_so(make_gui, tmp_path):
     from PIL import Image
 
     gui = make_gui()
-    chapter = tmp_path / "Photos"
-    chapter.mkdir()
+    chapter = tmp_path / "Photos" / "Ch 1"
+    chapter.mkdir(parents=True)
     Image.new("RGB", (8, 8)).save(chapter / "1.png")
     # An iPhone photo named .png, and an empty file: certain to fail in every tab.
     (chapter / "2.png").write_bytes(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00")
@@ -1063,14 +1063,14 @@ def test_a_job_skips_images_that_can_t_be_read_and_says_so(make_gui, tmp_path):
     finished = []
     gui.terminal_output.hide_loading_text = lambda text, **kwargs: finished.append(text)
     directories = view.pick_input_output_directories_container
-    directories.set_input_directory(str(chapter))
+    directories.set_input_directory(str(tmp_path / "Photos"))
     directories.output_directory = str(tmp_path / "out")
 
     directories.handle_submit(fake_event())
 
-    assert worked_on == [("Photos", ["1.png"])]
+    assert worked_on == [("Ch 1", ["1.png"])]
     assert finished[-1].endswith(
-        "Skipped 3 images that can't be read (4.png, 2.png, 3.jpg)."
+        "Skipped 3 images that can't be read (2.png, 3.jpg, 4.png)."
     )
 
 

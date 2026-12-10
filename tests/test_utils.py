@@ -1511,23 +1511,34 @@ def test_the_preview_of_a_folder_of_chapters_is_the_first_chapter_s_pages(tmp_pa
     assert (label, more_text) == ("Ch 1", "+2 folders")
 
 
-def test_the_preview_of_a_folder_with_images_and_subfolders_is_its_own_images(
-    tmp_path,
-):
+def test_the_preview_of_a_series_with_its_cover_is_its_first_chapter(tmp_path):
     folder = tmp_path / "Mixed"
     make_chapter_folder(folder / "A extras", 2)
-    for number in (10, 2, 1):
-        (folder / f"page_{number}.png").write_bytes(b"image")
+    (folder / "cover.jpg").write_bytes(b"image")
 
     pages, label, more_text = utils.get_input_preview(str(folder))
 
-    # In reading order (page_2 before page_10), like the job.
-    assert [os.path.basename(str(page)) for page in pages] == [
-        "page_1.png",
-        "page_2.png",
-        "page_10.png",
-    ]
-    assert (label, more_text) == ("", "+1 folder")
+    # The cover next to the chapters isn't worked on (spec 60), so the preview shows the chapter, like the job.
+    assert [os.path.basename(str(page)) for page in pages] == ["1.png", "2.png"]
+    assert (label, more_text) == ("A extras", "")
+
+
+def test_empty_folders_next_to_images_do_not_make_them_a_series_cover(tmp_path):
+    # Only empty folders (no images anywhere in them) next to the images: they're still one chapter.
+    (tmp_path / "extras" / "thumbs").mkdir(parents=True)
+    (tmp_path / "1.png").write_bytes(b"image")
+
+    assert construct_directory_structure(str(tmp_path)) == {
+        tmp_path.name: {"__images__": [{"name": "1.png", "size": 5}]}
+    }
+
+
+def test_a_series_cover_next_to_comic_files_is_not_an_item(tmp_path):
+    # "Keep only the comic files": the chapters' images are gone, only their .cbz files are left next to the cover.
+    (tmp_path / "cover.jpg").write_bytes(b"image")
+    (tmp_path / "Ch 1.cbz").write_bytes(b"zip")
+
+    assert construct_directory_structure(str(tmp_path)) == {tmp_path.name: {}}
 
 
 def test_the_preview_of_one_chapter_has_nothing_more(tmp_path):
@@ -1707,3 +1718,19 @@ def test_every_sharpness_level_has_a_description():
     assert [int(side) for side in SHARPNESS_DESCRIPTIONS] == list(
         utils.SHARPNESS_LEVELS
     )
+
+
+def test_file_explorer_selects_a_file_with_a_space_in_its_name(monkeypatch):
+    import platform
+    import subprocess
+
+    from panelyze import utils
+
+    commands = []
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setattr(subprocess, "run", commands.append)
+
+    utils.reveal_in_file_manager(r"C:\Panelyze\Downloads\Slam Dunk.zip")
+
+    # Quotes around the path only: around all of "/select,..." File Explorer opened Documents instead.
+    assert commands == [r'explorer /select,"C:\Panelyze\Downloads\Slam Dunk.zip"']
