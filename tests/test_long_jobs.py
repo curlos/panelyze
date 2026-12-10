@@ -74,6 +74,92 @@ def test_upscale_keeps_a_chapter_it_already_upscaled_with_the_same_settings(
     assert len(runs) == 6
 
 
+def test_running_again_with_comic_files_on_makes_them_for_the_kept_chapters(
+    make_gui, tmp_path, monkeypatch
+):
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "")
+    series = make_chapters(tmp_path / "Shachou", 2)
+    output = tmp_path / "upscaled"
+
+    assert upscale(gui, series, output)
+    assert not list(output.rglob("*.cbz"))
+
+    # Comic files turned on, and the same job run again: nothing is upscaled again, but the comic files are made, and the line at the end says so.
+    gui.page.client_storage.set("save_as_cbz", "full")
+    assert upscale(gui, series, output)
+    assert len(runs) == 2
+    assert len(list(output.rglob("*.cbz"))) == 2
+    assert gui.UpscaleImagesView.get_finished_text(2) == (
+        "Already upscaled (kept): 2 chapters. Their comic files were made now."
+    )
+
+    # Once more: they're up to date, so nothing new is said.
+    assert upscale(gui, series, output)
+    assert gui.UpscaleImagesView.get_finished_text(2) == (
+        "Already upscaled (kept): 2 chapters"
+    )
+
+
+def test_zip_the_comic_files_holds_this_run_comic_files_only(
+    make_gui, tmp_path, monkeypatch
+):
+    from panelyze.gui_classes import JobView
+    from panelyze.utils import DownloadCancelled, zip_comic_files
+
+    runs, revealed = [], []
+    make_fake_waifu2x(monkeypatch, runs)
+    monkeypatch.setattr(JobView, "reveal_in_file_manager", revealed.append)
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "full")
+    series = make_chapters(tmp_path / "Shachou", 2)
+    output = tmp_path / "upscaled"
+    # A comic file an older run left next to them isn't this run's.
+    (output / "Shachou").mkdir(parents=True)
+    (output / "Shachou" / "Old.cbz").write_bytes(b"old")
+
+    assert upscale(gui, series, output)
+    panel = gui.terminal_output.progress_panel
+    assert panel.action_button.visible
+    assert panel.action_button.text == "Zip the comic files"
+
+    # Clicked: one zip of the run's comic files, next to the series folder (stored, not compressed again).
+    gui.page.run_thread = lambda handler, *args: handler(*args)
+    panel.action_button.on_click(None)
+    zip_path = output / "Shachou.zip"
+    with zipfile.ZipFile(zip_path) as zip_file:
+        assert sorted(zip_file.namelist()) == ["Ch 1.cbz", "Ch 2.cbz"]
+        assert {info.compress_type for info in zip_file.infolist()} == {
+            zipfile.ZIP_STORED
+        }
+    assert revealed == [str(zip_path)]
+    assert not panel.action_button.visible
+
+    # Cancelled: no zip and no half-written file left behind.
+    zip_path.unlink()
+    cancel = threading.Event()
+    cancel.set()
+    comic_files = [str(output / "Shachou" / "Ch 1.cbz")]
+    with pytest.raises(DownloadCancelled):
+        zip_comic_files(comic_files, str(zip_path), cancel_event=cancel)
+    assert sorted(os.listdir(output)) == ["Shachou"]
+
+
+def test_no_zip_button_for_one_comic_file_or_none(make_gui, tmp_path, monkeypatch):
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "")
+    assert upscale(gui, make_chapters(tmp_path / "Shachou", 2), tmp_path / "up")
+    assert not gui.terminal_output.progress_panel.action_button.visible
+
+    gui.page.client_storage.set("save_as_cbz", "full")
+    assert upscale(gui, make_chapters(tmp_path / "One", 1), tmp_path / "up")
+    assert not gui.terminal_output.progress_panel.action_button.visible
+
+
 def test_only_the_failed_images_of_a_chapter_are_upscaled_again_next_time(
     make_gui, tmp_path, monkeypatch
 ):

@@ -551,7 +551,6 @@ def test_the_upscaled_chapter_is_also_saved_as_a_comic_file_when_turned_on(
 
     make_fake_waifu2x(monkeypatch, [])
     gui = make_gui()
-    assert gui.page.client_storage.get("save_as_cbz") == ""
     gui.page.client_storage.set("save_as_cbz", "full")
 
     output = run_upscale(gui, tmp_path, [(100, 80), (60, 90)])

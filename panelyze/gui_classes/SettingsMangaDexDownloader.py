@@ -2,6 +2,7 @@ import flet as ft
 from panelyze.gui_classes import Nord
 from panelyze.gui_classes.DropdownTextOptions import DropdownTextOptions
 from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
+from panelyze.gui_classes.SettingHelp import get_help_button
 from panelyze.gui_classes.SettingsBase import SettingsBase
 from panelyze.download_from_comix import COMIX_BASE_URL, when_comix_has_a_problem
 
@@ -139,9 +140,12 @@ class SettingsMangaDexDownloader(SettingsBase):
                     on_change=lambda e: self.toggle_setting_element_visibility(
                         e, self.start_and_end_chapter_row, "use_start_and_end_chapters"
                     ),
+                    help_key="use_start_and_end_chapters",
                 ),
                 self.start_and_end_chapter_row,
-            ]
+            ],
+            # The ranges' checkboxes close together, like the Options' ones.
+            spacing=0,
         )
 
         self.comix_help = get_help_text(
@@ -159,7 +163,14 @@ class SettingsMangaDexDownloader(SettingsBase):
         )
         self.which_upload = ft.Column(
             controls=[
-                get_settings_group_label("Which upload"),
+                ft.Row(
+                    controls=[
+                        get_settings_group_label("Which upload"),
+                        get_help_button("upload_choice"),
+                    ],
+                    spacing=0,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
                 get_help_text("When a chapter was uploaded by several groups"),
                 ft.RadioGroup(
                     value=self.page.client_storage.get("upload_choice") or "newest",
@@ -171,9 +182,13 @@ class SettingsMangaDexDownloader(SettingsBase):
                                 value="first",
                                 label="The first (often the original group)",
                             ),
-                            ft.Radio(
-                                value="group",
-                                label="This group's (or the newest if it skipped one):",
+                            ft.Radio(value="group", label="This group's"),
+                            # Under the choice (lined up with its label), in gray, so the choice's own name stays short enough for one line.
+                            ft.Container(
+                                content=get_help_text(
+                                    "Paste the group's MangaDex link. A chapter the group doesn't have comes from the newest upload."
+                                ),
+                                padding=ft.padding.only(left=40),
                             ),
                         ],
                         spacing=0,
@@ -191,24 +206,55 @@ class SettingsMangaDexDownloader(SettingsBase):
             "end_page",
             "use_start_and_end_pages",
         )
-        # MangaDex's own options, under "Download again" in the Options section (all shown, so it's easy to see what there is).
-        self.mangadex_options = ft.Column(
+        # Volumes: only on MangaDex (comix.to's chapters have no volume numbers Panelyze uses).
+        self.start_and_end_volume_row = self.get_start_and_end_row(
+            "Start Volume",
+            "start_volume",
+            "End Volume",
+            "end_volume",
+            "use_start_and_end_volumes",
+        )
+        # MangaDex's own ranges, under "Only some chapters" (the three ranges together; only chapters is also for Comix).
+        self.mangadex_ranges = ft.Column(
             controls=[
+                WrappingCheckbox(
+                    label="Only some volumes",
+                    value=self.page.client_storage.get("use_start_and_end_volumes"),
+                    on_change=lambda e: self.toggle_setting_element_visibility(
+                        e, self.start_and_end_volume_row, "use_start_and_end_volumes"
+                    ),
+                    help_key="use_start_and_end_volumes",
+                ),
+                self.start_and_end_volume_row,
                 WrappingCheckbox(
                     label="Only some pages",
                     value=self.page.client_storage.get("use_start_and_end_pages"),
                     on_change=lambda e: self.toggle_setting_element_visibility(
                         e, self.start_and_end_page_row, "use_start_and_end_pages"
                     ),
+                    help_key="use_start_and_end_pages",
                 ),
                 self.start_and_end_page_row,
+            ],
+            spacing=0,
+        )
+        self.chapter_range.controls.append(self.mangadex_ranges)
+        # MangaDex's own options, first in the Options section (all shown, so it's easy to see what there is).
+        self.mangadex_options = ft.Column(
+            controls=[
                 self.get_checkbox(
-                    "Include Chapter Title in Folder Names", "use_chapter_title"
+                    "Add volume covers", "use_volume_cover", help_key="use_volume_cover"
                 ),
-                self.get_checkbox("No Group Name", "no_group_name"),
-                self.get_checkbox("No Oneshot Chapters", "no_oneshot_chapters"),
-                self.get_checkbox("Use Chapter Cover", "use_chapter_cover"),
-                self.get_checkbox("Use Volume Cover", "use_volume_cover"),
+                self.get_checkbox(
+                    "Include Chapter Title in Folder Names",
+                    "use_chapter_title",
+                    help_key="use_chapter_title",
+                ),
+                self.get_checkbox(
+                    "No Oneshot Chapters",
+                    "no_oneshot_chapters",
+                    help_key="no_oneshot_chapters",
+                ),
             ],
             spacing=0,
         )
@@ -246,12 +292,12 @@ class SettingsMangaDexDownloader(SettingsBase):
             "replace_existing_manga",
             help_key="replace_existing_manga",
         )
-        # Every site's Options section: "Download again", then MangaDex's own options (only for MangaDex, see "show_settings_for").
+        # Every site's Options section: MangaDex's own options (only for MangaDex, see "show_settings_for"), then "Download again" last.
         self.options = ft.Column(
             controls=[
                 get_settings_group_label("Options"),
-                self.replace_checkbox,
                 self.mangadex_options,
+                self.replace_checkbox,
             ],
             spacing=4,
         )
@@ -306,6 +352,7 @@ class SettingsMangaDexDownloader(SettingsBase):
         for control in self.inner_content[1:]:
             control.visible = control in shown_controls
         self.mangadex_options.visible = source == "MangaDex"
+        self.mangadex_ranges.visible = source == "MangaDex"
 
     def get_checkbox(self, label, setting_key, help_key=None):
         return WrappingCheckbox(

@@ -53,3 +53,19 @@ Color detection found 96 of 97 One Piece panels to be color (the other is a blac
 | JPEG 90 | 34 / 33 / 40 MB | 42 / 41 / 41 MB | 41 dB |
 
 By eye (faces, screentone, lettering side by side): PNG, 90, 85 and 80 look the same; at 70 and below screentone dots and light gray shading soften. waifu2x takes about the same time to save PNG as its lossless WebP (81 s vs 84 s for these 10 pages, Fast).
+
+## Full or Small comic files by default? (spec 60, Windows PC, 2026-12-10)
+
+Shachou ch. 3 saved as a `.cbz` both ways by the app's own `save_folder_as_cbz`, from each tab's results. Upscaled panels are saved as WebP at quality 85, as before (`WEBP_QUALITY`); only the Sharpness default changed:
+
+| Ch. 3 as | Full | Small | Small takes |
+|---|---|---|---|
+| Downloaded pages (27 PNG pages) | 27.4 MB | 8.8 MB (3.1× smaller) | 7 s |
+| Panels (97 PNG panels) | 42.9 MB | 9.2 MB (4.7× smaller) | 7 s |
+| **Upscaled panels, Sharpness 1080p** (97 WebP panels; 1080p is the new default Sharpness) | **42.7 MB** | **42.4 MB** (under 1%) | **30 s** |
+| Upscaled panels, Sharpness 1440p (97 WebP panels; the old default) | 65.9 MB | 55.2 MB (16%) | 45 s |
+
+![A downloaded Shachou page zoomed 2×, in the Full comic file (PNG) and the Small one (WebP)](images/default-sharpness/3-cbz-full-vs-small-page.webp)
+*Ch. 3, page 13, zoomed 2×: the Small page (WebP, 0.34 MB) looks the same as the Full one (PNG, 0.77 MB).*
+
+Small looks the same and is 3–5× smaller for PNG pages and panels, but the comic files people read are mostly the upscaled ones, where at 1080p Small saves almost nothing and adds 30 s a chapter (about 35 minutes for 69 chapters). So comic files are on by default as **Full**; Small stays the choice for downloaded or split chapters read on a phone.

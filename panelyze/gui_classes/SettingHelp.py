@@ -48,6 +48,7 @@ SETTING_HELP = {
             "Off: a chapter already split with the same settings is skipped, and its panels are kept. This saves time when you run a folder again.",
             "On: every chapter is split again from the start, and its panels are replaced.",
             "Tip: turn it on after updating Panelyze, to get the panels its newest version makes.",
+            "Note: changing a setting that changes the result redoes a chapter. Comic files are still made for the chapters that are skipped, so turning comic files on and running again adds them without redoing anything.",
         ],
     },
     "replace_existing_manga": {
@@ -65,6 +66,7 @@ SETTING_HELP = {
             "Whether a chapter that was already upscaled is upscaled again.",
             "Off: a chapter already upscaled from the same images with the same settings is skipped, and its images are kept. A job that stopped carries on where it was. A chapter where some images failed only has those done again.",
             "On: every chapter is upscaled again from the start, and its images are replaced.",
+            "Note: changing a setting that changes the result (e.g. Sharpness) redoes a chapter. Comic files are still made for the chapters that are skipped, so turning comic files on and running again adds them without redoing anything.",
         ],
     },
     "translate_again": {
@@ -75,6 +77,7 @@ SETTING_HELP = {
             "On: every chapter is translated again from the start: the translator reads every page again, and the pages are replaced. Lines fixed by hand are lost, and a cloud translator (Gemini, ChatGPT, Claude) is paid again for every page.",
             "Tip: it stays on until you untick it, so untick it once the chapters are done.",
             "Note: with it off, a chapter whose lines were fixed by hand (in its translation.json) is lettered again on its own, with the fix. A change of font or look letters it again too, without asking the translator again.",
+            "Note: changing a setting that changes the result redoes a chapter. Comic files are still made for the chapters that are skipped, so turning comic files on and running again adds them without redoing anything.",
         ],
     },
     "video_again": {
@@ -145,8 +148,8 @@ SETTING_HELP = {
             "540p: a little soft even on phones. The fastest, on series with small panels.",
             "720p: fine on phones and handhelds like the Steam Deck, a little soft when zoomed in. Up to twice as fast as 1080p.",
             "900p: looks like 1080p on phones, and faster on series with small panels.",
-            "1080p: sharp on phones and laptops.",
-            "1440p: sharp on tablets and most monitors.",
+            "1080p: sharp on phones, tablets, and 1080p laptops and monitors.",
+            "1440p: a little crisper full screen on a Mac (Retina) or a 1440p monitor, or zoomed in on a big iPad.",
             "4K: sharp on any screen, even a 4K monitor.",
             "8K: for zooming in a lot or printing.",
             "In the picture: the same eye before upscaling, then at each sharpness, zoomed in to the same size. 540p is the softest, 8K the sharpest.",
@@ -214,6 +217,85 @@ SETTING_HELP = {
             "Note: only the tab's own output is deleted, never the images you picked as input. A chapter that failed keeps its images, so running it again redoes just that chapter.",
             'Note: a chapter with an up-to-date .cbz counts as done and is skipped next time. To redo it with new settings (e.g. another Sharpness), tick "... again" in that tab.',
             "In the picture: one chapter of Eyeshield 21. In the Upscale Images tab, 304 MB with it off and 155 MB with it on. Through the Pipeline (Download, Pages to Panels, Upscale), 358 MB off and 155 MB on.",
+        ],
+    },
+    "use_start_and_end_chapters": {
+        "title": "Only some chapters",
+        "image": "only-some-chapters.webp",
+        "source": "Shachou to Sake to Hoshi Ch. 49 to 70 (MangaDex)",
+        "text": [
+            "Downloads only the chapters from one number to another (MangaDex and Comix), e.g. 50 to 51.",
+            "Off: every chapter the link has.",
+            "On: only the chapters from the first number to the second, both included. A chapter numbered in between, like a special chapter 50.5, comes too.",
+            "In the picture: chapters 50 to 51 keep Ch. 50, 50.5 and 51; Ch. 49 and Ch. 70 are left out.",
+        ],
+    },
+    "use_start_and_end_volumes": {
+        "title": "Only some volumes",
+        "image": "only-some-volumes.webp",
+        "source": "Shachou to Sake to Hoshi Ch. 42 to 70 (MangaDex)",
+        "text": [
+            "Downloads only the chapters of these volumes (MangaDex only), e.g. volumes 1 to 3.",
+            "Off: every volume, and the chapters that aren't in a volume yet.",
+            "On: only those volumes' chapters. The chapters that aren't in a volume yet (often a running series' newest ones) are left out.",
+            "In the picture: volumes 7 to 7 keep Ch. 43 to 49; Vol. 6, Vol. 8 and Ch. 70 (no volume yet) are left out.",
+        ],
+    },
+    "use_start_and_end_pages": {
+        "title": "Only some pages",
+        "image": "only-some-pages.webp",
+        "source": "Shachou to Sake to Hoshi Vol. 7 Ch. 43 (MangaDex)",
+        "text": [
+            "Downloads only some pages of each chapter (MangaDex only), counted from 1, e.g. pages 1 to 3 to try a series quickly.",
+            "Off: every page.",
+            "On: only the pages from the first number to the second, in every chapter the link has.",
+            "In the picture: pages 1 to 3 keep the first three pages; pages 4 to 6 are left out.",
+        ],
+    },
+    "use_chapter_title": {
+        "title": "Include Chapter Title in Folder Names",
+        "image": "chapter-title-in-folder-names.webp",
+        "source": "Shachou to Sake to Hoshi Vol. 8 (MangaDex)",
+        "text": [
+            "Whether each chapter's folder (and its comic file) is named with the chapter's title (MangaDex only).",
+            'Off: "Vol. 8 Ch. 50". Short, but you can\'t tell the chapters apart by name.',
+            'On: "Vol. 8 Ch. 50 - Boss and The Press Conference". Easier to find a chapter in the folder and in a reader app.',
+            "In the picture: the same three chapters' folders, without and with their titles.",
+        ],
+    },
+    "no_oneshot_chapters": {
+        "title": "No Oneshot Chapters",
+        "image": "no-oneshot-chapters.webp",
+        "source": "Eyeshield 21 (MangaDex)",
+        "text": [
+            "Leaves out a series' oneshot (MangaDex only), a separate story that's often the pilot that came before the series.",
+            'Off: the oneshot is downloaded with the chapters, in a folder called "Oneshot".',
+            "On: only the series' chapters.",
+            "In the picture: Eyeshield 21's oneshot, the pilot, is left out; Vol. 1 Ch. 1 and Ch. 2 are kept.",
+        ],
+    },
+    "upload_choice": {
+        "title": "Which upload",
+        "image": "which-upload.webp",
+        "source": "Kaguya-sama: Love is War Vol. 20 Ch. 200 (MangaDex), the same page from three groups, and Zaibatsu's group page",
+        "text": [
+            "Which translation is downloaded when several groups uploaded the same chapter (MangaDex only). They can differ in the words and in how clean the scan is.",
+            "The newest: the latest upload, often a newer, cleaner scan.",
+            "The first: the oldest upload, often the original group's.",
+            "This group's: the uploads of the group whose link you paste (from its page on MangaDex). A chapter that group didn't translate still comes, from another group (its newest upload).",
+            "In the picture: Kaguya-sama Ch. 200 from TOOR Scans (2022, the newest), alt.ver. (2020, the first) and Zaibatsu (its group page below).",
+        ],
+    },
+    "use_volume_cover": {
+        "title": "Add volume covers",
+        "image": "volume-covers.webp",
+        "source": "Shachou to Sake to Hoshi Vol. 7 Ch. 43",
+        "text": [
+            "Adds the cover of each volume (MangaDex downloads only) as the first page of the volume's first chapter, like opening a printed volume.",
+            "On: the volume's first chapter starts with its cover. It's in the comic file too, and in a video. If MangaDex only has the cover in another language (often Japanese), that one is used: it's the art that matters.",
+            "Off: only the chapters' own pages.",
+            "Note: some groups already start a volume's first chapter with its cover, so it can show twice there.",
+            "In the picture: Vol. 7's first chapter gets its cover before its pages; the next chapter stays as it was.",
         ],
     },
     "use_web_page_min_size": {
@@ -448,8 +530,8 @@ def get_help_button(setting_key):
                     ),
                 ]
             ),
+            # No tooltip: it covered the picture and caught the click. The zoom icon and the line under the picture say it can be clicked.
             on_click=open_full_size,
-            tooltip=Nord.tooltip("Click to see it at full size"),
         )
         caption, lines = get_help_lines(help_info)
         picture = []

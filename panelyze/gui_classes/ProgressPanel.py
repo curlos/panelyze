@@ -293,6 +293,15 @@ class ProgressPanel(ft.Container):
             on_click=self.handle_cancel,
             visible=False,
         )
+        # Something to do with what a finished job made, e.g. "Zip the comic files" (see "show_action"). Gone when the next job starts.
+        self.action = None
+        self.action_button = ft.TextButton(
+            style=ft.ButtonStyle(
+                color=Nord.ACCENT, shape=Nord.SQUARE, side=Nord.get_focus_border()
+            ),
+            on_click=lambda e: self.action() if self.action else None,
+            visible=False,
+        )
         # How far it is, and where the AI model runs: "1 of 1 image · Ran on the Apple M1". Right under the title, with the bar under it.
         self.count_text = ft.Text(color=Nord.TEXT)
         # Anything else under the steps: a download's progress, what a step does, or an error.
@@ -328,6 +337,7 @@ class ProgressPanel(ft.Container):
                         self.title_text,
                         self.timer_text,
                         self.cancel_button,
+                        self.action_button,
                     ],
                     spacing=10,
                 ),
@@ -370,6 +380,7 @@ class ProgressPanel(ft.Container):
         # A job that only downloads a model (Settings → Storage → Download) turns this off: the download is the job itself, not a step of its own.
         self.shows_extra_stages = True
         self.cancel = None
+        self.action = None
         self.stop_watching_output_folder()
         self.render()
         threading.Thread(target=self.tick, args=(self.started_at,), daemon=True).start()
@@ -397,6 +408,14 @@ class ProgressPanel(ft.Container):
         self.cancel = cancel
         self.cancel_button.text = "Cancel"
         self.cancel_button.disabled = False
+        self.render()
+
+    def show_action(self, label, action):
+        """
+        A button next to the title of a job that finished, which calls "action" (e.g. "Zip the comic files").
+        """
+        self.action = action
+        self.action_button.text = label
         self.render()
 
     def handle_cancel(self, e):
@@ -710,6 +729,7 @@ class ProgressPanel(ft.Container):
 
     def render(self):
         self.cancel_button.visible = bool(self.cancel and self.state == RUNNING)
+        self.action_button.visible = bool(self.action and self.state == FINISHED)
         self.title_text.value = (
             f"{self.prefix} · {self.title}" if self.prefix else self.title
         )

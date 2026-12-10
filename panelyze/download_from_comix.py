@@ -226,8 +226,12 @@ class ChapterProgressReporter:
     Stands in for the "rich" progress object the copied comix.to code reports to (it calls "add_task", "advance" and "update"), and reports to the Status view instead: "Chapter 2 of 5 · 37 pages downloaded", or "12 of 25 pages" for a single chapter.
     """
 
-    def __init__(self, chapter_count):
+    def __init__(self, chapter_count, chapters=()):
         self.chapter_count = chapter_count
+        # The chapter being read in the browser ("start_chapter"): its place in the list, and its name ("Chapter 272: Desperate Defense").
+        self.chapters = list(chapters)
+        self.current_chapter = None
+        self.current_name = None
         self.chapters_done = 0
         self.pages_downloaded = 0
         # How many pages the chapter has, when it's the only one (the chapters are downloaded together otherwise).
@@ -257,6 +261,18 @@ class ChapterProgressReporter:
                 self.pages_downloaded += advance
             self.report()
 
+    def start_chapter(self, chapter_number):
+        """
+        The browser started reading this chapter (by its number): it's named in the Status view.
+        """
+        with self.lock:
+            for place, chapter in enumerate(self.chapters, start=1):
+                if str(chapter.number) == str(chapter_number):
+                    self.current_chapter = place
+                    self.current_name = chapter.get_display_name()
+                    break
+            self.report()
+
     def update(self, task_id, **fields):
         # It's only told here that a chapter is complete, which "advance" already counted.
         pass
@@ -266,6 +282,7 @@ class ChapterProgressReporter:
             report_progress(
                 chapter=1,
                 chapters=1,
+                group_name=self.current_name,
                 unit="pages",
                 detail=None,
                 pages_done=self.pages_downloaded,
@@ -273,8 +290,10 @@ class ChapterProgressReporter:
             )
         else:
             report_progress(
-                chapter=min(self.chapters_done + 1, self.chapter_count),
+                chapter=self.current_chapter
+                or min(self.chapters_done + 1, self.chapter_count),
                 chapters=self.chapter_count,
+                group_name=self.current_name,
                 pages_done=None,
                 pages_total=None,
                 detail=f"{pluralize(self.pages_downloaded, 'page')} downloaded",
@@ -594,14 +613,18 @@ def download_from_comix(
     report_progress(
         detail=f"Loading the pages of {pluralize(len(chapters), 'chapter')} in the browser (this can take a minute for each)..."
     )
-    progress_reporter = ChapterProgressReporter(len(chapters))
+    progress_reporter = ChapterProgressReporter(len(chapters), chapters)
     stop_if_cancelled()
-    successful, failed = MangaDownloader(config).download_chapters(
-        manga,
-        chapters,
-        progress_reporter,  # pyright: ignore[reportArgumentType]
-        on_chapter_complete=on_chapter_complete,
-    )
+    comix.CHAPTER_READING_CALLBACK = progress_reporter.start_chapter
+    try:
+        successful, failed = MangaDownloader(config).download_chapters(
+            manga,
+            chapters,
+            progress_reporter,  # pyright: ignore[reportArgumentType]
+            on_chapter_complete=on_chapter_complete,
+        )
+    finally:
+        comix.CHAPTER_READING_CALLBACK = None
 
     print(
         f"Comix download finished: {successful} chapter(s) downloaded, {failed} failed."

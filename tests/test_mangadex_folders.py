@@ -9,6 +9,8 @@ import requests
 from panelyze import download_from_mangadex
 from panelyze.default_settings import DEFAULT_SETTINGS
 from panelyze.download_from_mangadex import (
+    add_volume_covers,
+    limit_chapters_to_volumes,
     CHAPTER_FOLDER_NAME_WITH_TITLE,
     get_additional_terminal_options,
     get_chapter_folders,
@@ -164,10 +166,7 @@ def test_a_group_link_is_only_used_when_that_choice_is_picked():
 @pytest.mark.parametrize(
     "setting, option",
     [
-        ("no_group_name", "--no-group-name"),
         ("no_oneshot_chapters", "--no-oneshot-chapter"),
-        ("use_chapter_cover", "--use-chapter-cover"),
-        ("use_volume_cover", "--use-volume-cover"),
         ("replace_existing_manga", "--replace"),
     ],
 )
@@ -188,12 +187,17 @@ def test_the_chapter_and_page_ranges_are_only_used_when_turned_on(use_range):
             use_start_and_end_pages=use_range,
             start_page="2",
             end_page="10",
+            use_start_and_end_volumes=use_range,
+            start_volume="1",
+            end_volume="3",
         )
     )
 
     for option, value in (
         ("--start-chapter", "3"),
         ("--end-chapter", "5"),
+        ("--start-volume", "1"),
+        ("--end-volume", "3"),
         ("--start-page", "2"),
         ("--end-page", "10"),
     ):
@@ -228,10 +232,7 @@ def find_checkbox(root, label):
 @pytest.mark.parametrize(
     "label, option",
     [
-        ("No Group Name", "--no-group-name"),
         ("No Oneshot Chapters", "--no-oneshot-chapter"),
-        ("Use Chapter Cover", "--use-chapter-cover"),
-        ("Use Volume Cover", "--use-volume-cover"),
         ("Download again even if already downloaded", "--replace"),
     ],
 )
@@ -724,3 +725,347 @@ def test_a_mangadex_download_counts_the_chapters_already_there_as_downloaded(
         str(series / "Vol. 1 Ch. 1.5"),
         str(series / "Vol. 1 Ch. 3"),
     ]
+
+
+MANGA_ID = "7991e715-40ae-4c3e-b0e0-aa8bee90ece7"
+
+
+def fake_mangadex(monkeypatch, covers, chapters_by_volume, original_language="ja"):
+    """
+    MangaDex's answers for "add_volume_covers": the series, its chapters by volume, its covers ([(volume, locale, file name)]) and each cover's image (its own URL as bytes). Returns the URLs asked for.
+    """
+    asked = []
+
+    def get(url, params=None, timeout=None):
+        asked.append(url)
+        if url.endswith("/aggregate"):
+            data = {
+                "volumes": {
+                    volume: {"chapters": {chapter: {} for chapter in chapters}}
+                    for volume, chapters in chapters_by_volume.items()
+                }
+            }
+        elif url.endswith(f"/manga/{MANGA_ID}"):
+            data = {"data": {"attributes": {"originalLanguage": original_language}}}
+        elif url.endswith("/cover"):
+            # 100 at a time, like MangaDex.
+            offset = (params or {}).get("offset", 0)
+            data = {
+                "data": [
+                    {
+                        "attributes": {
+                            "volume": volume,
+                            "locale": locale,
+                            "fileName": name,
+                        }
+                    }
+                    for volume, locale, name in covers[offset : offset + 100]
+                ],
+                "total": len(covers),
+            }
+        else:
+            return SimpleNamespace(content=url.encode(), raise_for_status=lambda: None)
+        return SimpleNamespace(json=lambda: data)
+
+    monkeypatch.setattr(download_from_mangadex.requests, "get", get)
+    return asked
+
+
+def make_chapters(tmp_path, *names):
+    folders = []
+    for name in names:
+        folder = tmp_path / "Shachou" / name
+        folder.mkdir(parents=True)
+        (folder / "00.png").write_bytes(b"page")
+        folders.append(str(folder))
+    return folders
+
+
+def test_each_volume_cover_goes_first_in_the_volume_first_chapter_only(
+    tmp_path, monkeypatch
+):
+    from panelyze.utils import natural_sort_key
+
+    fake_mangadex(
+        monkeypatch,
+        covers=[
+            ("1", "ja", "one-ja.jpg"),
+            ("2", "ja", "two-ja.png"),
+            ("2", "en", "two-en.jpg"),
+        ],
+        chapters_by_volume={"1": ["1", "1.5", "2"], "2": ["8", "9"], "none": ["70"]},
+    )
+    ch1, ch2, ch8, ch9, ch70 = make_chapters(
+        tmp_path,
+        "Vol. 1 Ch. 1 - Boss and The Park",
+        "Vol. 1 Ch. 2 - Boss and The Swing",
+        "Vol. 2 Ch. 8 - Boss and The Patience",
+        "Vol. 2 Ch. 9",
+        "Ch. 70",
+    )
+    url = f"https://mangadex.org/title/{MANGA_ID}"
+
+    assert add_volume_covers(url, "en", [ch1, ch2, ch8, ch9, ch70]) == 2
+
+    # First, before the downloader's "00.png", in the order every step uses (by number) and in Windows Explorer.
+    assert sorted(os.listdir(ch1), key=natural_sort_key) == [
+        "000-volume-cover.jpg",
+        "00.png",
+    ]
+    if sys.platform == "win32":
+        import ctypes
+        import functools
+
+        explorer_compare = ctypes.windll.shlwapi.StrCmpLogicalW
+        explorer_compare.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+        assert (
+            sorted(
+                ["00.png", "01.png", "000-volume-cover.jpg"],
+                key=functools.cmp_to_key(explorer_compare),
+            )[0]
+            == "000-volume-cover.jpg"
+        )
+    with open(os.path.join(ch1, "000-volume-cover.jpg"), "rb") as cover:
+        assert cover.read().endswith(b"/one-ja.jpg")  # Only in Japanese: still added.
+    # The download language's cover when there is one.
+    with open(os.path.join(ch8, "000-volume-cover.jpg"), "rb") as cover:
+        assert cover.read().endswith(b"/two-en.jpg")
+    for folder in (ch2, ch9, ch70):
+        assert os.listdir(folder) == ["00.png"]
+
+
+def test_a_volume_cover_is_added_only_once(tmp_path, monkeypatch):
+    asked = fake_mangadex(
+        monkeypatch, covers=[("1", "en", "one.jpg")], chapters_by_volume={"1": ["1"]}
+    )
+    (chapter,) = make_chapters(tmp_path, "Vol. 1 Ch. 1")
+    url = f"https://mangadex.org/title/{MANGA_ID}"
+
+    assert add_volume_covers(url, "en", [chapter]) == 1
+    asked.clear()
+    assert add_volume_covers(url, "en", [chapter]) == 0
+    # Nothing is asked of MangaDex when every chapter already has its cover.
+    assert asked == []
+
+
+def test_no_internet_adds_no_cover_and_does_not_stop_the_download(
+    tmp_path, monkeypatch
+):
+    def offline(*args, **kwargs):
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr(download_from_mangadex.requests, "get", offline)
+    (chapter,) = make_chapters(tmp_path, "Vol. 1 Ch. 1")
+
+    assert (
+        add_volume_covers(f"https://mangadex.org/title/{MANGA_ID}", "en", [chapter])
+        == 0
+    )
+    assert os.listdir(chapter) == ["00.png"]
+
+
+def test_a_volume_range_cannot_be_used_with_a_link_to_one_chapter():
+    from panelyze.gui_classes.MangaDexDownloaderView import (
+        check_chapter_range_fits_link,
+    )
+
+    storage = get_storage(
+        use_start_and_end_volumes=True, start_volume="1", end_volume="3"
+    )
+    with pytest.raises(ValueError, match='"volumes 1 to 3"'):
+        check_chapter_range_fits_link(
+            "https://mangadex.org/chapter/ac33cc50-a1b2-49b0-a388-0d0ee4ebce18", storage
+        )
+    # The series' link is fine, and comix.to has no volumes.
+    check_chapter_range_fits_link(f"https://mangadex.org/title/{MANGA_ID}", storage)
+    check_chapter_range_fits_link(
+        "https://comix.to/title/w25zn-slam-dunk/1-chapter-1", storage
+    )
+
+
+def test_the_covers_of_a_long_series_are_all_found(tmp_path, monkeypatch):
+    # E.g. One Piece: 100+ volumes, each with covers in several languages, so more than one page of covers.
+    covers = [
+        (str(volume), locale, f"{volume}-{locale}.jpg")
+        for volume in range(1, 111)
+        for locale in ("ja", "fr")
+    ]
+    fake_mangadex(monkeypatch, covers, {"110": ["1100"]})
+    (folder,) = make_chapters(tmp_path, "Vol. 110 Ch. 1100")
+
+    assert (
+        add_volume_covers(f"https://mangadex.org/title/{MANGA_ID}", "en", [folder]) == 1
+    )
+    cover = os.path.join(folder, "000-volume-cover.jpg")
+    assert open(cover, "rb").read().endswith(b"/110-ja.jpg")
+
+
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        # Only volume 7: ch. 43 to 49, so ch. 70 (no volume yet) is left out.
+        ([], ["--start-chapter", "43", "--end-chapter", "49"]),
+        # With a chapter range too: only the chapters in both.
+        (
+            ["--start-chapter", "45", "--end-chapter", "100"],
+            ["--start-chapter", "45", "--end-chapter", "49"],
+        ),
+    ],
+)
+def test_only_some_volumes_leaves_out_the_chapters_with_no_volume(
+    monkeypatch, options, expected
+):
+    fake_mangadex(
+        monkeypatch,
+        covers=[],
+        chapters_by_volume={
+            "6": ["36", "42"],
+            "7": ["43", "44.5", "49"],
+            "8": ["50"],
+            "none": ["70"],
+        },
+    )
+
+    limit_chapters_to_volumes(options, MANGA_ID, "en", "7", "7")
+
+    assert options == expected
+
+
+def test_only_some_volumes_without_internet_keeps_the_downloader_s_own_range(
+    monkeypatch,
+):
+    def no_internet(*args, **kwargs):
+        raise requests.ConnectionError("no internet")
+
+    monkeypatch.setattr(download_from_mangadex.requests, "get", no_internet)
+    options = ["--start-volume", "7"]
+
+    limit_chapters_to_volumes(options, MANGA_ID, "en", "7", "7")
+
+    assert options == ["--start-volume", "7"]
+
+
+def test_the_three_ranges_are_together_and_volumes_and_pages_only_for_mangadex(
+    make_gui,
+):
+    settings = make_gui().MangaDexDownloaderView.settings
+    chapters, volumes, pages = (
+        find_checkbox(settings.chapter_range, label)
+        for label in ("Only some chapters", "Only some volumes", "Only some pages")
+    )
+    assert chapters and volumes and pages
+
+    settings.show_settings_for("MangaDex")
+    assert settings.chapter_range.visible and settings.mangadex_ranges.visible
+
+    # Comix: only the chapters (its chapters have no volumes, and it has no page range).
+    settings.show_settings_for("Comix")
+    assert settings.chapter_range.visible and not settings.mangadex_ranges.visible
+
+
+CHAPTERS_FOR_RANGES = {
+    "ch 0": ("0", "1"),
+    "ch 1": ("1", "1"),
+    "ch 5": ("5", "2"),
+    "oneshot": (None, "0"),
+    "ch 70": ("70", None),
+    # A oneshot numbered 0 (the downloader skips its chapter range check).
+    "oneshot 0": ("0", None),
+}
+
+
+@pytest.mark.parametrize(
+    "numbers, expected",
+    [
+        # A chapter 0 is in a range that starts at 0, not in one that starts at 1.
+        ({"start_chapter": 1.0, "end_chapter": 5.0}, ["ch 1", "ch 5"]),
+        (
+            {"start_chapter": 0.0, "end_chapter": 5.0},
+            ["ch 0", "ch 1", "ch 5", "oneshot 0"],
+        ),
+        # Only chapter 0 (the downloader took 0 to 0 as no range: the whole series).
+        ({"start_chapter": 0.0, "end_chapter": 0.0}, ["ch 0", "oneshot 0"]),
+        # Only volume 0 (here only the oneshot, and the chapters with no volume, which "limit_chapters_to_volumes" leaves out when it can).
+        (
+            {"start_volume": 0.0, "end_volume": 0.0},
+            ["oneshot", "ch 70", "oneshot 0"],
+        ),
+        # Volume 0 isn't in volumes 2 to 3 (the downloader never checked a volume 0).
+        ({"start_volume": 2.0, "end_volume": 3.0}, ["ch 5", "ch 70", "oneshot 0"]),
+        # No range: everything.
+        ({}, ["ch 0", "ch 1", "ch 5", "oneshot", "ch 70", "oneshot 0"]),
+    ],
+)
+def test_the_downloader_s_ranges_work_at_0_and_leave_out_unnumbered_chapters(
+    numbers, expected
+):
+    from mangadex_downloader.chapter import IteratorChapter
+
+    from panelyze.run_mangadex import use_ranges_that_start_or_end_at_0
+
+    use_ranges_that_start_or_end_at_0()
+    chapters = [
+        SimpleNamespace(
+            chapter=chapter, volume=volume, oneshot=name.startswith("oneshot")
+        )
+        for name, (chapter, volume) in CHAPTERS_FOR_RANGES.items()
+    ]
+    iterator = IteratorChapter(chapters, None, "en", **numbers)
+
+    kept = [
+        name
+        for name, chapter in zip(CHAPTERS_FOR_RANGES, chapters)
+        if iterator._check_range_chapter(chapter)
+    ]
+
+    assert kept == expected
+
+
+def test_this_group_s_uploads_and_another_for_a_chapter_the_group_skipped():
+    from types import SimpleNamespace
+
+    from panelyze.run_mangadex import pick_group_uploads
+
+    def upload(id, number, group, pages=20, user=None):
+        return SimpleNamespace(
+            id=id, chapter=number, groups_id=[group], user=user, pages=pages
+        )
+
+    # The newest upload first, as the downloader lists them.
+    chapters = [
+        upload("a", "199", "jaimini"),
+        upload("b", "200", "toor"),
+        upload("c", "200", "zaibatsu"),
+        upload("d", "201", "other", pages=0),
+        upload("e", "201", "unknown"),
+        upload("f", "201", "dropout"),
+        # The group's upload is only a link to another site (no pages).
+        upload("g", "202", "zaibatsu", pages=0),
+        upload("h", "202", "other"),
+        upload("i", None, "other"),
+        upload("j", None, "zaibatsu"),
+    ]
+    picked = pick_group_uploads(chapters, [SimpleNamespace(id="zaibatsu")])
+
+    # 199, 201 and 202 have no upload of the group to download: the first other upload with pages. 200 is the group's, though another upload is newer. The oneshot is the group's own.
+    assert [chapter.id for chapter in picked] == ["a", "c", "e", "h", "j"]
+
+    # Without a oneshot of the group: the others' (the downloader keeps the first).
+    picked = pick_group_uploads(chapters[:-1], [SimpleNamespace(id="zaibatsu")])
+    assert [chapter.id for chapter in picked] == ["a", "c", "e", "h", "i"]
+
+    # A user who uploads, given instead of a group.
+    uploader = SimpleNamespace(id="someone")
+    chapters = [upload("k", "1", "other"), upload("l", "1", "none", user=uploader)]
+    assert [chapter.id for chapter in pick_group_uploads(chapters, [uploader])] == ["l"]
+
+
+def test_the_group_fallback_is_used_by_the_downloader():
+    from mangadex_downloader.chapter import IteratorChapter
+
+    from panelyze.run_mangadex import (
+        use_other_uploads_for_chapters_the_group_skipped,
+    )
+
+    use_other_uploads_for_chapters_the_group_skipped()
+    assert IteratorChapter._fill_data.__name__ == "fill_data_with_other_uploads"

@@ -49,10 +49,139 @@ def use_chapter_titles_without_a_lone_dash():
     )
 
 
+def is_a_number(text):
+    try:
+        float(text)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def is_in_range_at_0(number, start, end):
+    """
+    False only for a 0 ("0", "0.0") that a range leaves out (e.g. "1 to 5", or "from 2"). Any other number, or no range, is left to the downloader.
+    """
+    if not is_a_number(number) or float(number) != 0:
+        return True
+    return (start is None or start <= 0) and (end is None or end >= 0)
+
+
+def use_ranges_that_start_or_end_at_0():
+    """
+    Two fixes to the downloader's chapter, volume and page ranges:
+    - A range of 0 counts: it only uses a range when one of its numbers isn't 0, so "chapters 0 to 0" (or "volumes 0 to 0") downloaded the whole series.
+    - A chapter with no number (a oneshot) isn't in a range of chapters: it was downloaded with any range, e.g. Eyeshield 21's oneshot with "chapters 50 to 51". The same as Comix ("select_chapters_in_range" in download_from_comix.py).
+    - Chapter 0 and volume 0 are only in ranges that include 0: the downloader never checks a volume 0, nor a chapter 0 that's a oneshot.
+    """
+    from mangadex_downloader.chapter import IteratorChapter
+
+    if getattr(IteratorChapter, "uses_ranges_at_0", False):
+        return
+    setattr(IteratorChapter, "uses_ranges_at_0", True)
+    init = IteratorChapter.__init__
+    check = IteratorChapter._check_range_chapter_legacy
+
+    def init_with_ranges_at_0(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        numbers = (
+            self.start_chapter,
+            self.end_chapter,
+            self.start_page,
+            self.end_page,
+            self.start_volume,
+            self.end_volume,
+        )
+        if any(number is not None for number in numbers):
+            self.legacy_range = True
+
+    def check_without_unnumbered_chapters(self, chapter):
+        has_chapter_range = (
+            self.start_chapter is not None or self.end_chapter is not None
+        )
+        if has_chapter_range and not is_a_number(chapter.chapter):
+            return False
+        if not is_in_range_at_0(chapter.chapter, self.start_chapter, self.end_chapter):
+            return False
+        if not is_in_range_at_0(chapter.volume, self.start_volume, self.end_volume):
+            return False
+        return check(self, chapter)
+
+    IteratorChapter.__init__ = init_with_ranges_at_0
+    setattr(
+        IteratorChapter,
+        "_check_range_chapter_legacy",
+        check_without_unnumbered_chapters,
+    )
+
+
+def pick_group_uploads(chapters, groups):
+    """
+    "This group's": each chapter's upload by one of "groups", or, for a chapter none of them uploaded, the first other upload with pages (the one the downloader would pick without a group, e.g. the newest). An upload with no pages (a link to another site) can't be downloaded, so it doesn't count. The chapters with no number (oneshots) count as one: the group's own when it has one, otherwise every other one (the downloader then keeps the first). Keeps the order.
+    """
+
+    def is_the_groups(chapter):
+        user = getattr(chapter, "user", None)
+        return any(
+            group.id in chapter.groups_id or (user and group.id == user.id)
+            for group in groups
+        )
+
+    def get_number(chapter):
+        # Not with its volume: groups often tag the same chapter with different volumes (or none), and it would then come twice. (A series that starts its numbers again in a later volume is rare.)
+        return chapter.chapter
+
+    numbers_the_groups_uploaded = {
+        get_number(chapter)
+        for chapter in chapters
+        if chapter.pages and is_the_groups(chapter)
+    }
+    picked = []
+    numbers_picked = set()
+    for chapter in chapters:
+        number = get_number(chapter)
+        if not chapter.pages:
+            continue
+        if number in numbers_the_groups_uploaded:
+            if is_the_groups(chapter):
+                picked.append(chapter)
+        elif chapter.chapter is None or number not in numbers_picked:
+            picked.append(chapter)
+            numbers_picked.add(number)
+    return picked
+
+
+def use_other_uploads_for_chapters_the_group_skipped():
+    """
+    With "--group-nomatch-behaviour fallback", the downloader is meant to download another upload of a chapter the group didn't upload, but it leaves it out too (`mangadex_downloader/chapter.py`, "_check_chapter"). The list is picked here instead (see "pick_group_uploads"), before the downloader goes through it.
+    """
+    import mangadex_downloader.chapter as chapter_module
+    from mangadex_downloader.chapter import IteratorChapter
+
+    if getattr(IteratorChapter, "uses_other_uploads", False):
+        return
+    setattr(IteratorChapter, "uses_other_uploads", True)
+    fill_data = IteratorChapter._fill_data
+
+    def fill_data_with_other_uploads(self):
+        if (
+            self.groups
+            and not self.all_group
+            and chapter_module.config.group_nomatch_behaviour == "fallback"
+        ):
+            self.chapters = pick_group_uploads(self.chapters, self.groups)
+            # Already picked: the downloader's own group check would leave the other uploads out.
+            self.groups = None
+        fill_data(self)
+
+    setattr(IteratorChapter, "_fill_data", fill_data_with_other_uploads)
+
+
 def run_mangadex(args):
     from mangadex_downloader.cli import main
 
     use_chapter_titles_without_a_lone_dash()
+    use_ranges_that_start_or_end_at_0()
+    use_other_uploads_for_chapters_the_group_skipped()
     main(args)
 
 

@@ -181,6 +181,20 @@ def test_a_chapter_range_keeps_the_chapters_in_it():
     assert len(select_chapters_in_range(chapters)) == 6
 
 
+def test_a_chapter_range_at_0_keeps_chapter_0():
+    chapters = [make_chapter(i, number) for i, number in enumerate(["0", "1", "2"])]
+
+    assert [c.number for c in select_chapters_in_range(chapters, "0", "0")] == ["0"]
+    assert [c.number for c in select_chapters_in_range(chapters, "0", "1")] == [
+        "0",
+        "1",
+    ]
+    assert [c.number for c in select_chapters_in_range(chapters, "1", "")] == [
+        "1",
+        "2",
+    ]
+
+
 def test_the_official_upload_is_picked_first_then_the_most_liked_then_the_first():
     first = make_chapter(1, 274, votes=6)
     liked = make_chapter(2, 274, votes=9)
@@ -540,12 +554,14 @@ def test_the_download_settings_follow_the_site_of_the_link(make_gui):
 
     labels = [getattr(control, "value", None) for control in get_all_controls(settings)]
     assert labels.count("Download again even if already downloaded") == 1
-    # Every site has an Options section with it, first; MangaDex's own options are under it, not folded away.
-    assert (
-        settings.options.controls[0].value == "OPTIONS"
-        and settings.options.controls[1] is settings.replace_checkbox
-    )
-    assert settings.mangadex_options.visible and "Use Volume Cover" in [
+    # Every site has an Options section with it, last; MangaDex's own options (volume covers first) are above it, not folded away.
+    assert settings.options.controls[0].value == "OPTIONS"
+    assert settings.options.controls[1:] == [
+        settings.mangadex_options,
+        settings.replace_checkbox,
+    ]
+    assert settings.mangadex_options.controls[0].label_text.value == "Add volume covers"
+    assert settings.mangadex_options.visible and "Add volume covers" in [
         getattr(control, "value", None)
         for control in get_all_controls(settings.options)
     ]
@@ -721,10 +737,22 @@ def test_the_comix_progress_shows_the_pages_of_one_chapter(monkeypatch):
     progress.advance(all_chapters)
 
     assert reports[0] == dict(
-        chapter=1, chapters=1, unit="pages", detail=None, pages_done=0, pages_total=25
+        chapter=1,
+        chapters=1,
+        group_name=None,
+        unit="pages",
+        detail=None,
+        pages_done=0,
+        pages_total=25,
     )
     assert reports[3] == dict(
-        chapter=1, chapters=1, unit="pages", detail=None, pages_done=3, pages_total=25
+        chapter=1,
+        chapters=1,
+        group_name=None,
+        unit="pages",
+        detail=None,
+        pages_done=3,
+        pages_total=25,
     )
 
 
@@ -749,6 +777,7 @@ def test_the_comix_progress_counts_chapters_and_the_pages_downloaded_so_far(
     assert reports[2] == dict(
         chapter=1,
         chapters=3,
+        group_name=None,
         pages_done=None,
         pages_total=None,
         detail="2 pages downloaded",
@@ -757,10 +786,23 @@ def test_the_comix_progress_counts_chapters_and_the_pages_downloaded_so_far(
     assert reports[-1] == dict(
         chapter=2,
         chapters=3,
+        group_name=None,
         pages_done=None,
         pages_total=None,
         detail="3 pages downloaded",
     )
+
+    # The browser started reading chapter 3: it's named (its place in the list and its title).
+    chapters = [
+        SimpleNamespace(
+            number=n, get_display_name=lambda n=n: f"Chapter {n}: Title {n}"
+        )
+        for n in ("271", "272", "273")
+    ]
+    progress = ChapterProgressReporter(chapter_count=3, chapters=chapters)
+    progress.start_chapter("273")
+    assert reports[-1]["chapter"] == 3
+    assert reports[-1]["group_name"] == "Chapter 273: Title 273"
 
 
 def test_cancelling_a_comix_download_keeps_the_chapters_that_were_done(
@@ -1380,3 +1422,51 @@ def test_a_comix_page_that_cannot_be_read_says_the_site_may_have_changed(
         download_from_comix(
             "https://comix.li/title/w25zn-slam-dunk", str(tmp_path), None, {}
         )
+
+
+@pytest.mark.parametrize(
+    "missing_pages, expected_tries, expected_browsers",
+    [
+        # Every page came: one try, in its own browser (closed after it).
+        ([], 1, 1),
+        # Some pages weren't drawn: tried once more, in a new browser.
+        ([4, 5], 2, 2),
+    ],
+)
+def test_a_chapter_is_read_in_a_new_browser_and_tried_again_once(
+    monkeypatch, missing_pages, expected_tries, expected_browsers
+):
+    from src.api import comix
+
+    browsers = []
+    tries = []
+
+    async def start_browser(headless):
+        browsers.append(object())
+        return browsers[-1]
+
+    async def close_browser(browser):
+        pass
+
+    async def read_chapter(chapter_id, slug, number, headless, browser=None):
+        tries.append(browser)
+        # The second try gets every page.
+        failed = missing_pages if len(tries) == 1 else []
+        return comix.ChapterImageFetchReport(["page"] * 17, 17, [], failed)
+
+    monkeypatch.setattr(comix, "_start_comix_browser", start_browser)
+    monkeypatch.setattr(comix, "_close_comix_browser", close_browser)
+    monkeypatch.setattr(ComixAPI, "_get_chapter_images_async", read_chapter)
+    reading = []
+    monkeypatch.setattr(comix, "CHAPTER_READING_CALLBACK", reading.append)
+    service = comix.ChapterReaderService(headless=True)
+    try:
+        report = service.fetch(1, "slam-dunk", "272")
+    finally:
+        service.close()
+
+    assert report.failed_pages == []
+    assert len(tries) == expected_tries
+    # A new browser for each try.
+    assert len(set(map(id, tries))) == expected_browsers
+    assert reading == ["272"]

@@ -127,8 +127,8 @@ DEFAULT_SETTINGS = {
     "output_directory_upscale_images": "",
     "output_directory_images_to_video": "",
     "output_directory_pipeline": "",
-    # Also save the downloaded chapters (Download tab), panels (Pages to Panels) and upscaled images (Upscale) of each chapter as a comic file to read in comic reader apps: "" (don't), "small" (for phones and tablets) or "full".
-    "save_as_cbz": "",
+    # Also save the downloaded chapters (Download tab), panels (Pages to Panels) and upscaled images (Upscale) of each chapter as a comic file to read in comic reader apps: "" (don't), "small" (for phones and tablets) or "full". Full by default: most people read in an app, and for upscaled 1080p panels Small saves under 1% and takes ~30 s more a chapter (spec 60, benchmarks/file-sizes.md).
+    "save_as_cbz": "full",
     # With comic files on: delete each chapter's images once its comic file is made, so only the comic files are kept (a Pipeline: when it finishes, see "delete_images_kept_in_comic_files").
     "keep_only_comic_files": False,
     # The tab that's open when Panelyze starts (one of the tabs at the top, picked in Settings). Download, since a new user has nothing to split into panels yet.
@@ -138,15 +138,18 @@ DEFAULT_SETTINGS = {
     "use_start_and_end_pages": False,
     "use_start_and_end_chapters": False,
     "use_chapter_title": True,
-    "no_group_name": False,
     "replace_existing_manga": False,
     "no_oneshot_chapters": False,
-    "use_chapter_cover": False,
-    "use_volume_cover": False,
+    # MangaDex: each volume's cover is added as the first page of the volume's first chapter (see "add_volume_covers"), in any language (it's the art that matters).
+    "use_volume_cover": True,
     "start_page": "",
     "end_page": "",
     "start_chapter": "",
     "end_chapter": "",
+    # MangaDex: only the chapters of these volumes ("Only some volumes").
+    "use_start_and_end_volumes": False,
+    "start_volume": "",
+    "end_volume": "",
     # Which upload to take when a chapter was uploaded by several groups: "newest", "first", or "group" (the "preferred_group" link's, or the newest when that group skipped the chapter).
     "upload_choice": "newest",
     "preferred_group": "",
@@ -174,8 +177,8 @@ DEFAULT_SETTINGS = {
     # A chapter whose panels are already up to date (same pages and settings, see "panels-info.json") is skipped, unless this is on.
     "split_panels_again": False,
     # Upscale Images
-    # How sharp the upscaled images are: the longest side in pixels (see SHARPNESS_LEVELS in utils.py). 1440p: as sharp as phones, tablets and most monitors show, and about half the time of 4K.
-    "sharpness": 2560,
+    # How sharp the upscaled images are: the longest side in pixels (see SHARPNESS_LEVELS in utils.py). 1080p: sharp on phones, tablets and 1080p screens, matches the 1080p video, and about half the time of 1440p (benchmarks/upscaling.md, spec 60).
+    "sharpness": 1920,
     "noise_level": 0,
     # "best" or "fast" (shown as "Standard", see "UPSCALE_MODELS" in "SettingsUpscaleImages.py"). Best by default: it looks the best.
     "upscale_model": "best",
@@ -221,3 +224,7 @@ DEFAULT_SETTINGS = {
     "images_to_video_text_box_background_color": "#eab308",
     "images_to_video_text_box_background_color_opacity": 0.25,
 }
+
+
+# Kept by "Reset All Settings": a reset is for settings that went wrong, not for forgetting accounts, and a key often can't be seen again on the site that made it. The Azure key and region aren't in DEFAULT_SETTINGS, so they're kept too.
+SETTINGS_KEPT_ON_RESET = ("translate_api_keys",)

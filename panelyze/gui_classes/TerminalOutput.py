@@ -1,8 +1,10 @@
+import os
 import threading
 import flet as ft
 from panelyze.gui_classes import Nord
 from panelyze.gui_classes.ProgressPanel import ProgressPanel
-from panelyze.utils import add_line_to_terminal_output_list_view
+from panelyze.gui_classes.AppOutput import LOG_FILE_PATH, MAX_LINES_IN_APP
+from panelyze.utils import add_line_to_terminal_output_list_view, open_directory
 
 
 MIN_TERMINAL_HEIGHT = 60
@@ -107,7 +109,21 @@ class TerminalOutput(ft.Container):
             icon_size=16,
             icon_color=Nord.TEXT_MUTED,
             on_click=self.copy_all_raw_output,
-            tooltip=Nord.tooltip("Copy all of the Log"),
+            tooltip=Nord.tooltip(
+                f'Copy the Log (its last {MAX_LINES_IN_APP:,} lines). For all of a long run, use "Open the full log".'
+            ),
+            visible=False,
+            style=ft.ButtonStyle(
+                shape=Nord.SQUARE, side=Nord.get_focus_border(), padding=1
+            ),
+        )
+        # Opens "panelyze.log": everything this run printed, which the Log only keeps the last lines of. Only shown with the Log, like Copy.
+        self.open_full_log_button = ft.IconButton(
+            ft.Icons.DESCRIPTION_OUTLINED,
+            icon_size=16,
+            icon_color=Nord.TEXT_MUTED,
+            on_click=self.open_full_log,
+            tooltip=Nord.tooltip("Open the full log"),
             visible=False,
             style=ft.ButtonStyle(
                 shape=Nord.SQUARE, side=Nord.get_focus_border(), padding=1
@@ -175,6 +191,7 @@ class TerminalOutput(ft.Container):
                         ft.Row(
                             controls=[
                                 self.copy_all_button,
+                                self.open_full_log_button,
                                 self.progress_tab_button,
                                 self.raw_output_tab_button,
                                 self.terminal_arrow_icon,
@@ -195,6 +212,7 @@ class TerminalOutput(ft.Container):
         self.progress_tab_button.update()
         self.raw_output_tab_button.update()
         self.copy_all_button.update()
+        self.open_full_log_button.update()
 
     def get_raw_output_text(self):
         """
@@ -225,8 +243,20 @@ class TerminalOutput(ft.Container):
 
         threading.Timer(1.5, show_copy_icon_again).start()
 
+    def open_full_log(self, e, log_file_path=LOG_FILE_PATH):
+        """
+        Opens this run's whole log file, like Settings → "Open Current Log".
+        """
+        if not os.path.exists(log_file_path):
+            self.update_terminal_with_error_message(
+                f"ERROR: There's no log file yet ({log_file_path})."
+            )
+            return
+        open_directory(log_file_path)
+
     def update_tab_buttons(self):
         self.copy_all_button.visible = not self.progress_panel.visible
+        self.open_full_log_button.visible = self.copy_all_button.visible
         for button, is_selected in [
             (self.progress_tab_button, self.progress_panel.visible),
             (self.raw_output_tab_button, not self.progress_panel.visible),

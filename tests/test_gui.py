@@ -161,17 +161,23 @@ def test_reset_all_settings_restores_defaults(make_gui):
 
 
 def test_reset_all_settings_puts_every_setting_back_and_the_tabs_show_it(make_gui):
-    from panelyze.default_settings import DEFAULT_SETTINGS
+    from panelyze.default_settings import DEFAULT_SETTINGS, SETTINGS_KEPT_ON_RESET
     from tests.test_mangadex_folders import find_checkbox
 
     gui = make_gui()
     storage = gui.page.client_storage
-    for setting_key in DEFAULT_SETTINGS:
+    # The API keys are kept (see "test_reset_keeps_every_api_key").
+    reset_settings = {
+        key: value
+        for key, value in DEFAULT_SETTINGS.items()
+        if key not in SETTINGS_KEPT_ON_RESET
+    }
+    for setting_key in reset_settings:
         storage.set(setting_key, "changed")
 
     gui.reset_settings_to_default()
 
-    for setting_key, default_value in DEFAULT_SETTINGS.items():
+    for setting_key, default_value in reset_settings.items():
         assert storage.get(setting_key) == default_value, setting_key
     # The tabs are made again, so they show the defaults too (this one is on by default).
     assert (
@@ -197,7 +203,7 @@ def test_reset_keeps_the_settings_page_shows_its_defaults_and_a_message_for_a_fe
     settings_page.cbz_dropdown.helper_text = AppSettingsView.CBZ_DESCRIPTIONS["full"]
     storage = gui.page.client_storage
     storage.set("start_tab", "Pipeline")
-    storage.set("save_as_cbz", "full")
+    storage.set("save_as_cbz", "small")
     storage.set("panelyze_folder", str(tmp_path))
     settings_page.panelyze_folder_text.value = str(tmp_path)
 
@@ -208,9 +214,7 @@ def test_reset_keeps_the_settings_page_shows_its_defaults_and_a_message_for_a_fe
         gui.AppSettingsView is settings_page and gui.view_slot.content is settings_page
     )
     assert settings_page.start_tab_dropdown.value == "Download"
-    assert settings_page.cbz_dropdown.value == "no"
-    # The description under the .cbz choice goes with it ("No" has none).
-    assert settings_page.cbz_dropdown.helper_text == ""
+    assert settings_page.cbz_dropdown.value == "full"
     assert settings_page.panelyze_folder_text.value != str(tmp_path)
     # A normal window: the message is next to the button.
     beside, above = (
@@ -502,10 +506,16 @@ def test_every_setting_starts_at_its_default(make_gui):
         assert gui.page.client_storage.get(setting_key) == default_value, setting_key
 
 
-def test_upscaled_images_are_1440p_sharp_by_default(make_gui):
+def test_the_spec_60_defaults(make_gui):
     storage = make_gui().page.client_storage
 
-    assert storage.get("sharpness") == 2560
+    # 1080p: sharp on phones and laptops, and about half the time of 1440p.
+    assert storage.get("sharpness") == 1920
+    # MangaDex volume covers in each volume's first chapter.
+    assert storage.get("use_volume_cover") is True
+    # Settings that did nothing (or broke a download) are gone.
+    for removed in ("no_group_name", "use_chapter_cover"):
+        assert storage.get(removed) is None
 
 
 def test_open_log_file_opens_the_log_or_says_there_is_none_yet(
@@ -617,13 +627,46 @@ def test_videos_clean_up_their_working_folders_by_default(make_gui):
     assert storage.get("clean_up_images_with_highlighted_text_boxes_folder") is True
 
 
-def test_reset_keeps_the_azure_key(make_gui):
+def test_reset_keeps_every_api_key(make_gui):
     gui = make_gui()
     gui.page.client_storage.set("azure_subscription_key", "my-key")
+    gui.page.client_storage.set("azure_region", "eastus")
+    gui.page.client_storage.set("translate_api_keys", {"gemini": "g-key"})
+    gui.page.client_storage.set("translate_engine", "gemini")
 
     gui.reset_settings_to_default()
 
     assert gui.page.client_storage.get("azure_subscription_key") == "my-key"
+    assert gui.page.client_storage.get("azure_region") == "eastus"
+    assert gui.page.client_storage.get("translate_api_keys") == {"gemini": "g-key"}
+    # The other settings are still reset.
+    assert gui.page.client_storage.get("translate_engine") == "ollama"
+
+
+def test_reset_all_settings_asks_first(make_gui):
+    gui = make_gui()
+    gui.page.client_storage.set("sharpness", 3840)
+    settings_page = gui.AppSettingsView
+    button = find_control(
+        settings_page, lambda c: getattr(c, "text", "") == "Reset All Settings"
+    )
+
+    # Clicking only asks: nothing is reset yet.
+    button.on_click(fake_event())
+    dialog = gui.page.dialog
+    assert dialog.title.value == "Reset all settings?"
+    assert gui.page.client_storage.get("sharpness") == 3840
+
+    # Cancel: still nothing reset.
+    cancel, reset = dialog.actions
+    cancel.on_click(fake_event())
+    assert not dialog.open
+    assert gui.page.client_storage.get("sharpness") == 3840
+
+    # Reset: the defaults are back.
+    button.on_click(fake_event())
+    gui.page.dialog.actions[1].on_click(fake_event())
+    assert gui.page.client_storage.get("sharpness") == 1920
 
 
 def test_number_boxes_only_save_valid_numbers(make_gui):
