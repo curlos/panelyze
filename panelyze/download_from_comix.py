@@ -4,6 +4,8 @@ import sys
 import threading
 from urllib.parse import urlparse
 
+import requests
+
 from panelyze.gui_classes.ProgressPanel import report_progress
 from panelyze.utils import (
     READING_DIRECTION_FILE_NAME,
@@ -31,6 +33,13 @@ COMIX_DOWNLOADER_FOLDER = os.path.join(
 if COMIX_DOWNLOADER_FOLDER not in sys.path:
     sys.path.insert(0, COMIX_DOWNLOADER_FOLDER)
 
+# Comix's domains (comix.to moved to comix.li on 2026-12-09), from comix-downloader. When Comix moves again, they're updated there.
+from src.utils.comix_domains import COMIX_BASE_URL  # noqa: E402
+from src.utils.comix_domains import is_comix_url as is_comix_link  # noqa: E402
+
+# A series page, to check that Comix can be used (see "check_comix").
+COMIX_CHECK_PATH = "/title/w25zn-slam-dunk"
+
 # comix.to only lets real browsers through, so the downloader drives one (hidden). The first one found is used. Not Brave: its shields stop comix.to's bot check from passing (tested 2026-11-20).
 BROWSER_PATHS = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -46,7 +55,66 @@ BROWSER_PATHS = [
 
 
 def is_comix_url(url):
-    return urlparse((url or "").strip()).hostname in ("comix.to", "www.comix.to")
+    # Any of Comix's domains, so old comix.to links still work (the download uses the series code, on COMIX_BASE_URL).
+    return is_comix_link((url or "").strip())
+
+
+COMIX_UNAVAILABLE = "Comix isn't available right now, so it can't be downloaded from."
+
+
+def check_comix(timeout=5):
+    """
+    "COMIX_UNAVAILABLE" if Comix can't be used right now, or None if it can. It can't when it's down (no answer, or a server error: Cloudflare's 521-523 and 530 mean the site behind it is down) or when a series page ends up on another site (it moved, or the domain changed hands: on 2026-12-10, comix.to's pages went to comix.li). Which one, and where it went, is only written to the Log: the other site is never named in the app or used. Anything else is up, even a 403 or the bot check (which can be a 503): Comix is there and only refuses a plain request.
+    Limits: a domain that shows someone else's page on its own address (seized or bought) looks up, and a new address is never looked for (the domains are updated by hand, see "COMIX_BASE_URL").
+    """
+    try:
+        response = requests.get(
+            COMIX_BASE_URL + COMIX_CHECK_PATH, timeout=timeout, stream=True
+        )
+        response.close()
+    except requests.RequestException as error:
+        print(f"Comix check: {COMIX_BASE_URL} didn't answer ({error}).")
+        return COMIX_UNAVAILABLE
+    # Cloudflare's bot check can answer a plain request with a 503 ("cf-mitigated: challenge"): Comix is there.
+    if (
+        response.status_code >= 500
+        and response.headers.get("cf-mitigated") != "challenge"
+    ):
+        print(f"Comix check: {COMIX_BASE_URL} answered {response.status_code}.")
+        return COMIX_UNAVAILABLE
+
+    def site(url):
+        return (urlparse(url).hostname or "").removeprefix("www.")
+
+    if site(response.url) != site(COMIX_BASE_URL):
+        print(f"Comix check: {COMIX_BASE_URL} redirected to {site(response.url)}.")
+        return COMIX_UNAVAILABLE
+    return None
+
+
+comix_problem = {}
+comix_problem_lock = threading.Lock()
+
+
+def get_comix_problem():
+    """
+    "check_comix", done once per session: the app hides Comix when it can't be used.
+    """
+    with comix_problem_lock:
+        if "problem" not in comix_problem:
+            comix_problem["problem"] = check_comix()
+        return comix_problem["problem"]
+
+
+def when_comix_has_a_problem(callback):
+    """
+    Calls "callback()" in the background if Comix can't be used (see "get_comix_problem"), to hide it.
+    """
+    thread = threading.Thread(
+        target=lambda: get_comix_problem() and callback(), daemon=True
+    )
+    thread.start()
+    return thread
 
 
 def parse_comix_url(url):
@@ -54,7 +122,7 @@ def parse_comix_url(url):
     The series code and, for a chapter link, the chapter id: "https://comix.to/title/w25zn-slam-dunk" gives ("w25zn", None) and ".../title/w25zn-slam-dunk/2256865-chapter-274" gives ("w25zn", 2256865).
     """
     if not is_comix_url(url):
-        raise ValueError(f"Not a comix.to link: {url}")
+        raise ValueError(f"Not a Comix link: {url}")
 
     match = re.match(
         r"^/title/([a-z0-9]+)(?:-[^/]*)?(?:/(\d+)-chapter-[^/]+)?/?$",
@@ -62,7 +130,7 @@ def parse_comix_url(url):
     )
     if not match:
         raise ValueError(
-            f"Not a comix.to series or chapter link (like https://comix.to/title/w25zn-slam-dunk): {url}"
+            f"Not a Comix series or chapter link (like {COMIX_BASE_URL}/title/w25zn-slam-dunk): {url}"
         )
 
     chapter_id = int(match.group(2)) if match.group(2) else None
@@ -78,7 +146,7 @@ def find_browser(browser_paths=BROWSER_PATHS):
                 return candidate
 
     raise RuntimeError(
-        "Downloading from comix.to needs Google Chrome, Chromium or Microsoft Edge installed (comix.to only lets real web browsers through)."
+        "Downloading from Comix needs Google Chrome, Chromium or Microsoft Edge installed (Comix only lets real web browsers through)."
     )
 
 
@@ -348,10 +416,14 @@ def download_from_comix(
             raise DownloadCancelled(message)
 
     manga_code, chapter_id = parse_comix_url(comix_url_to_download_from)
+    # Checked again (not the app's answer from when it started): Comix may be back.
+    problem = check_comix()
+    if problem:
+        raise RuntimeError(problem)
     forget_saved_cookies()
     nodriver_browser.BROWSER_EXECUTABLE_PATH = find_browser()
     print(
-        f"Using {os.path.basename(nodriver_browser.BROWSER_EXECUTABLE_PATH)} (hidden) to open comix.to"
+        f"Using {os.path.basename(nodriver_browser.BROWSER_EXECUTABLE_PATH)} (hidden) to open Comix"
     )
 
     replace_existing = bool(
@@ -359,8 +431,15 @@ def download_from_comix(
         and flet_page_client_storage.get("replace_existing_manga")
     )
 
-    report_progress(detail="Opening comix.to in a hidden browser...")
-    manga = ComixAPI.get_manga_info(manga_code, headless=True)
+    report_progress(detail="Opening Comix in a hidden browser...")
+    try:
+        manga = ComixAPI.get_manga_info(manga_code, headless=True)
+    except Exception as error:
+        # Comix answered (see "check_comix"), but not with a series page it can read.
+        print(f"Couldn't read the Comix series page: {error!r}")
+        raise RuntimeError(
+            f"Couldn't read this Comix series page. Check the link; if it's right, the site may have changed ({error})."
+        ) from error
     stop_if_cancelled()
 
     library_directory = (
@@ -525,7 +604,7 @@ def download_from_comix(
     )
 
     print(
-        f"comix.to download finished: {successful} chapter(s) downloaded, {failed} failed."
+        f"Comix download finished: {successful} chapter(s) downloaded, {failed} failed."
     )
     if cancel_event.is_set():
         kept = (
@@ -536,12 +615,12 @@ def download_from_comix(
         raise DownloadCancelled(f"Download stopped.{kept}")
     if not successful:
         raise RuntimeError(
-            "No chapters could be downloaded from comix.to (see the errors above)."
+            "No chapters could be downloaded from Comix (see the errors above)."
         )
 
     reading_direction = get_reading_direction_from_comix(manga)
     print(
-        f"Reading direction from comix.to ({manga.original_language}, {manga.manga_type}): {reading_direction}"
+        f"Reading direction from Comix ({manga.original_language}, {manga.manga_type}): {reading_direction}"
     )
     for chapter in downloaded_chapters:
         chapter_folder = os.path.join(

@@ -5,6 +5,7 @@ import zipfile
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 from panelyze import download_from_internet_archive as module
 from panelyze.download_from_internet_archive import (
@@ -27,6 +28,7 @@ def fake_internet_archive(monkeypatch, licenseurl, files):
 
     class FakeFileResponse:
         headers = {"Content-Length": "2000000"}
+        status_code = 200
 
         # Used as "with requests.get(...) as response".
         def __enter__(self):
@@ -50,9 +52,11 @@ def fake_internet_archive(monkeypatch, licenseurl, files):
             "metadata": {"title": "Pirates Comics #1", "licenseurl": licenseurl},
             "files": files,
         }
-        return SimpleNamespace(json=lambda: item, raise_for_status=lambda: None)
+        return SimpleNamespace(
+            json=lambda: item, raise_for_status=lambda: None, status_code=200
+        )
 
-    monkeypatch.setattr(module.requests, "get", fake_get)
+    monkeypatch.setattr(requests, "get", fake_get)
     return requested_urls
 
 
@@ -190,7 +194,7 @@ def test_an_item_with_several_titles_is_named_after_the_first(monkeypatch):
     fake_internet_archive(
         monkeypatch, "https://creativecommons.org/publicdomain/mark/1.0/", ITEM_FILES
     )
-    real_get = module.requests.get
+    real_get = requests.get
 
     def get_with_two_titles(url, **kwargs):
         response = real_get(url, **kwargs)
@@ -200,7 +204,7 @@ def test_an_item_with_several_titles_is_named_after_the_first(monkeypatch):
             setattr(response, "json", lambda: item)
         return response
 
-    monkeypatch.setattr(module.requests, "get", get_with_two_titles)
+    monkeypatch.setattr(requests, "get", get_with_two_titles)
 
     folder = download_internet_archive_item(
         "https://archive.org/details/hillman-pirates-comics-001"

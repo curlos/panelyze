@@ -59,8 +59,109 @@ def test_series_and_chapter_links_are_understood():
     ],
 )
 def test_other_links_give_a_clear_error(url):
-    with pytest.raises(ValueError, match="comix.to"):
+    with pytest.raises(ValueError, match="Comix"):
         parse_comix_url(url)
+
+
+@pytest.mark.parametrize("domain", ["comix.to", "comix.li", "comix.st", "comix.ws"])
+def test_links_on_every_comix_domain_are_understood(domain):
+    assert parse_comix_url(
+        f"https://{domain}/title/699r0-dragon-ball/1994414-chapter-51"
+    ) == ("699r0", 1994414)
+
+
+ORIGINAL_CHECK_COMIX = module.check_comix
+
+
+def check_comix_with_answer(monkeypatch, answer):
+    def fake_get(url, **kwargs):
+        # A series page (the home page of a moved site may not redirect), not waiting long.
+        assert url == "https://comix.li" + module.COMIX_CHECK_PATH
+        assert kwargs["timeout"] == 5
+        if isinstance(answer, Exception):
+            raise answer
+        status_code, final_url, *headers = answer
+        return SimpleNamespace(
+            status_code=status_code,
+            url=final_url or url,
+            headers=headers[0] if headers else {},
+            close=lambda: None,
+        )
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    monkeypatch.setattr(module, "COMIX_BASE_URL", "https://comix.li")
+    return ORIGINAL_CHECK_COMIX()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        (200, None),
+        (403, None),
+        (404, None),
+        (200, "https://www.comix.li/title/x"),
+        # Cloudflare's bot check can answer a plain request with a 503: Comix is there.
+        (503, None, {"cf-mitigated": "challenge"}),
+    ],
+)
+def test_comix_is_up_when_it_answers_on_its_own_site(monkeypatch, answer):
+    assert check_comix_with_answer(monkeypatch, answer) is None
+
+
+@pytest.mark.parametrize("answer", ["no answer", (500, None), (530, None)])
+def test_comix_is_down_when_it_does_not_answer(monkeypatch, answer):
+    import requests
+
+    if answer == "no answer":
+        answer = requests.ConnectionError("no answer")
+    assert check_comix_with_answer(monkeypatch, answer) == module.COMIX_UNAVAILABLE
+
+
+def test_comix_cannot_be_used_when_its_pages_go_to_another_site(monkeypatch, capsys):
+    # As comix.to did on 2026-12-10. The other site may not be Comix's (the domain may have changed hands), so it's only named in the Log.
+    problem = check_comix_with_answer(
+        monkeypatch, (200, "https://comix.xyz/title/w25zn-slam-dunk")
+    )
+    assert problem == module.COMIX_UNAVAILABLE
+    assert "comix.xyz" not in problem
+    assert "redirected to comix.xyz" in capsys.readouterr().out
+
+
+def test_a_comix_download_stops_at_once_when_comix_cannot_be_used(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(module, "check_comix", lambda: "Comix isn't answering.")
+    monkeypatch.setattr(
+        module, "find_browser", lambda: pytest.fail("no browser should be opened")
+    )
+    with pytest.raises(RuntimeError, match="Comix isn't answering"):
+        download_from_comix(
+            "https://comix.li/title/w25zn-slam-dunk", str(tmp_path), None, {}
+        )
+
+
+def test_comix_is_taken_out_of_the_link_box_when_it_cannot_be_used(monkeypatch):
+    from panelyze.gui_classes.SettingsMangaDexDownloader import (
+        LINK_LABEL,
+        LINK_LABEL_WITHOUT_COMIX,
+        hide_comix_when_it_has_a_problem,
+    )
+
+    link_box = SimpleNamespace(label=LINK_LABEL, page=None)
+    monkeypatch.setattr(module, "check_comix", lambda: "Comix isn't answering.")
+    hide_comix_when_it_has_a_problem(link_box).join()
+    assert link_box.label == LINK_LABEL_WITHOUT_COMIX
+
+
+def test_comix_stays_in_the_link_box_when_it_can_be_used():
+    from panelyze.gui_classes.SettingsMangaDexDownloader import (
+        LINK_LABEL,
+        hide_comix_when_it_has_a_problem,
+    )
+
+    link_box = SimpleNamespace(label=LINK_LABEL, page=None)
+    hide_comix_when_it_has_a_problem(link_box).join()
+    assert link_box.label == LINK_LABEL
 
 
 def test_a_chapter_range_keeps_the_chapters_in_it():
@@ -233,7 +334,7 @@ def test_a_clear_error_when_the_range_has_no_chapters(monkeypatch, tmp_path):
     "url, expected_site",
     [
         ("https://mangadex.org/title/a1c7c817-4e59-43b7-9365-09675a149a6f", "MangaDex"),
-        ("https://comix.to/title/w25zn-slam-dunk", "comix.to"),
+        ("https://comix.to/title/w25zn-slam-dunk", "Comix"),
         (
             "https://archive.org/details/hillman-pirates-comics-001",
             "the Internet Archive",
@@ -449,7 +550,7 @@ def test_the_download_settings_follow_the_site_of_the_link(make_gui):
         for control in get_all_controls(settings.options)
     ]
     assert shown("https://comix.to/title/w25zn-slam-dunk") == (
-        "COMIX.TO",
+        "COMIX",
         [settings.chapter_range, settings.comix_help, settings.options],
     )
     assert not settings.mangadex_options.visible
@@ -595,7 +696,7 @@ def test_a_failed_download_shows_why_in_the_status_view(
 
     panel = gui.terminal_output.progress_panel
     assert panel.state == "failed"
-    assert panel.title_text.value == "Download from comix.to failed."
+    assert panel.title_text.value == "Download from Comix failed."
     assert (
         panel.status_text.value
         == "Downloading from comix.to needs Google Chrome or Microsoft Edge installed."
@@ -1237,3 +1338,45 @@ def test_a_series_where_a_chapter_failed_says_so_and_counts_only_the_saved_pages
         summary
         == "Downloaded Slam Dunk: 2 chapters · 10 pages · 1 chapter failed (see the Log)"
     )
+
+
+def test_comix_is_hidden_from_the_download_tab_when_it_cannot_be_used(
+    make_gui, monkeypatch
+):
+    from panelyze.gui_classes import SettingsMangaDexDownloader as settings_module
+
+    # The check's answer arrives at once instead of in the background.
+    monkeypatch.setattr(
+        settings_module, "when_comix_has_a_problem", lambda callback: callback()
+    )
+    tab = make_gui().MangaDexDownloaderView
+
+    shown_sites = [
+        row.controls[0].spans[0].text
+        if row.controls[0].spans
+        else row.controls[0].value
+        for row in tab.settings.sources_list.controls[:-1]
+        if row.visible
+    ]
+    assert shown_sites == ["MangaDex", "Internet Archive", "Any web page"]
+    assert tab.mangadex_url_text_field.label == settings_module.LINK_LABEL_WITHOUT_COMIX
+
+
+def test_a_comix_page_that_cannot_be_read_says_the_site_may_have_changed(
+    monkeypatch, tmp_path
+):
+    def unreadable(cls, manga_code, headless=None):
+        raise ValueError("no initial-data on the page")
+
+    from src.utils import nodriver_browser
+
+    monkeypatch.setattr(module, "find_browser", lambda: "chrome")
+    monkeypatch.setattr(module, "forget_saved_cookies", lambda: None)
+    monkeypatch.setattr(nodriver_browser, "BROWSER_EXECUTABLE_PATH", None)
+    monkeypatch.setattr(ComixAPI, "get_manga_info", classmethod(unreadable))
+    with pytest.raises(
+        RuntimeError, match="the site may have changed.*no initial-data"
+    ):
+        download_from_comix(
+            "https://comix.li/title/w25zn-slam-dunk", str(tmp_path), None, {}
+        )

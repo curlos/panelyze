@@ -50,7 +50,7 @@ def test_the_download_tab_links_each_site_so_a_link_can_be_found_there(make_gui)
 
     assert links == {
         "MangaDex": "https://mangadex.org",
-        "comix.to": "https://comix.to",
+        "Comix": "https://comix.li",
         "Internet Archive": "https://archive.org/details/comics",
     }
     # "Any web page" is any site, so it isn't a link.

@@ -18,7 +18,11 @@ from panelyze.download_from_mangadex import download_from_mangadex
 from panelyze.download_pages_from_url import download_pages_from_url, get_min_image_side
 from panelyze.gui_classes.JobView import fill_in_tab_input
 from panelyze.gui_classes.ProgressPanel import report_output_folder, report_progress
-from panelyze.gui_classes.SettingsMangaDexDownloader import SettingsMangaDexDownloader
+from panelyze.gui_classes.SettingsMangaDexDownloader import (
+    LINK_LABEL,
+    SettingsMangaDexDownloader,
+    hide_comix_when_it_has_a_problem,
+)
 from panelyze.download_from_internet_archive import get_item_identifier
 from panelyze.utils import (
     CANCEL_TEXT,
@@ -210,7 +214,7 @@ def get_downloader(url):
     Where a link is from and the function that downloads it: MangaDex, comix.to, the Internet Archive, or any other web page (its images are saved). Every downloader is called with (url, output directory, terminal output, settings, cancel button) and returns what it downloaded in one line; clicking the cancel button stops it ("DownloadCancelled"). Text that isn't a web link is refused before anything starts.
     """
     if is_comix_url(url):
-        return "comix.to", download_from_comix
+        return "Comix", download_from_comix
     if urlparse((url or "").strip()).hostname in ("mangadex.org", "www.mangadex.org"):
         return "MangaDex", download_from_mangadex
     if is_internet_archive_url(url):
@@ -304,13 +308,14 @@ class MangaDexDownloaderView(ft.Container):
 
         self.mangadex_url_text_field = ft.TextField(
             border_radius=0,
-            label="Enter a MangaDex, comix.to, Internet Archive or web page URL",
+            label=LINK_LABEL,
             border_color=Nord.BLUE,
             # Pressing Enter in the box starts the download.
             on_submit=lambda e: self.handle_download(e),
             # The settings follow the site of the link.
             on_change=self.handle_url_change,
         )
+        hide_comix_when_it_has_a_problem(self.mangadex_url_text_field)
 
         self.expand = True
 

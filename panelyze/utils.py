@@ -2035,3 +2035,39 @@ def modify_filename(filepath, suffix):
 
     # Combine the directory with the new file name
     return os.path.join(directory, new_filename)
+
+
+def get_from_site(site, url, retries=2, wait_seconds=2, **kwargs):
+    """
+    "requests.get(url, **kwargs)" for a download source ("site" is its name, e.g. "The Internet Archive"). When the site doesn't answer (no connection, or a server error), it's tried again "retries" times, waiting 2 s, then 4 s, and then it stops with a message saying it's the site, not the user. A timeout isn't tried again: it has already waited long enough.
+    """
+    import requests
+
+    problem = None
+    for attempt in range(retries + 1):
+        try:
+            response = requests.get(url, **kwargs)
+        except requests.Timeout as error:
+            print(f"{site} didn't answer in time ({error}).")
+            raise RuntimeError(
+                f"{site} didn't answer in time. It may be down or slow right now; try again later."
+            ) from None
+        except requests.ConnectionError as error:
+            problem = f"no connection: {error}"
+        else:
+            if response.status_code < 500:
+                return response
+            problem = f"error {response.status_code}"
+            response.close()
+        if attempt < retries:
+            wait = wait_seconds * (attempt + 1)
+            print(f"{site} didn't answer ({problem}). Trying again in {wait} s...")
+            # Imported here: the Status view imports this module.
+            from panelyze.gui_classes.ProgressPanel import report_progress
+
+            report_progress(detail=f"{site} isn't answering, trying again...")
+            time.sleep(wait)
+    print(f"{site} didn't answer ({problem}).")
+    raise RuntimeError(
+        f"{site} isn't responding right now. It may be down; try again later (or check your internet connection)."
+    )

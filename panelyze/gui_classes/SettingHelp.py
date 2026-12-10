@@ -53,9 +53,9 @@ SETTING_HELP = {
     "replace_existing_manga": {
         "title": "Download again",
         "text": [
-            "Whether something that's already in the folder is downloaded again. For every site: MangaDex, comix.to, the Internet Archive and web pages.",
+            "Whether something that's already in the folder is downloaded again. For every site: MangaDex, Comix, the Internet Archive and web pages.",
             "Off: a chapter that's already in the folder, with all its pages, is skipped. On MangaDex, a page that's missing or was changed is downloaded again on its own. On the other sites, a chapter with a page missing is downloaded again whole.",
-            "On: everything the link asks for is downloaded again and replaces what's there. Use it when the source changed: a new upload of a chapter on MangaDex or comix.to, or a web page whose images changed.",
+            "On: everything the link asks for is downloaded again and replaces what's there. Use it when the source changed: a new upload of a chapter on MangaDex or Comix, or a web page whose images changed.",
             "Tip: it stays on until you untick it, so every download is done again until then.",
         ],
     },
@@ -116,7 +116,7 @@ SETTING_HELP = {
         "source": "Shachou to Sake to Hoshi Ch. 4, page 11",
         "text": [
             "The order each page's panels are put in, and the order their text is read in.",
-            "Automatic: the direction saved by the download (MangaDex and comix.to give one), or else manga order. Pages laid out as 4-koma strips are found by themselves.",
+            "Automatic: the direction saved by the download (MangaDex and Comix give one), or else manga order. Pages laid out as 4-koma strips are found by themselves.",
             "Right to left (Manga): the top right panel first, then to the left, row by row.",
             "Left to right (Comics): the top left panel first, then to the right, like American comics.",
             "Webtoon (Vertical scroll): one long strip, read from top to bottom.",

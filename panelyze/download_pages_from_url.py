@@ -10,7 +10,7 @@ import requests
 from PIL import Image
 
 from panelyze.gui_classes.ProgressPanel import report_progress
-from panelyze.utils import DownloadCancelled
+from panelyze.utils import DownloadCancelled, get_from_site
 
 # Some sites refuse requests that don't look like they come from a normal web browser.
 BROWSER_HEADERS = {
@@ -130,8 +130,12 @@ def download_pages_from_url(url, cancel_event=None, min_side=0):
 
     print(f"Opening {url}")
     report_progress(detail="Opening the page...")
-    with requests.get(
-        url, headers=BROWSER_HEADERS, timeout=TIMEOUT_SECONDS, stream=True
+    with get_from_site(
+        "The web page's site",
+        url,
+        headers=BROWSER_HEADERS,
+        timeout=TIMEOUT_SECONDS,
+        stream=True,
     ) as response:
         response.raise_for_status()
         page_bytes = read_at_most(response, MAX_PAGE_BYTES)
