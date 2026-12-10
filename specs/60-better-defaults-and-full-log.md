@@ -17,7 +17,21 @@ Three things came up in one run:
 | Also save each chapter as a .cbz file (`save_as_cbz`) | `""` (off) | **`"full"`** (see the open question) |
 | Use Chapter Cover (`use_chapter_cover`) | off | **on** |
 | Use Volume Cover (`use_volume_cover`) | off | **on** |
-| *(more, the user's call)* | | |
+
+**Every other default, reviewed (2026-12-10): keep them all.** The test for each was "would a new user be happy with it untouched?"
+
+| Tab | Setting (today) | Why it stays |
+|---|---|---|
+| All | Start tab Download; output folders empty (the Panelyze folder) | A new user has nothing to split yet, and one folder per tool keeps files apart |
+| All | Keep only the comic files (`keep_only_comic_files`): off | Deletes images. With comic files now on by default, it must stay something you choose |
+| Download | Chapter titles in folder names on; group name, replace existing, no oneshots, page and chapter ranges off; newest upload; web page images ≥ 600 px | Whole chapters with readable names, nothing overwritten or left out, and no icons or ads from web pages |
+| Translate | English, honorifics kept, Ollama (free, on this computer), Bubble Sans, page image sent, not again | The only free translator, and no key needed. The page image helps with who's speaking |
+| Pages to Panels | Reading direction auto (from MangaDex); group by page, show full characters, skip side text off; split tall panels on; not again | Show full characters makes a panel take a lot of the next one (Shachou ch. 40 p. 17, `benchmarks/panel-cropping.md`). Skip side text is only for series with notes in the margins |
+| Upscale | Smoothing Light (`noise_level` 0); Best; not again | Light keeps dot shading, which stronger levels smooth away (compared on One Piece ch. 784 and Shachou ch. 3, `SMOOTHING_LEVELS` in `utils.py`). Best looks the best, and 1080p (above) makes it faster (how much is measured in step 2) |
+| Images to Video | 1080p, 16:9, mp4; the free Edge voice with a 0.5 s pause after it, at least 3 s per panel; reading speed 150 wpm and 5 s fixed time (both off, since the voice sets the time); highlight text boxes off; temporary audio and highlighted images cleaned up | People expect sound in a video. 1080p now matches the 1080p Sharpness, so panels aren't upscaled past what the video shows |
+| Voice | Edge; en-US Aria, no style, medium speed and pitch, volume x-loud | A natural voice at normal speed. Volume x-loud is the one to check by ear (too loud or clipped?) during spec 55's hand test |
+
+The Pipeline's steps aren't saved settings: they start unticked each time, so there's nothing to change there.
 
 - A default is only used when the setting was never saved (`storage.get(key) is None`). Someone who already changed a setting keeps their choice; "Reset All Settings" gives the new defaults.
 - Update the comments next to each default, the "?" help text that names a default, and the README / `docs/GUIDE.md` if they name one.
@@ -44,7 +58,7 @@ Every tab already skips a chapter done before from the same input with the same 
 
 ## 3. Open questions
 1. `.cbz` size by default: **Full** (the images as they are; my pick) or **Small** (WebP for phones and tablets, about 3× smaller for PNG pages, but barely smaller for upscaled WebP panels: 44.8 → 37.7 MB for Shachou ch. 3)?
-2. Any more defaults to change (e.g. "Keep only the comic files", "Show full characters")?
+2. Any more defaults to change? My review (section a) keeps all the others, including "Keep only the comic files" and "Show full characters" off. Say if you disagree with any row.
 3. The series cover: skip it (2d), or keep it but as one cover image next to the comic files instead of a one-page `.cbz`?
 
 ## 4. Test chapters
