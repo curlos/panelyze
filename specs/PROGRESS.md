@@ -59,5 +59,10 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 51 | [A "?" with a picture for every hard setting](51-setting-help-dialogs.md) (with 49, 28 and 35 C) | 🔨 | |
 | [x] | 52 | [540p, 720p and 900p Sharpness](52-720p-sharpness.md) (built with 41) | ✅ | 2026-12-05 |
 | [x] | 53 | [Best keeps panels that are already sharp as they are](53-no-cleanup-for-sharp-panels.md) | ✅ | 2026-12-06 |
+| [ ] | 55 | [Check both apps before 0.1.0](55-mac-app-check.md) | ⬜ | |
+| [ ] | 56 | [Run the heavy steps on a rented cloud GPU (experimental)](56-rented-cloud-gpu.md) | ⬜ | |
+| [ ] | 57 | [API keys in the system's password store, and signed apps](57-keys-in-keychain-and-signed-apps.md) | ⬜ | |
+| [ ] | 58 | [A Panelyze website: a landing page, then try it in the browser](58-website.md) | ⬜ | |
+| [ ] | 59 | [When a download source is down, moved or gone](59-download-source-down.md) | ⬜ | |
 
 Number 34 isn't used yet.

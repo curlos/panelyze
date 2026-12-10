@@ -139,6 +139,16 @@ Pages to Panels then cuts up the colored pages as usual, and "Best" upscaling al
 4. Which real black-and-white series should be the second test (for screentone)? Frieren ch. 55 is already on disk.
 5. Should Colorize come before or after Translate (spec 01) when both are picked? Suggested: Translate first, then Colorize, so the new lettering is kept as lines.
 
+## 8b. The user's thoughts (2026-12-09)
+
+From interview prep, in the user's words, not researched yet:
+- **Needs spec 38 first:** coloring a character the same way every time needs knowing who he or she is on every page.
+- **Outfits change, so a sheet can't hold every color:** Shachou's boss wears a blue suit, then a light (white or tan) one in ch. 2 after spilling beer on it, other clothes at dinner, pajamas at home. The page's gray tone shows dark or light, not the hue; for a new outfit the colors would have to be guessed (a sensible default, like white for a light tone).
+- **Faces are the stable part,** unless the character wears a mask; hairstyles and makeup can also change.
+- **Backgrounds:** a full-color series colors the environments too. An option could color **characters only** (what can be identified), with backgrounds as a later, AI-guessed step.
+- **Style differs by series:** flat colors (Shachou) vs watercolor (Vagabond). Use the author's own color pages as the style reference: many chapters open with one (e.g. Naruto ch. 430). Volume covers are another color source, but don't show every character.
+- **How far it is today (the user's guess):** maybe 20–30% of the way with current tech, against about 80% for translation and 99.9% for Pages to Panels. 25–60 hours of experiments. A fun, experimental toy, labeled "results will vary".
+
 ## 9. Sources
 
 - Magi v2 model card (character bank): https://huggingface.co/ragavsachdeva/magiv2

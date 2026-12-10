@@ -104,6 +104,17 @@ Yes, in steps. Some of it works with today's engines; the bigger jumps need a ne
 | Risk | Paid engines cost money per chapter; local ones can be slow and large |
 | Open questions | Free and local only, or paid options too? How much emotion is too much? Can a model read emotion from drawn faces well enough? |
 
+## 8b. The user's thoughts (2026-12-09)
+
+From interview prep, in the user's words, not researched yet:
+- **Why:** the long-term goal is close to making an anime from a manga, one to one (see spec 44), and an anime has voices.
+- **Needs spec 38 first:** a consistent voice per character needs knowing who speaks, on every page.
+- **A profile per character, not just a name:** age, gender and personality decide the voice (an older woman shouldn't get a child's voice); the profile could also guide how each line is read (Luffy: loud, reckless, a typical shonen hero).
+- **Only key characters get their own voice:** main, side and supporting characters. Unnamed background characters use a default voice.
+- **A pool of about 20–30 voices is enough:** sharing is normal even in anime dubs (in Dragon Ball Z's English dub, one actor voices both Piccolo and Vegeta). Different delivery matters more than a unique voice.
+- **Engines:** ElevenLabs looks most capable for character voices (to research, with its cost).
+- **Size guess:** 25–60 hours of experiments. Experimental, results will vary.
+
 ## 9. Sources
 
 - The user's ideas, 2026-11-22; what the app does today (`TextToSpeech.py`, `EmotionAnalyzer.py`)
