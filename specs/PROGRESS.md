@@ -64,5 +64,6 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 57 | [API keys in the system's password store, and signed apps](57-keys-in-keychain-and-signed-apps.md) | ⬜ | |
 | [ ] | 58 | [A Panelyze website: a landing page, then try it in the browser](58-website.md) | ⬜ | |
 | [ ] | 59 | [When a download source is down, moved or gone](59-download-source-down.md) | ⬜ | |
+| [ ] | 60 | [Better defaults, the full log in one click, and visible caching](60-better-defaults-and-full-log.md) | ⬜ | |
 
 Number 34 isn't used yet.
