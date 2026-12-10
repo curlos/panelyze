@@ -183,7 +183,7 @@ def check_comic_files(work_directory):
 
 
 def check_comix_downloader(work_directory):
-    # Only loads the code (comix.to itself isn't contacted).
+    # Only loads the code (Comix itself isn't contacted).
     from panelyze.download_from_comix import parse_comix_url
     from src.api.comix import ComixAPI
     from src.core.downloader import MangaDownloader
@@ -192,7 +192,9 @@ def check_comix_downloader(work_directory):
     assert ComixAPI and MangaDownloader
     assert load_nodriver().start
     assert parse_comix_url("https://comix.to/title/w25zn-slam-dunk") == ("w25zn", None)
-    return "comix.to downloader and nodriver load"
+    # Its new domains (comix.to moved on 2026-12-09).
+    assert parse_comix_url("https://comix.li/title/w25zn-slam-dunk") == ("w25zn", None)
+    return "Comix downloader and nodriver load"
 
 
 def check_best_upscaler_libraries(work_directory):

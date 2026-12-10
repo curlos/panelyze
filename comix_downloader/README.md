@@ -1,8 +1,8 @@
 # comix_downloader
 
-The comix.to downloader that Panelyze uses (through `panelyze/download_from_comix.py`), copied from [comix-downloader](https://github.com/Yui007/comix-downloader) by Yui007 (MIT license, see `LICENSE`).
+The Comix downloader that Panelyze uses (through `panelyze/download_from_comix.py`), copied from [comix-downloader](https://github.com/Yui007/comix-downloader) by Yui007 (MIT license, see `LICENSE`).
 
-Copied from commit `b7096c1bb28009edb39c62da6580d62d13e384c4` (2026-11-09, "solved both issues close #33 and #34").
+Copied from commit `b7096c1bb28009edb39c62da6580d62d13e384c4` (2026-11-09, "solved both issues close #33 and #34"), plus the domain change of commit `23170f5d89ff347c9fa815c0beb1ead6033cae41` (2026-12-09, "centralize Comix URL handling and validation Close #35"): comix.to moved to comix.li. It added `src/utils/comix_domains.py` (the domains, copied as is) and uses it in `api/comix.py`, `formats/cbz.py`, `utils/comix_session.py` and `utils/session.py` (applied by hand, keeping the patches below). When Comix moves again, update `COMIX_DOMAINS` and `COMIX_BASE_URL` there (Panelyze hides Comix until then, see `check_comix` in `panelyze/download_from_comix.py`).
 
 It's copied rather than installed because it isn't a pip package, and the packaged Mac app can't run its command-line tool. Its package is still named `src`, as in the original: its code checks that name, and renaming it would make it open a new browser for every chapter.
 

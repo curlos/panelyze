@@ -26,6 +26,7 @@ class FakeResponse:
     def __init__(self, content, error=None):
         self.content = content.encode("utf-8") if isinstance(content, str) else content
         self.headers = {}
+        self.status_code = 200
         self.encoding = "utf-8"
         self.error = error
 

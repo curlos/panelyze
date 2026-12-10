@@ -408,7 +408,7 @@ def download_from_mangadex(
         )
     if summary is None and process and process.returncode != 0:
         raise RuntimeError(
-            "MangaDex couldn't download anything from that link. Check the link, and see the Log for details."
+            "MangaDex couldn't download anything from that link. Check the link; if it's right, MangaDex may be down, so try again later. See the Log for details."
         )
     if summary and process and process.returncode != 0:
         # E.g. the internet went away during a chapter: what was saved is still kept and used.

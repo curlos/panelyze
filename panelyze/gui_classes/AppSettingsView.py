@@ -267,7 +267,7 @@ class AppSettingsView(ft.Container):
                     "Panelyze turns manga and comic pages into one image per panel, in reading order, so you can read them one at a time on a phone or tablet instead of zooming around a whole page. It finds the panels with an AI model (Magi) that runs on your own computer (it's downloaded the first time)."
                 ),
                 get_help_text(
-                    "It can also download chapters (MangaDex, comix.to, the Internet Archive or any web page), upscale images, and make videos from the panels, with a voice reading the text if you like. The Pipeline runs these steps in a row."
+                    "It can also download chapters (MangaDex, Comix, the Internet Archive or any web page), upscale images, and make videos from the panels, with a voice reading the text if you like. The Pipeline runs these steps in a row."
                 ),
                 get_help_text(
                     "Panelyze is free and open source. The code, new versions and what's being worked on are on GitHub."

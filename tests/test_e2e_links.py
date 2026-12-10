@@ -78,7 +78,9 @@ def test_a_mangadex_chapter(tmp_path):
     assert summary.startswith("Downloaded Eleceed") and summary.endswith("· 5 pages")
 
 
-def test_a_comix_to_chapter(tmp_path):
+# The old comix.to link and the same chapter on comix.li (Comix moved there on 2026-12-09).
+@pytest.mark.parametrize("site", ["comix.to", "comix.li"])
+def test_a_comix_chapter(tmp_path, site):
     from panelyze.download_from_comix import find_browser
 
     try:
@@ -88,7 +90,7 @@ def test_a_comix_to_chapter(tmp_path):
 
     # Slam Dunk ch. 1, the VIZ Media upload: 35 pages. It takes about a minute.
     summary = download(
-        "https://comix.to/title/w25zn-slam-dunk/9071380-chapter-1", tmp_path
+        f"https://{site}/title/w25zn-slam-dunk/9071380-chapter-1", tmp_path
     )
 
     assert summary == "Downloaded Slam Dunk chapter 1 · 35 pages"

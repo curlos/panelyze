@@ -326,7 +326,7 @@ def test_settings_review_only_lists_the_selected_steps():
             "from MangaDex, language French, chapters 1 to 3, pages 2 to last, first upload of each chapter",
         ),
         # comix.to only uses the chapters.
-        ("https://comix.to/title/w25zn-slam-dunk", "from comix.to, chapters 1 to 3"),
+        ("https://comix.to/title/w25zn-slam-dunk", "from Comix, chapters 1 to 3"),
         ("https://archive.org/details/x", "from the Internet Archive"),
         # A web page only uses "Only keep bigger images".
         (
@@ -374,7 +374,7 @@ def test_the_settings_review_changes_as_the_link_is_typed(make_gui):
     pipeline.handle_url_change(None)
 
     texts = get_review_texts(gui)
-    assert any(text.startswith("from comix.to") for text in texts)
+    assert any(text.startswith("from Comix") for text in texts)
     assert not any("language" in text for text in texts)
 
 
@@ -423,7 +423,7 @@ def test_settings_review_says_where_the_reading_direction_comes_from():
     def panel_by_panel_review(storage, steps):
         return dict(get_settings_review(storage, steps))["Pages to Panels"]
 
-    assert "Automatic (from MangaDex or comix.to)" in panel_by_panel_review(
+    assert "Automatic (from MangaDex or Comix)" in panel_by_panel_review(
         {}, ["Download", "Pages to Panels"]
     )
     assert "Automatic (from the images" in panel_by_panel_review(
@@ -649,7 +649,7 @@ def test_picking_one_input_clears_the_others(make_gui, tmp_path):
 @pytest.mark.parametrize(
     "url, expected_downloader",
     [
-        ("https://comix.to/title/w25zn-slam-dunk", "comix.to"),
+        ("https://comix.to/title/w25zn-slam-dunk", "Comix"),
         ("https://mangadex.org/chapter/abc", "MangaDex"),
     ],
 )
@@ -678,7 +678,7 @@ def test_the_download_step_uses_the_site_the_link_is_from(
     from panelyze.gui_classes import MangaDexDownloaderView
 
     monkeypatch.setattr(
-        MangaDexDownloaderView, "download_from_comix", fake_downloader("comix.to")
+        MangaDexDownloaderView, "download_from_comix", fake_downloader("Comix")
     )
     monkeypatch.setattr(
         MangaDexDownloaderView, "download_from_mangadex", fake_downloader("MangaDex")

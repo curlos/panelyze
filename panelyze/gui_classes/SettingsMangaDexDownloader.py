@@ -3,6 +3,7 @@ from panelyze.gui_classes import Nord
 from panelyze.gui_classes.DropdownTextOptions import DropdownTextOptions
 from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
 from panelyze.gui_classes.SettingsBase import SettingsBase
+from panelyze.download_from_comix import COMIX_BASE_URL, when_comix_has_a_problem
 
 
 def get_settings_group_label(text):
@@ -13,10 +14,28 @@ def get_help_text(text):
     return ft.Text(text, size=12, color=Nord.TEXT_MUTED)
 
 
+# The link box's label, and the label while Comix can't be used (see "hide_comix_when_it_has_a_problem").
+LINK_LABEL = "Enter a MangaDex, Comix, Internet Archive or web page URL"
+LINK_LABEL_WITHOUT_COMIX = "Enter a MangaDex, Internet Archive or web page URL"
+
+
+def hide_comix_when_it_has_a_problem(link_box):
+    """
+    Takes Comix out of the link box's label if it's down or has moved (checked in the background, see "get_comix_problem").
+    """
+
+    def hide():
+        link_box.label = LINK_LABEL_WITHOUT_COMIX
+        if link_box.page:
+            link_box.update()
+
+    return when_comix_has_a_problem(hide)
+
+
 # What can be pasted in the Download tab, shown before a link is pasted. Each site's name opens the site, to find something to paste.
 SOURCES = [
     ("MangaDex", "a series or a chapter", "https://mangadex.org"),
-    ("comix.to", "a series or a chapter", "https://comix.to"),
+    ("Comix", "a series or a chapter", COMIX_BASE_URL),
     ("Internet Archive", "a public-domain comic", "https://archive.org/details/comics"),
     ("Any web page", "its images", None),
 ]
@@ -41,7 +60,7 @@ def get_source_name(source, url):
 # The sidebar's title for each source (see "get_downloader" for the sources).
 SOURCE_TITLES = {
     "MangaDex": "MangaDex",
-    "comix.to": "comix.to",
+    "Comix": "Comix",
     "the Internet Archive": "Internet Archive",
     "the web page": "Web page",
 }
@@ -66,16 +85,17 @@ class SettingsMangaDexDownloader(SettingsBase):
 
         self.title_text = get_settings_group_label("Paste a link from")
 
+        source_rows = {
+            source: ft.Row(
+                controls=[
+                    get_source_name(source, url),
+                    ft.Text(what, color=Nord.TEXT, expand=True),
+                ]
+            )
+            for source, what, url in SOURCES
+        }
         self.sources_list = ft.Column(
-            controls=[
-                ft.Row(
-                    controls=[
-                        get_source_name(source, url),
-                        ft.Text(what, color=Nord.TEXT, expand=True),
-                    ]
-                )
-                for source, what, url in SOURCES
-            ]
+            controls=list(source_rows.values())
             + [
                 get_help_text(
                     "Click a site's name to open it and find something to paste. Settings for that site show up here once you paste a link."
@@ -83,6 +103,13 @@ class SettingsMangaDexDownloader(SettingsBase):
             ],
             spacing=6,
         )
+
+        def hide_comix_row():
+            source_rows["Comix"].visible = False
+            if self.sources_list.page:
+                self.sources_list.update()
+
+        when_comix_has_a_problem(hide_comix_row)
 
         # Languages only works for a whole manga - not individual chapters. If I pass in the URL for the One Piece Manga with all of the chapters, it will download it in the specified language. But if I pass in a specific URL of Chapter. 567 in English, it will download in English and not the passed in language.
         self.language_dropdown = DropdownTextOptions(
@@ -118,7 +145,7 @@ class SettingsMangaDexDownloader(SettingsBase):
         )
 
         self.comix_help = get_help_text(
-            "Takes the official upload of each chapter when there is one (a checkmark on comix.to), otherwise the most liked one."
+            "Takes the official upload of each chapter when there is one (a checkmark on Comix), otherwise the most liked one."
         )
 
         self.preferred_group_textfield = ft.TextField(
@@ -238,7 +265,7 @@ class SettingsMangaDexDownloader(SettingsBase):
                 self.which_upload,
                 self.options,
             ],
-            "comix.to": [self.chapter_range, self.comix_help, self.options],
+            "Comix": [self.chapter_range, self.comix_help, self.options],
             "the web page": [self.web_page_help, self.web_page_options, self.options],
             "the Internet Archive": [self.internet_archive_help, self.options],
         }

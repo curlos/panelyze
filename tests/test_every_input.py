@@ -274,8 +274,8 @@ def test_a_file_that_is_not_a_comic_file_can_not_be_picked_as_one(
 @pytest.mark.parametrize(
     "url, site",
     [
-        ("https://comix.to/title/w25zn-slam-dunk", "comix.to"),
-        ("https://comix.to/title/w25zn-slam-dunk/9071380-chapter-1", "comix.to"),
+        ("https://comix.to/title/w25zn-slam-dunk", "Comix"),
+        ("https://comix.to/title/w25zn-slam-dunk/9071380-chapter-1", "Comix"),
         ("https://mangadex.org/title/7991e715-40ae-4c3e-b0e0-aa8bee90ece7", "MangaDex"),
         (
             "https://mangadex.org/chapter/ac33cc50-a1b2-49b0-a388-0d0ee4ebce18",

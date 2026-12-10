@@ -58,6 +58,20 @@ def start_with_no_cloud_tokens_counted():
 
 
 @pytest.fixture(autouse=True)
+def never_check_comix(monkeypatch, request):
+    """
+    The app checks whether Comix can be used (see "check_comix"), which asks the site. Tests act like it can, unless they say otherwise. The end-to-end tests ask the real site.
+    """
+    from panelyze import download_from_comix
+
+    if request.node.get_closest_marker("e2e"):
+        return
+
+    monkeypatch.setattr(download_from_comix, "check_comix", lambda: None)
+    monkeypatch.setattr(download_from_comix, "comix_problem", {})
+
+
+@pytest.fixture(autouse=True)
 def start_without_a_status_view(monkeypatch):
     """
     Each test starts without the Status view a test before it made (making one makes it the one that's reported to), so what one test reported never shows up in another.

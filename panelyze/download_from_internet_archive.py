@@ -4,11 +4,13 @@ import shutil
 import tempfile
 from urllib.parse import quote, urlparse
 
-import requests
-
 from panelyze.download_pages_from_url import get_safe_folder_name
 from panelyze.gui_classes.ProgressPanel import report_progress
-from panelyze.utils import DownloadCancelled, extract_comic_files_to_folder
+from panelyze.utils import (
+    DownloadCancelled,
+    extract_comic_files_to_folder,
+    get_from_site,
+)
 
 TIMEOUT_SECONDS = 60
 
@@ -76,8 +78,10 @@ def download_internet_archive_item(url, cancel_event=None):
 
     print(f"Getting the Internet Archive item {identifier}")
     report_progress(detail="Getting the item's details...")
-    response = requests.get(
-        f"https://archive.org/metadata/{identifier}", timeout=TIMEOUT_SECONDS
+    response = get_from_site(
+        "The Internet Archive",
+        f"https://archive.org/metadata/{identifier}",
+        timeout=TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     item = response.json()
@@ -107,8 +111,8 @@ def download_internet_archive_item(url, cancel_event=None):
             f"https://archive.org/download/{quote(identifier)}/{quote(file_name)}"
         )
         print(f"Downloading {file_name}")
-        with requests.get(
-            file_url, stream=True, timeout=TIMEOUT_SECONDS
+        with get_from_site(
+            "The Internet Archive", file_url, stream=True, timeout=TIMEOUT_SECONDS
         ) as file_response:
             file_response.raise_for_status()
             total_bytes = int(file_response.headers.get("Content-Length") or 0)

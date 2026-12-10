@@ -29,6 +29,10 @@ from panelyze.gui_classes.ProgressPanel import (
     report_progress,
 )
 from panelyze.gui_classes.TranslateView import get_translate_settings
+from panelyze.gui_classes.SettingsMangaDexDownloader import (
+    LINK_LABEL,
+    hide_comix_when_it_has_a_problem,
+)
 from panelyze.translate import (
     AUTOMATIC_CHOICES,
     ENGINES,
@@ -264,8 +268,8 @@ def get_reading_direction_review(storage, selected_steps):
     if reading_direction != "auto":
         return f"reading direction {READING_DIRECTIONS.get(reading_direction, reading_direction)}"
     if "Download" in selected_steps:
-        return "reading direction Automatic (from MangaDex or comix.to)"
-    return "reading direction Automatic (from the images, unless the folder was downloaded from MangaDex or comix.to)"
+        return "reading direction Automatic (from MangaDex or Comix)"
+    return "reading direction Automatic (from the images, unless the folder was downloaded from MangaDex or Comix)"
 
 
 def get_download_review(storage, url):
@@ -285,7 +289,7 @@ def get_download_review(storage, url):
             f"language {language.get('name', 'English')}"
             + (" (MangaDex only)" if source is None else "")
         )
-    if source in (None, "MangaDex", "comix.to") and get("use_start_and_end_chapters"):
+    if source in (None, "MangaDex", "Comix") and get("use_start_and_end_chapters"):
         details.append(
             f"chapters {get('start_chapter') or 'first'} to {get('end_chapter') or 'last'}"
         )
@@ -398,12 +402,13 @@ class PipelineView(ft.Container):
 
         self.mangadex_url_text_field = ft.TextField(
             border_radius=0,
-            label="Enter a MangaDex, comix.to, Internet Archive or web page URL",
+            label=LINK_LABEL,
             border_color=Nord.BLUE,
             visible=False,
             # The Download settings shown depend on the link's site.
             on_change=self.handle_url_change,
         )
+        hide_comix_when_it_has_a_problem(self.mangadex_url_text_field)
 
         self.input_directory_picker = ft.FilePicker(
             on_result=lambda e: self.handle_directory_picked(e, "input")
