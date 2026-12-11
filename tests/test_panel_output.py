@@ -470,14 +470,22 @@ def test_the_result_line_says_when_chapters_were_already_split(
         assert view.start_job(str(input_directory), str(tmp_path / "out"))
         return results[-1]
 
-    assert run(tmp_path / "Manga") == "Splitting into panels finished!"
-    assert run(tmp_path / "Manga") == "Already split into panels (kept): Ch 1"
-    add_chapter("Ch 2")
     assert (
         run(tmp_path / "Manga")
-        == "Splitting into panels finished! 1 of 2 chapters was already split (kept)."
+        == "Splitting into panels finished! · 1 comic file in Comic Files/Manga"
     )
-    assert run(tmp_path / "Manga") == "Already split into panels (kept): 2 chapters"
+    assert (
+        run(tmp_path / "Manga")
+        == "Already split into panels (kept): Ch 1 · 1 comic file in Comic Files/Manga"
+    )
+    add_chapter("Ch 2")
+    assert run(tmp_path / "Manga") == (
+        "Splitting into panels finished! 1 of 2 chapters was already split (kept)."
+        " · 2 comic files in Comic Files/Manga"
+    )
+    assert run(tmp_path / "Manga") == (
+        "Already split into panels (kept): 2 chapters · 2 comic files in Comic Files/Manga"
+    )
 
 
 def test_the_picked_folder_says_how_many_new_chapters_will_be_split(

@@ -16,7 +16,11 @@ from panelyze.download_from_internet_archive import (
 )
 from panelyze.download_from_mangadex import download_from_mangadex
 from panelyze.download_pages_from_url import download_pages_from_url, get_min_image_side
-from panelyze.gui_classes.JobView import fill_in_tab_input, offer_to_zip_comic_files
+from panelyze.gui_classes.JobView import (
+    fill_in_tab_input,
+    get_comic_files_folder_to_open,
+    get_comic_files_text,
+)
 from panelyze.gui_classes.ProgressPanel import report_output_folder, report_progress
 from panelyze.gui_classes.SettingsMangaDexDownloader import (
     LINK_LABEL,
@@ -34,12 +38,14 @@ from panelyze.utils import (
     copy_from_library,
     find_downloaded_folder,
     get_cancel_event,
+    get_comic_file_path,
     get_image_folders,
     is_comic_file_up_to_date,
     delete_images_kept_in_comic_file,
     get_library_directory,
     get_newest_subfolder,
     is_download_intact,
+    move_old_comic_file,
     open_directory,
     pluralize,
     reset_cancel_button,
@@ -83,31 +89,43 @@ def get_chapter_folders(folder):
     ]
 
 
-def get_comic_files_of(chapter_folders):
+def get_comic_files_of(chapter_folders, output_folder):
     """
-    The comic file of each chapter folder ("<chapter>.cbz" next to it), for "Zip the comic files".
+    The comic file of each chapter folder, in the Comic Files folder of "output_folder" (see "get_comic_file_path"), for the finished line.
     """
-    return [f"{os.path.normpath(folder)}.cbz" for folder in chapter_folders]
+    return [get_comic_file_path(folder, output_folder) for folder in chapter_folders]
 
 
-def save_downloads_as_comic_files(folder, size, keep_only_comic_files=False):
+def save_downloads_as_comic_files(
+    folder, size, keep_only_comic_files=False, output_folder=None
+):
     """
-    With the "Also save each chapter as a .cbz file" setting, each downloaded chapter is also saved as "<chapter>.cbz" next to it. A chapter is a folder of images in "folder" with no folders of images inside it (so a series folder with a cover.jpg isn't one). A chapter whose comic file is newer than its pages is skipped, so pasting a long series again doesn't make them all again, but one that was downloaded again gets a new one. With "keep_only_comic_files", each chapter's pages are then deleted (see "delete_images_kept_in_comic_file").
+    With the "Also save each chapter as a .cbz file" setting, each downloaded chapter is also saved as a comic file in the Comic Files folder of "output_folder" (see "get_comic_file_path"; one made before spec 61, next to the chapter, is moved there first). A chapter is a folder of images in "folder" with no folders of images inside it (so a series folder with a cover.jpg isn't one). A chapter whose comic file is newer than its pages is skipped, so pasting a long series again doesn't make them all again, but one that was downloaded again gets a new one. With "keep_only_comic_files", each chapter's pages are then deleted (see "delete_images_kept_in_comic_file").
     """
     chapter_folders = get_chapter_folders(folder)
+    comic_files = {
+        chapter_folder: get_comic_file_path(chapter_folder, output_folder)
+        for chapter_folder in chapter_folders
+    }
+    for chapter_folder, comic_file in comic_files.items():
+        move_old_comic_file(chapter_folder, comic_file)
     new_chapter_folders = [
         chapter_folder
         for chapter_folder in chapter_folders
-        if not is_comic_file_up_to_date(chapter_folder)
+        if not is_comic_file_up_to_date(chapter_folder, comic_files[chapter_folder])
     ]
     for number, chapter_folder in enumerate(new_chapter_folders, start=1):
         report_progress(
             detail=f"Saving comic files: {number} of {len(new_chapter_folders)}"
         )
-        save_folder_as_cbz(chapter_folder, size=size)
+        save_folder_as_cbz(
+            chapter_folder, size=size, comic_file=comic_files[chapter_folder]
+        )
     if keep_only_comic_files:
         for chapter_folder in chapter_folders:
-            delete_images_kept_in_comic_file(chapter_folder)
+            delete_images_kept_in_comic_file(
+                chapter_folder, comic_files[chapter_folder]
+            )
     return len(new_chapter_folders)
 
 
@@ -446,6 +464,9 @@ class MangaDexDownloaderView(ft.Container):
             )
         else:
             downloaded_manga_directory = get_newest_subfolder(output_directory)
+        if downloaded_manga_directory and not os.path.isdir(downloaded_manga_directory):
+            # E.g. a web page's chapter with "Keep only the comic files": its images were deleted.
+            downloaded_manga_directory = None
         only_folders = get_downloaded_chapters(
             downloaded_manga_directory, downloaded_folders
         )
@@ -526,7 +547,7 @@ class MangaDexDownloaderView(ft.Container):
             )
             downloaded_folder = getattr(summary, "folder", None)
             comic_files_made = 0
-            # This download's comic files, for "Zip the comic files".
+            # This download's comic files, named in the finished line, and their folder opened.
             comic_files = []
             comic_file_size = self.parent_gui.page.client_storage.get("save_as_cbz")
             # Not when it's the whole Downloads folder (a MangaDex list of several series): every chapter in it would get one.
@@ -552,10 +573,12 @@ class MangaDexDownloaderView(ft.Container):
                                 "keep_only_comic_files"
                             )
                         ),
+                        output_folder=output_directory,
                     )
                     # This run's chapters (new or already there), when the downloader says: not older ones left in the series folder.
                     comic_files = get_comic_files_of(
-                        getattr(summary, "folders", None) or chapter_folders
+                        getattr(summary, "folders", None) or chapter_folders,
+                        output_directory,
                     )
                 except Exception as error:
                     # The download itself worked, so it's still shown as a success.
@@ -575,13 +598,18 @@ class MangaDexDownloaderView(ft.Container):
                 ("Nothing new", "Already downloaded")
             ):
                 result += f" · {pluralize(comic_files_made, 'comic file')} made now"
+            result += get_comic_files_text(comic_files, output_directory)
             terminal_output.hide_loading_text(result)
-            offer_to_zip_comic_files(self.parent_gui, comic_files)
             self.fill_in_later_tabs_input(
                 output_directory, downloaded_folder, getattr(summary, "folders", ())
             )
-            # Show the files, whatever the link was. (Not for a download that was cancelled or failed.)
-            if downloaded_folder and os.path.isdir(downloaded_folder):
+            # Show the files, whatever the link was: the images, or the comic files when only they are kept. (Not for a download that was cancelled or failed.)
+            comic_files_folder = self.parent_gui.page.client_storage.get(
+                "keep_only_comic_files"
+            ) and get_comic_files_folder_to_open(comic_files)
+            if comic_files_folder:
+                open_directory(comic_files_folder)
+            elif downloaded_folder and os.path.isdir(downloaded_folder):
                 open_directory(downloaded_folder)
         except DownloadCancelled as cancelled:
             terminal_output.hide_loading_text(

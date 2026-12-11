@@ -41,6 +41,7 @@ BIG_IMAGE_PIXELS = 40_000_000
 
 class UpscaleImagesView(JobView):
     gpu_job = "upscale"
+    passes_series_info = True
     submit_text = "Upscale"
     loading_text = "Upscaling images..."
     finished_text = "Upscaling finished!"

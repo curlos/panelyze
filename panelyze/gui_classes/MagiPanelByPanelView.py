@@ -22,6 +22,7 @@ from panelyze.utils import (
 
 class MagiPanelByPanelView(JobView):
     gpu_job = "panels"
+    passes_series_info = True
     submit_text = "Split into Panels"
     loading_text = "Splitting into panels..."
     finished_text = "Splitting into panels finished!"
@@ -171,8 +172,10 @@ class MagiPanelByPanelView(JobView):
         return f"only {pluralize(len(image_folders) - kept, 'new chapter')} to split"
 
     def get_output_folder(self, output_directory, relative_path):
+        # As "process_image_folder": the Pipeline never groups by page.
         group_by_page = bool(
             self.parent_gui.page.client_storage.get("group_panels_by_page")
+            and not self.ignore_group_by_page
         )
         return get_panels_folder(output_directory, relative_path, group_by_page)
 

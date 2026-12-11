@@ -570,7 +570,7 @@ def test_a_panel_comic_file_shows_one_panel_at_a_time_and_reads_right_to_left(tm
 
     # Every panel is marked as a two-page spread, so apps in two-page view never put two side by side.
     assert (
-        '<Page Image="0" DoublePage="true"/><Page Image="1" DoublePage="true"/>'
+        '<Page Image="0" DoublePage="true" /><Page Image="1" DoublePage="true" />'
         in comic_info
     )
     assert "<Manga>YesAndRightToLeft</Manga>" in comic_info
@@ -1734,3 +1734,196 @@ def test_file_explorer_selects_a_file_with_a_space_in_its_name(monkeypatch):
 
     # Quotes around the path only: around all of "/select,..." File Explorer opened Documents instead.
     assert commands == [r'explorer /select,"C:\Panelyze\Downloads\Slam Dunk.zip"']
+
+
+# Comic files for reader apps (spec 61)
+
+SERIES_INFO = {
+    "data": {
+        "id": "abc",
+        "attributes": {
+            "title": {"ja-ro": "Shachou to Sake to Hoshi"},
+            "altTitles": [{"ja": "社長と酒と星"}, {"en": "The Boss, Sake & Stars"}],
+            "description": {"fr": "Une histoire", "en": "A story"},
+            "year": 2021,
+            "status": "ongoing",
+            "tags": [
+                {"attributes": {"name": {"en": "Comedy"}, "group": "genre"}},
+                {"attributes": {"name": {"en": "Office Workers"}, "group": "theme"}},
+                {"attributes": {"name": {"en": "Long Strip"}, "group": "format"}},
+            ],
+        },
+        "relationships": [
+            {"type": "author", "attributes": {"name": "Hana"}},
+            {"type": "artist", "attributes": {"name": "Hana"}},
+            {"type": "cover_art"},
+        ],
+    }
+}
+
+
+def write_image(path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as file:
+        file.write(TINY_IMAGE)
+
+
+def test_a_chapter_s_comic_file_goes_in_its_tab_s_comic_files_folder(tmp_path):
+    output = tmp_path / "4-upscaled-images"
+    chapter = output / "Shachou" / "Vol. 1 Ch. 3"
+
+    assert utils.get_comic_file_path(str(chapter), str(output)) == str(
+        output / "Comic Files" / "Shachou" / "Vol. 1 Ch. 3.cbz"
+    )
+    # A web page's chapter has no series folder.
+    assert utils.get_comic_file_path(str(output / "Page"), str(output)) == str(
+        output / "Comic Files" / "Page.cbz"
+    )
+    # Outside the output folder (or with none): next to the chapter, as before.
+    elsewhere = tmp_path / "Mine" / "Ch 1"
+    assert utils.get_comic_file_path(str(elsewhere), str(output)) == f"{elsewhere}.cbz"
+    assert utils.get_comic_file_path(str(elsewhere)) == f"{elsewhere}.cbz"
+    assert utils.get_comic_files_folder(str(output), str(output)) is None
+
+
+def test_an_old_comic_file_next_to_its_chapter_is_moved_once(tmp_path):
+    chapter = tmp_path / "Shachou" / "Ch 1"
+    comic_file = tmp_path / "Comic Files" / "Shachou" / "Ch 1.cbz"
+    (tmp_path / "Shachou").mkdir()
+    (tmp_path / "Shachou" / "Ch 1.cbz").write_bytes(b"old")
+
+    utils.move_old_comic_file(str(chapter), str(comic_file))
+    assert comic_file.read_bytes() == b"old"
+    assert not (tmp_path / "Shachou" / "Ch 1.cbz").exists()
+
+    # Already one in Comic Files: the old one is left alone.
+    (tmp_path / "Shachou" / "Ch 1.cbz").write_bytes(b"older")
+    utils.move_old_comic_file(str(chapter), str(comic_file))
+    assert comic_file.read_bytes() == b"old"
+
+
+@pytest.mark.parametrize(
+    "name, parts",
+    [
+        ("Vol. 1 Ch. 3 - Boss & The Panda", ("1", "3", "Boss & The Panda")),
+        ("Ch. 1.5 - Extra", (None, "1.5", "Extra")),
+        ("Vol. 2 Ch. 8", ("2", "8", None)),
+        # Windows drops a trailing space: "Vol. 78 Ch. 784 - " is saved as "... -".
+        ("Vol. 78 Ch. 784 -", ("78", "784", None)),
+        ("Ch. None - Oneshot", (None, None, "Oneshot")),
+        ("Oneshot - Title", (None, None, None)),
+        ("Absolute Batman #1", (None, None, None)),
+    ],
+)
+def test_a_chapter_folder_name_gives_its_volume_number_and_title(name, parts):
+    assert utils.get_chapter_name_parts(name) == parts
+
+
+def test_comic_info_has_the_series_volume_number_and_title(tmp_path):
+    comic_info = utils.get_comic_info(
+        1, "ltr", False, "Vol. 1 Ch. 3 - Boss & The Panda", "Shachou"
+    )
+    assert comic_info is not None
+    assert (
+        "<Series>Shachou</Series><Volume>1</Volume><Number>3</Number>"
+        "<Title>Boss &amp; The Panda</Title>"
+    ) in comic_info
+    # Nothing to say: no ComicInfo.xml.
+    assert utils.get_comic_info(1, "ltr", False, "Absolute Batman #1") is None
+
+
+def test_comic_info_takes_the_full_series_info_from_mangadex():
+    comic_info = utils.get_comic_info(
+        1, "rtl", False, "Vol. 1 Ch. 1", "Shachou to Sake to", SERIES_INFO
+    )
+    assert comic_info is not None
+    for field in (
+        "<Series>Shachou to Sake to Hoshi</Series>",
+        "<LocalizedSeries>The Boss, Sake &amp; Stars</LocalizedSeries>",
+        "<Summary>A story</Summary>",
+        "<Writer>Hana</Writer>",
+        "<Penciller>Hana</Penciller>",
+        "<Genre>Comedy</Genre>",
+        "<Tags>Office Workers</Tags>",
+        "<Year>2021</Year>",
+        "<Web>https://mangadex.org/title/abc</Web>",
+        "<Manga>YesAndRightToLeft</Manga>",
+    ):
+        assert field in comic_info
+    # Something else saved as series-info.json: just the folder names.
+    assert utils.get_series_fields({"result": "error"}) == {}
+
+
+def test_the_series_cover_and_mihon_details_go_next_to_its_comic_files(tmp_path):
+    import json
+
+    write_image(str(tmp_path / "Shachou" / "cover.jpg"))
+    series_folder = tmp_path / "Comic Files" / "Shachou"
+    series_folder.mkdir(parents=True)
+
+    utils.save_series_extras(
+        str(series_folder), str(tmp_path / "Shachou" / "Ch 1"), SERIES_INFO
+    )
+
+    assert (series_folder / "cover.jpg").exists()
+    assert json.loads((series_folder / "details.json").read_text("utf-8")) == {
+        "title": "Shachou to Sake to Hoshi",
+        "author": "Hana",
+        "artist": "Hana",
+        "description": "A story",
+        "genre": ["Comedy"],
+        "status": "1",
+    }
+    # Not from MangaDex: no details.json.
+    (series_folder / "details.json").unlink()
+    utils.save_series_extras(
+        str(series_folder), str(tmp_path / "Shachou" / "Ch 1"), None
+    )
+    assert not (series_folder / "details.json").exists()
+
+
+def test_a_chapter_saved_in_comic_files_gets_its_series_and_extras(tmp_path):
+    import json
+    import zipfile
+
+    chapter = tmp_path / "out" / "Shachou" / "Vol. 1 Ch. 1 - Start"
+    write_image(str(chapter / "01.png"))
+    write_image(str(tmp_path / "out" / "Shachou" / "cover.jpg"))
+    (chapter / "series-info.json").write_text(json.dumps(SERIES_INFO), "utf-8")
+    comic_file = utils.get_comic_file_path(str(chapter), str(tmp_path / "out"))
+
+    utils.save_folder_as_cbz(str(chapter), "full", "ltr", False, comic_file=comic_file)
+
+    with zipfile.ZipFile(comic_file) as cbz:
+        assert "series-info.json" not in cbz.namelist()
+        comic_info = cbz.read("ComicInfo.xml").decode()
+    assert "<Series>Shachou to Sake to Hoshi</Series>" in comic_info
+    assert "<Title>Start</Title>" in comic_info
+    series_folder = tmp_path / "out" / "Comic Files" / "Shachou"
+    assert sorted(os.listdir(series_folder)) == [
+        "Vol. 1 Ch. 1 - Start.cbz",
+        "cover.jpg",
+        "details.json",
+    ]
+
+
+def test_a_lone_series_cover_is_not_a_chapter(tmp_path):
+    write_image(str(tmp_path / "Shachou" / "cover.jpg"))
+    assert list(utils.get_image_folders(str(tmp_path / "Shachou"))) == []
+
+
+def test_the_series_of_a_comic_file_is_the_folder_it_is_in(tmp_path):
+    comic_files = os.path.join("out", "Comic Files")
+    assert utils.get_series_name(os.path.join(comic_files, "Shachou", "Ch 1.cbz")) == (
+        "Shachou"
+    )
+    # From a folder of several series (e.g. a MangaDex list): still the series.
+    assert (
+        utils.get_series_name(
+            os.path.join(comic_files, "1-downloads", "Shachou", "Ch 1.cbz")
+        )
+        == "Shachou"
+    )
+    # A web page's chapter, or a comic file outside a Comic Files folder: none.
+    assert utils.get_series_name(os.path.join(comic_files, "Page.cbz")) is None
+    assert utils.get_series_name(os.path.join("Shachou", "Ch 1.cbz")) is None

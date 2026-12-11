@@ -103,63 +103,6 @@ def test_running_again_with_comic_files_on_makes_them_for_the_kept_chapters(
     )
 
 
-def test_zip_the_comic_files_holds_this_run_comic_files_only(
-    make_gui, tmp_path, monkeypatch
-):
-    from panelyze.gui_classes import JobView
-    from panelyze.utils import DownloadCancelled, zip_comic_files
-
-    runs, revealed = [], []
-    make_fake_waifu2x(monkeypatch, runs)
-    monkeypatch.setattr(JobView, "reveal_in_file_manager", revealed.append)
-    gui = make_gui()
-    gui.page.client_storage.set("save_as_cbz", "full")
-    series = make_chapters(tmp_path / "Shachou", 2)
-    output = tmp_path / "upscaled"
-    # A comic file an older run left next to them isn't this run's.
-    (output / "Shachou").mkdir(parents=True)
-    (output / "Shachou" / "Old.cbz").write_bytes(b"old")
-
-    assert upscale(gui, series, output)
-    panel = gui.terminal_output.progress_panel
-    assert panel.action_button.visible
-    assert panel.action_button.text == "Zip the comic files"
-
-    # Clicked: one zip of the run's comic files, next to the series folder (stored, not compressed again).
-    gui.page.run_thread = lambda handler, *args: handler(*args)
-    panel.action_button.on_click(None)
-    zip_path = output / "Shachou.zip"
-    with zipfile.ZipFile(zip_path) as zip_file:
-        assert sorted(zip_file.namelist()) == ["Ch 1.cbz", "Ch 2.cbz"]
-        assert {info.compress_type for info in zip_file.infolist()} == {
-            zipfile.ZIP_STORED
-        }
-    assert revealed == [str(zip_path)]
-    assert not panel.action_button.visible
-
-    # Cancelled: no zip and no half-written file left behind.
-    zip_path.unlink()
-    cancel = threading.Event()
-    cancel.set()
-    comic_files = [str(output / "Shachou" / "Ch 1.cbz")]
-    with pytest.raises(DownloadCancelled):
-        zip_comic_files(comic_files, str(zip_path), cancel_event=cancel)
-    assert sorted(os.listdir(output)) == ["Shachou"]
-
-
-def test_no_zip_button_for_one_comic_file_or_none(make_gui, tmp_path, monkeypatch):
-    runs = []
-    make_fake_waifu2x(monkeypatch, runs)
-    gui = make_gui()
-    gui.page.client_storage.set("save_as_cbz", "")
-    assert upscale(gui, make_chapters(tmp_path / "Shachou", 2), tmp_path / "up")
-    assert not gui.terminal_output.progress_panel.action_button.visible
-
-    gui.page.client_storage.set("save_as_cbz", "full")
-    assert upscale(gui, make_chapters(tmp_path / "One", 1), tmp_path / "up")
-    assert not gui.terminal_output.progress_panel.action_button.visible
-
-
 def test_only_the_failed_images_of_a_chapter_are_upscaled_again_next_time(
     make_gui, tmp_path, monkeypatch
 ):
@@ -801,6 +744,7 @@ def test_only_the_last_image_step_of_a_pipeline_makes_comic_files(
 
 
 def make_comic_file(chapter_folder):
+    os.makedirs(os.path.dirname(chapter_folder), exist_ok=True)
     with zipfile.ZipFile(f"{chapter_folder}.cbz", "w") as cbz:
         cbz.writestr("0001.png", b"")
 
@@ -818,7 +762,11 @@ def test_keep_only_comic_files_in_a_tab_deletes_its_images_and_keeps_the_chapter
 
     assert upscale(gui, series, output)
 
-    assert sorted(os.listdir(output / "Shachou")) == ["Ch 1.cbz", "Ch 2.cbz"]
+    assert sorted(os.listdir(output / "Comic Files" / "Shachou")) == [
+        "Ch 1.cbz",
+        "Ch 2.cbz",
+    ]
+    assert not (output / "Shachou" / "Ch 1").exists()
     # The images it was made from (the input) are never deleted.
     assert (series / "Ch 1" / "panel_1.png").exists()
 
@@ -847,24 +795,36 @@ def test_keep_only_comic_files_in_a_pipeline_cleans_up_when_it_finishes(
 
     def start_job_with_comic_files(input_directory, output_directory, only_folders=()):
         finished = real_start_job(input_directory, output_directory, only_folders)
-        make_comic_file(os.path.join(output_directory, "One Piece", "Ch 1"))
+        make_comic_file(
+            os.path.join(output_directory, "Comic Files", "One Piece", "Ch 1")
+        )
         # Chapter 2 failed, with a comic file left from an earlier run.
-        make_comic_file(os.path.join(output_directory, "One Piece", "Ch 2"))
+        make_comic_file(
+            os.path.join(output_directory, "Comic Files", "One Piece", "Ch 2")
+        )
         upscale_view.failed_chapters.append("Ch 2")
+        upscale_view.run_comic_files = [
+            os.path.join(output_directory, "Comic Files", "One Piece", "Ch 1.cbz")
+        ]
         # The series' cover, right in the series folder, with its own comic file next to it.
         save_image(os.path.join(input_directory, "cover.png"))
         save_image(os.path.join(output_directory, "One Piece", "cover.png"))
-        make_comic_file(os.path.join(output_directory, "One Piece"))
+        make_comic_file(os.path.join(output_directory, "Comic Files", "One Piece"))
         return finished
 
     upscale_view.start_job = start_job_with_comic_files
+    opened = []
+    monkeypatch.setattr(
+        "panelyze.gui_classes.PipelineView.open_directory", opened.append
+    )
 
     view.run_pipeline(["Pages to Panels", "Upscale Images"], view.input_directory)
 
     output = tmp_path / "output"
     assert not (output / "3-panels" / "One Piece" / "Ch 1").exists()
     assert not (output / "4-upscaled-images" / "One Piece" / "Ch 1").exists()
-    assert (output / "4-upscaled-images" / "One Piece" / "Ch 1.cbz").exists()
+    upscaled_comic_files = output / "4-upscaled-images" / "Comic Files"
+    assert (upscaled_comic_files / "One Piece" / "Ch 1.cbz").exists()
     assert not (output / "3-panels" / "One Piece" / "cover.png").exists()
     assert not (output / "4-upscaled-images" / "One Piece" / "cover.png").exists()
     # The failed chapter keeps its images, so running it again only does that one.
@@ -872,6 +832,8 @@ def test_keep_only_comic_files_in_a_pipeline_cleans_up_when_it_finishes(
     assert (output / "4-upscaled-images" / "One Piece" / "Ch 2" / "page_1.png").exists()
     # The picked input is outside the Pipeline's folder: never deleted.
     assert (tmp_path / "One Piece" / "Ch 1" / "page_1.png").exists()
+    # Only the comic files are kept, so they're shown (last, in front).
+    assert opened[-1] == str(upscaled_comic_files / "One Piece")
 
 
 def test_keep_only_comic_files_in_a_pipeline_never_deletes_the_picked_input(
@@ -891,7 +853,9 @@ def test_keep_only_comic_files_in_a_pipeline_never_deletes_the_picked_input(
 
     def start_job_with_comic_files(input_directory, output_directory, only_folders=()):
         finished = real_start_job(input_directory, output_directory, only_folders)
-        make_comic_file(os.path.join(output_directory, "One Piece", "Ch 1"))
+        make_comic_file(
+            os.path.join(output_directory, "Comic Files", "One Piece", "Ch 1")
+        )
         return finished
 
     upscale_view.start_job = start_job_with_comic_files
@@ -923,7 +887,8 @@ def test_keep_only_comic_files_keeps_the_images_of_a_chapter_with_a_failed_image
     make_fake_waifu2x(monkeypatch, runs)
     assert upscale(gui, series, output)
     assert runs[-1]["files"] == ["panel_2.png"]
-    assert os.listdir(output / "Shachou") == ["Ch 1.cbz"]
+    assert os.listdir(output / "Comic Files" / "Shachou") == ["Ch 1.cbz"]
+    assert not (output / "Shachou" / "Ch 1").exists()
 
 
 def test_upscale_keeps_other_images_in_the_output_folder(
@@ -970,16 +935,27 @@ def test_keep_only_comic_files_keeps_a_chapter_whose_video_failed(
 
     def start_job_with_comic_files(input_directory, output_directory, only_folders=()):
         finished = real_start_job(input_directory, output_directory, only_folders)
-        make_comic_file(os.path.join(output_directory, "One Piece", "Ch 1"))
+        make_comic_file(
+            os.path.join(output_directory, "Comic Files", "One Piece", "Ch 1")
+        )
+        upscale_view.run_comic_files = [
+            os.path.join(output_directory, "Comic Files", "One Piece", "Ch 1.cbz")
+        ]
         return finished
 
     upscale_view.start_job = start_job_with_comic_files
     view.parent_gui.ImagesToVideoView.failed_chapters = ["Ch 1"]
+    opened = []
+    monkeypatch.setattr(
+        "panelyze.gui_classes.PipelineView.open_directory", opened.append
+    )
 
     view.run_pipeline(
         ["Pages to Panels", "Upscale Images", "Images to Video"], view.input_directory
     )
 
+    # A video was the last step: its folder is shown, not the comic files.
+    assert opened[-1] == str(tmp_path / "output" / "5-videos")
     # Its panels are needed to make its video next time.
     assert (
         tmp_path / "output" / "3-panels" / "One Piece" / "Ch 1" / "page_1.png"
@@ -998,7 +974,9 @@ def test_keep_only_comic_files_deletes_nothing_when_the_pipeline_stops(
 
     def make_comic_file_then_fail(input_directory, output_directory, only_folders=()):
         os.makedirs(os.path.join(output_directory, "One Piece", "Ch 1"))
-        make_comic_file(os.path.join(output_directory, "One Piece", "Ch 1"))
+        make_comic_file(
+            os.path.join(output_directory, "Comic Files", "One Piece", "Ch 1")
+        )
         return False
 
     upscale_view.start_job = make_comic_file_then_fail
@@ -1101,3 +1079,75 @@ def test_a_long_job_does_not_keep_more_memory_with_more_chapters(
     assert len(runs) == 220
     # 10 times as many chapters keep about the same memory (well under 1 MB more).
     assert after_200 - after_20 < 1_000_000
+
+
+def test_a_tab_passes_the_series_info_and_cover_on_to_its_comic_files(
+    make_gui, tmp_path, monkeypatch
+):
+    runs = []
+    make_fake_waifu2x(monkeypatch, runs)
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "full")
+    series = make_chapters(tmp_path / "Shachou", 1)
+    save_image(str(series / "cover.jpg"))
+    info = {"data": {"id": "abc", "attributes": {"title": {"en": "Shachou!"}}}}
+    (series / "Ch 1" / "series-info.json").write_text(json.dumps(info), "utf-8")
+    output = tmp_path / "upscaled"
+
+    assert upscale(gui, series, output)
+
+    # Passed on, for the next step.
+    assert (output / "Shachou" / "Ch 1" / "series-info.json").exists()
+    assert (output / "Shachou" / "cover.jpg").exists()
+    # Next to the comic files, for the reader apps.
+    comic_files = output / "Comic Files" / "Shachou"
+    assert sorted(os.listdir(comic_files)) == ["Ch 1.cbz", "cover.jpg", "details.json"]
+    with zipfile.ZipFile(comic_files / "Ch 1.cbz") as cbz:
+        assert "<Series>Shachou!</Series>" in cbz.read("ComicInfo.xml").decode()
+
+
+def test_the_finished_line_names_the_comic_files_folder(tmp_path):
+    from panelyze.gui_classes.JobView import get_comic_files_text
+
+    comic_files = tmp_path / "out" / "Comic Files"
+    for name in ("Shachou/Ch 1.cbz", "Shachou/Ch 2.cbz", "Bleach/Ch 1.cbz"):
+        (comic_files / name).parent.mkdir(parents=True, exist_ok=True)
+        (comic_files / name).write_bytes(b"zip")
+
+    shachou = [str(comic_files / "Shachou" / "Ch 1.cbz")] * 2 + [
+        str(comic_files / "Shachou" / "Ch 2.cbz")
+    ]
+    assert get_comic_files_text(shachou, str(tmp_path / "out")) == (
+        " · 2 comic files in Comic Files/Shachou"
+    )
+    # Several series: the Comic Files folder they share.
+    both = shachou + [str(comic_files / "Bleach" / "Ch 1.cbz")]
+    assert get_comic_files_text(both, str(tmp_path / "out")) == (
+        " · 3 comic files in Comic Files"
+    )
+    # None made (e.g. comic files off): nothing said.
+    assert get_comic_files_text([str(comic_files / "Gone.cbz")], str(tmp_path)) == ""
+
+
+@pytest.mark.parametrize("keep_only_comic_files", [False, True])
+def test_a_tab_opens_the_images_or_the_comic_files_when_only_they_are_kept(
+    make_gui, tmp_path, monkeypatch, keep_only_comic_files
+):
+    from panelyze.gui_classes import JobView
+
+    runs, opened = [], []
+    make_fake_waifu2x(monkeypatch, runs)
+    monkeypatch.setattr(JobView, "open_directory", opened.append)
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "full")
+    gui.page.client_storage.set("keep_only_comic_files", keep_only_comic_files)
+    series = make_chapters(tmp_path / "Shachou", 2)
+    output = tmp_path / "upscaled"
+
+    gui.UpscaleImagesView.handle_submit(str(series), str(output))
+
+    assert opened == [
+        str(output / "Comic Files" / "Shachou")
+        if keep_only_comic_files
+        else str(output / "Shachou")
+    ]

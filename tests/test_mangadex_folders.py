@@ -393,7 +393,9 @@ def test_a_series_url_looks_up_the_series(monkeypatch):
         )
         == "ltr"
     )
-    assert asked_urls == [f"https://api.mangadex.org/manga/{MANGA_ID}"]
+    assert asked_urls == [
+        f"https://api.mangadex.org/manga/{MANGA_ID}?includes[]=author&includes[]=artist"
+    ]
 
 
 def test_a_chapter_url_looks_up_its_series(monkeypatch):
@@ -407,7 +409,7 @@ def test_a_chapter_url_looks_up_its_series(monkeypatch):
     )
     assert asked_urls == [
         f"https://api.mangadex.org/chapter/{CHAPTER_ID}",
-        f"https://api.mangadex.org/manga/{MANGA_ID}",
+        f"https://api.mangadex.org/manga/{MANGA_ID}?includes[]=author&includes[]=artist",
     ]
 
 
@@ -674,7 +676,7 @@ def test_a_chapter_with_no_title_already_there_is_found_without_its_trailing_spa
     assert isinstance(summary, DownloadSummary)
     assert summary.folder == str(chapter)
     assert summary.folders == [str(chapter)]
-    assert os.listdir(summary.folder) == ["1.png"]
+    assert sorted(os.listdir(summary.folder)) == ["1.png", "series-info.json"]
 
 
 def test_a_mangadex_download_that_stopped_partway_says_so(tmp_path, monkeypatch):

@@ -1,68 +1,58 @@
 # Spec 61: Comic files that reader apps understand
 
-Written 2026-12-10 on the Windows PC, while reviewing spec 60. To be built later in its own worktree (user, 2026-12-10).
+Written 2026-12-10 on the Windows PC, while reviewing spec 60. Checked against the code and the apps' docs on 2026-12-10, then cut down to what's needed (user, 2026-12-10).
 
 ## 1. Why
-Spec 60 turns comic files on by default, so most people will read Panelyze's chapters in a reader app (Panels on iPhone and iPad, Mihon on Android, Komga or Kavita on a home server). Today each `.cbz` carries almost nothing about itself: its `ComicInfo.xml` (`get_comic_info` in `utils.py`) only says right to left (manga) and one panel at a time (panels). There's no series name, volume, chapter number, title, author or description. The series cover only sits in the download folder, not next to the comic files a Pipeline makes. So a reader app shows bare file names, and some can't group the chapters into a series at all.
+Spec 60 turns comic files on by default, so most people will read Panelyze's chapters in a reader app (Panels on the iPad, Mihon on Android). Today each `.cbz` sits next to its chapter's image folder, so moving a series means picking 61 files out of 122.
 
-## 2. What the apps expect (their docs, read 2026-12-10)
-| App | Layout it expects | Series name from | Series cover | Info it reads | Panelyze today |
-|---|---|---|---|---|---|
-| Mihon (local source, [docs](https://mihon.app/docs/guides/local-source/), [advanced](https://mihon.app/docs/guides/local-source/advanced)) | `<Series>/<chapter>.cbz`, one per chapter | the folder | `cover.jpg` in the series folder | `details.json` in the series folder (title, author, artist, description, genre, status); the chapter title is the file name | Works, but no cover next to the files, and no description |
-| Komga ([scan](https://komga.org/docs/guides/scan-analysis-refresh), [artwork](https://komga.org/docs/guides/local-artwork-assets)) | a folder per series, a file per book | the folder, or `Series` in `ComicInfo.xml` | `cover.jpg` (or folder/poster) in the series folder | `ComicInfo.xml`: Series, Volume, Number, Title, Summary, Writer…; `Manga` = right to left | Works, but out of order and with no info without `Number`/`Title` |
-| Kavita ([files](https://wiki.kavitareader.com/guides/scanner/managefiles/), [manga](https://wiki.kavitareader.com/guides/scanner/manga/), [metadata](https://wiki.kavitareader.com/guides/metadata/comics/)) | `<Series>/<Series> Vol. 1 Ch. 1.cbz` | **the file name** (or `Series` in `ComicInfo.xml`) | image named `cover` | `ComicInfo.xml`: Series, Volume, Number, Title, Summary, Writer, Format… | **Can't group them**: "Vol. 1 Ch. 1 - …" has no series name |
-| Panels ([guides](https://guides.panels.app/libraries/how-libraries-work)) | a library folder; "folders inside a library become collections" | the folder | not documented | not documented (no `ComicInfo.xml`, no right to left mentioned) | Imports fine; names, order and right to left to check on the iPad |
-
-All of them take one `.cbz` per chapter, which Panelyze already makes.
+## 2. What we found
+- **Panels ignores `ComicInfo.xml`** (tested 2026-12-10 on the iPad, default settings): two copies of Shachou ch. 3, one with only right to left, one with series, volume, chapter, title, author and summary, both showed only their file names. Panels names a chapter after its file and a collection after its folder.
+- **Kavita reads all of it** (tested 2026-12-10, Kavita 0.9.1.4 run locally, default settings, on real Shachou ch. 1, 1.5, 2, 8 and 9 from MangaDex). With today's comic files it already groups the series and Volumes 1 and 2 from the file names, but shows no chapter titles, description, writer, genres or tags. With the full `ComicInfo.xml` it also shows the English title, year, description, writer, genres (Comedy, Romance, Slice of Life), tags (Office Workers) and each chapter's title. It used the first page of Vol. 1 (the volume cover) as the series cover, not `cover.jpg`. Screenshots: `~/Documents/Panelyze/61-comic-files-for-reader-apps/Kavita test 2/screenshots/`.
+- **Other apps** (their docs): Komga reads the same fields and uses `cover.jpg`; Mihon names chapters after their files and reads `cover.jpg` and `details.json`.
+- So the file names (already good: "Vol. 1 Ch. 3 - Boss and The Panda") and the folder matter most; the extra info fills in the series page in Kavita and Komga.
 
 ## 3. What
-### a. A full `ComicInfo.xml` in every `.cbz`
-Next to what's there (`Manga`, `Pages`), add what's known:
-- From the chapter folder's name ("Vol. 2 Ch. 8 - Boss and The Patience"): `Series` (the series folder), `Volume`, `Number` (8, or 1.5), `Title`.
-- From MangaDex (MangaDex downloads only): `Summary` (description), `Writer`, `Penciller`, `Genre` (tags), `LanguageISO`, `Web` (the series link).
-- Fields Panelyze doesn't know are left out, never guessed.
+### a. A "Comic Files" folder
+![Before and after: the comic files next to each chapter, then all in one Comic Files folder with the series cover and details.json](../benchmarks/images/comic-files/1-output-folder-before-after.webp)
+*Before | after: Shachou ch. 17–18 from the Download tab. The comic files move out of the image folders into one `Comic Files/<series>` folder, with the series' `cover.jpg` and Mihon's `details.json`; each chapter keeps a `series-info.json` from MangaDex.*
 
-### b. The series info travels with the chapters
-- The MangaDex download already asks MangaDex about the series for the reading direction (`get_reading_direction_from_mangadex` in `download_from_mangadex.py`). The same answer gives title, description, authors and tags. It's saved as `series-info.json` next to each chapter's images, like `reading-direction.txt` (`READING_DIRECTION_FILE_NAME`).
-- Each step copies it to its output the way it copies `reading-direction.txt` (`magi.py`, `copy_panel_text` in `UpscaleImagesView.py`, Translate), so the last step's `.cbz` still has it.
-- comix.to, the Internet Archive and web pages: only what the folder names give (series, volume, chapter, title).
-
-### c. The series cover next to the comic files
-- A step that makes comic files copies the series' `cover.jpg` into the series folder of its output (where the `.cbz` files are), so Mihon, Komga and Kavita show it. With spec 60 (2f), that `cover.jpg` is never worked on as an item.
-- Mihon: a `details.json` next to it, from the series info (title, author, artist, description, genre).
-
-### d. File names (open question)
-Kavita groups by the file name, so "Vol. 1 Ch. 1 - Boss and The Park.cbz" has no series. With `Series` in `ComicInfo.xml` (a), Kavita should group them anyway; checked in step 5 before any renaming.
-
-### e. The comic files in their own folder, next to the images (user, 2026-12-10)
-Today each `.cbz` sits next to its chapter's image folder, so moving a series (e.g. to Google Drive) means picking 61 files out of 122 entries. Instead, each tab saves its comic files in a folder of their own, next to the series' image folder, named after the series:
+Each tab saves its comic files in `<tab output>/Comic Files/`, laid out like the images:
 
 ```
 4-upscaled-images/
-  Shachou to Sake to Hoshi/                 ← images, as now
-  Shachou to Sake to Hoshi (comic files)/   ← only the .cbz files (and cover.jpg, details.json from c)
+  Comic Files/                  ← drag this, or the series inside, to the iPad, Drive or a phone
+    Shachou to Sake to Hoshi/
+      Vol. 1 Ch. 3 - Boss and The Panda.cbz
+  Shachou to Sake to Hoshi/     ← images, as now
+    Vol. 1 Ch. 3 - Boss and The Panda/
 ```
 
-- **Not hidden:** both start with the series name, so Explorer and Finder sort them side by side. A file manager only shows the folder it opens (it doesn't expand subfolders), so the app also says and shows where they went: the finished line names the folder ("61 comic files saved in Shachou to Sake to Hoshi (comic files)"), and its open-folder button opens that folder when the run made comic files.
-- **One drag to move a series**, and the folder is already the "series folder with one `.cbz` per chapter" that Mihon, Komga and Kavita expect (with c's `cover.jpg` and `details.json`).
-- **Not a "Comic files" folder inside the series folder:** with chapters named "Ch. 1…" it sorts after them, at the bottom, and dragged to Drive it's just called "Comic files".
-- **What must keep working:**
-  - The "already done" checks (`is_comic_file_up_to_date`, `is_kept_as_comic_file` in `JobView.py`, `delete_images_kept_in_comic_file`) look for the `.cbz` in the new folder.
-  - A `.cbz` already next to its chapter (made before this spec) still counts, so nobody's chapters are redone or their comic files made twice.
-  - "Keep only the comic files" and the Pipeline's last step put them there too.
-  - The new folder is never read as input: Panelyze reads `.cbz` files as input (`COMIC_FILE_EXTENSIONS`), so picking the tab's output folder must not treat the comic files as chapters to work on.
-- **The "Zip the comic files" button (spec 60) goes:** its main use was moving a series at once.
+- **One rule:** `<tab output>/Comic Files/<the chapter's path in the output>.cbz`, from one helper, `get_comic_file_path` in `utils.py`, used everywhere a `.cbz` path is built today.
+- **Shown when done:** the finished line names the folder (e.g. "· 3 comic files in Comic Files/Shachou"). The tab (or the Pipeline) still opens the images, which are nicer to look through; with "Keep only the comic files" (no images left) it opens the Comic Files folder instead (user, 2026-12-11).
+- **Old comic files** next to a chapter (made before this spec) are moved into Comic Files once; an up-to-date one isn't redone, an older one is made again there.
+- **Never read as input:** already true (a picked folder's `.cbz` files aren't opened). A test checks it.
+- **The "Zip the comic files" button (spec 60) goes:** one drag now moves a series.
+- File names stay as they are (with the series in them too, a long title passes Windows' 260-letter path limit).
 
-## 4. Open questions
-1. File names: keep "Vol. 1 Ch. 1 - Title.cbz" (shorter; the series is in the folder and in `ComicInfo.xml`), or "Shachou to Sake to Hoshi Vol. 1 Ch. 1 - Title.cbz" (what Kavita's docs ask for, but long, and Windows' 260-letter path limit is already close, see `MAX_TITLE_LETTERS`)? My pick: keep, unless step 5 shows Kavita still can't group them.
-2. Extras ("Ch. 1.5 - Extras"): number 1.5 (in order, between Ch. 1 and 2), or marked as Specials (Kavita shows them apart)? My pick: 1.5, as MangaDex lists them.
-3. The comic files folder's name (3e): "Shachou to Sake to Hoshi (comic files)" sits next to the images and is easy to see, but Mihon and Komga take a series' name from its folder, so they could show "(comic files)" in the title (Mihon's `details.json` title should override it; Komga to check). The other way: `4-upscaled-images/Comic files/Shachou to Sake to Hoshi/`, a clean series name, but one more folder down. My pick: the "(comic files)" folder, unless step 5 shows the apps keep the suffix.
+### b. A little more in `ComicInfo.xml`, from the folder names
+Next to what's there (right to left, one panel at a time), `get_comic_info` adds what the folder names give, and nothing else:
+- `Series`: the series folder's name (none for a chapter with no series folder, e.g. a web page).
+- `Volume`, `Number`, `Title`: from "Vol. 1 Ch. 3 - Title", "Ch. 3 - Title", "Ch. 3.5 - Extras" (number 3.5). A name it doesn't understand gives only `Series`.
+- Built with ElementTree, so `&` in a title can't break it.
 
-## 5. Steps
-- [ ] 1. The user answers the open questions.
-- [ ] 2. `series-info.json` saved by the MangaDex download, and copied by each step; tests.
-- [ ] 3. `get_comic_info` writes the fields in 3a from the folder name and `series-info.json`; tests (a MangaDex chapter, a comix.to chapter, a chapter with no volume, Ch. 1.5, XML special characters like `&` in a title).
-- [ ] 4. `cover.jpg` and `details.json` next to the comic files; tests.
-- [ ] 4b. The comic files folder (3e) in every tab, "Keep only the comic files" and the Pipeline; the finished line names it and opens it; the old `.cbz` next to a chapter still counts as done; the folder isn't read as input; the "Zip the comic files" button removed; tests.
-- [ ] 5. Real check: Shachou ch. 3–4 through the Pipeline; the comic files folder dragged to Google Drive in one go; the `.cbz` files opened in Panels on the iPad (names, order, cover, right to left) and, if one is at hand, Mihon. Screenshots as before | after pictures.
-- [ ] 6. Review subagent, fix, tests.
+### c. Author, description and cover from MangaDex (user, 2026-12-10: as many apps as possible)
+- The MangaDex download already asks MangaDex about the series for the reading direction (`get_reading_direction_from_mangadex`). Adding `includes[]=author&includes[]=artist` to that request (as the downloader does) gives everything else too. The whole answer is saved as it comes, as `series-info.json` in every chapter folder of the download (a few KB, ready for later uses), and the Panels, Upscale and Translate tabs copy it on to their output, with the series' `cover.jpg` (`JobView.pass_on_series_info`, one place instead of one per step).
+- `get_comic_info` writes only the standard fields from it: `Series` (the full title), `LocalizedSeries` (the English title), `Summary` (English description), `Writer` (authors), `Penciller` (artists), `Genre` (genre tags), `Tags` (theme tags), `Year`, `Web` (the series link). All checked in Kavita (2).
+- The download's `cover.jpg` (the series' cover; each chapter's cover is its first page in every app) is copied into the Comic Files series folder, with a `details.json` next to it for Mihon (title, author, artist, description, genre). Each tab passes the cover on along the image series folders (`2-panels/Shachou/cover.jpg`, ...); a series folder holding only `cover.jpg` (after "Keep only the comic files") isn't an item.
+- Chapters already done (kept) don't get `series-info.json` passed on, so their comic files keep the shorter `ComicInfo.xml` until they're made again. `Series` is MangaDex's title when it's known, else the folder name: if those differ (e.g. a `:` the folder can't hold), a reader app may show a series split in two until every chapter has `series-info.json` (the next MangaDex download of the series writes it to every chapter).
+
+### Not doing
+comix.to series info. Panels doesn't use any of this (it reads only the file name), but Komga, Kavita and Mihon do.
+
+## 4. Steps
+- [x] 1. Decide what's needed (Panels test above).
+- [x] 2. `get_comic_file_path` and the Comic Files folder in every tab, "Keep only the comic files" and the Pipeline's clean-up (`delete_images_kept_in_comic_files`); old comic files moved in; the finished line names it (opened instead of the images only with "Keep only the comic files"); the zip button removed; tests updated.
+- [x] 3. `get_comic_info` adds 3b; tests (with and without a volume, 1.5, "Ch. None", "Ch. 784 -" (Windows drops the trailing space), `&` in a title, a chapter with no series folder).
+- [x] 3b. `series-info.json` from MangaDex, copied by each step (`JobView.pass_on_series_info`), used by `get_comic_info`; `cover.jpg` and `details.json` in the Comic Files series folder (3c); tests.
+- [x] 4. Real check: Shachou through the Download tab and the Pipeline; the Comic Files series folder opened in Panels on the iPhone and iPad (names, order, right to left): good (user, 2026-12-11). A before | after picture of the output folder (3a).
+- [x] 5. Review subagent, fix, tests.

@@ -6,6 +6,7 @@ from panelyze.gui_classes.ProgressPanel import report_progress
 from panelyze.utils import (
     set_cancel_click,
     READING_DIRECTION_FILE_NAME,
+    SERIES_INFO_FILE_NAME,
     DownloadCancelled,
     DownloadSummary,
     ProcessManager,
@@ -13,6 +14,7 @@ from panelyze.utils import (
     is_running_as_packaged_app,
     natural_sort_key,
     pluralize,
+    write_info_file,
 )
 import flet as ft
 
@@ -200,19 +202,24 @@ def get_reading_direction_from_manga(manga_attributes):
     return "rtl" if is_right_to_left else "ltr"
 
 
-def get_reading_direction_from_mangadex(mangadex_url):
+def get_series_info_from_mangadex(mangadex_url):
     """
-    The reading direction of the series a MangaDex series or chapter URL belongs to (see "get_reading_direction_from_manga"), or None if it can't be found (another kind of URL, or no internet).
+    What MangaDex says about the series a MangaDex series or chapter URL belongs to: its whole answer (title, description, tags, status, year..., and its authors' and artists' names), saved with each chapter (see "SERIES_INFO_FILE_NAME"). None if it can't be found (another kind of URL, or no internet).
     """
     if not re.search(r"/(title|chapter)/([0-9a-f-]{36})", mangadex_url):
         return None
 
     try:
         mangadex_id = get_manga_id(mangadex_url)
-        manga = requests.get(
-            f"{MANGADEX_API_URL}/manga/{mangadex_id}", timeout=10
+        # With the authors' and artists' names (as the downloader asks), not only their ids.
+        series_info = requests.get(
+            f"{MANGADEX_API_URL}/manga/{mangadex_id}?includes[]=author&includes[]=artist",
+            timeout=10,
         ).json()
-        return get_reading_direction_from_manga(manga["data"]["attributes"])
+        # A KeyError (caught below) when it isn't a series.
+        return (
+            series_info if isinstance(series_info["data"]["attributes"], dict) else None
+        )
     except (
         requests.RequestException,
         ValueError,
@@ -224,6 +231,16 @@ def get_reading_direction_from_mangadex(mangadex_url):
             f"Couldn't get the reading direction from MangaDex ({error}). It will be guessed from the images."
         )
         return None
+
+
+def get_reading_direction_from_mangadex(mangadex_url, series_info=None):
+    """
+    The reading direction of the series a MangaDex series or chapter URL belongs to (see "get_reading_direction_from_manga"), from what MangaDex says about it ("series_info", else asked now, see "get_series_info_from_mangadex"), or None if it can't be found.
+    """
+    series_info = series_info or get_series_info_from_mangadex(mangadex_url)
+    if not series_info:
+        return None
+    return get_reading_direction_from_manga(series_info["data"]["attributes"])
 
 
 # A volume's cover, added as the first page of the volume's first chapter (see "add_volume_covers"). The name sorts before the downloader's pages ("00.png", "01.png", ...), both by number ("natural_sort_key": 0, then "-" before ".") and letter by letter.
@@ -590,9 +607,14 @@ def download_from_mangadex(
 
     # Only after a download that finished (not one that was cancelled or failed).
     process = process_manager.process
-    reading_direction = (
-        get_reading_direction_from_mangadex(mangadex_url_to_download_from)
+    series_info = (
+        get_series_info_from_mangadex(mangadex_url_to_download_from)
         if process and process.returncode == 0
+        else None
+    )
+    reading_direction = (
+        get_reading_direction_from_mangadex(mangadex_url_to_download_from, series_info)
+        if series_info
         else None
     )
     if reading_direction:
@@ -629,6 +651,11 @@ def download_from_mangadex(
             language.get("code") or "en",
             summary.folders if summary else verified_folders,
         )
+    # Saved after the summary is worked out, like the covers. In every chapter of this download, also the ones that were already there, so their comic files get it.
+    if series_info:
+        for chapter_folder in summary.folders if summary else verified_folders:
+            if os.path.isdir(chapter_folder):
+                write_info_file(chapter_folder, SERIES_INFO_FILE_NAME, series_info)
     if summary is None and process and process.returncode != 0:
         raise RuntimeError(
             "MangaDex couldn't download anything from that link. Check the link; if it's right, MangaDex may be down, so try again later. See the Log for details."
