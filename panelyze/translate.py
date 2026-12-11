@@ -24,6 +24,7 @@ from typing import Any
 import numpy
 from PIL import Image, ImageDraw, ImageFont
 
+from panelyze.api_keys import read_saved_api_key
 from panelyze.utils import READING_DIRECTION_FILE_NAME, utils_load_dotenv
 
 # The fonts the translation can be lettered in, all free under the SIL Open Font License (their licenses are next to them).
@@ -1234,14 +1235,19 @@ def list_installed_ollama_models():
         return None
 
 
-def get_api_key(engine, saved_key):
+def get_api_key(engine, given_key=""):
     """
-    The key typed in the settings, or else the one in the ".env" file.
+    The key given (e.g. by a benchmark script), or else the one saved in the system's password store (see "api_keys.py"), or else the one in the ".env" file.
     """
     if engine not in API_KEY_NAMES:
         return ""
     utils_load_dotenv()
-    return saved_key or os.getenv(API_KEY_NAMES[engine]) or ""
+    return (
+        given_key
+        or read_saved_api_key(engine)
+        or os.getenv(API_KEY_NAMES[engine])
+        or ""
+    )
 
 
 def fetch_models(engine, api_key=""):
@@ -1264,7 +1270,9 @@ def fetch_models(engine, api_key=""):
     if engine == "gemini":
         response = requests.get(
             "https://generativelanguage.googleapis.com/v1beta/models",
-            params={"key": api_key, "pageSize": 1000},
+            # The key in a header, not the address: a failed request's error says the address, and the log file keeps it.
+            headers={"x-goog-api-key": api_key},
+            params={"pageSize": 1000},
             timeout=10,
         )
         response.raise_for_status()

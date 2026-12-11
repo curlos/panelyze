@@ -63,7 +63,7 @@ def get_translate_settings(storage):
         "engine": engine,
         "model": (get("translate_models") or {}).get(engine)
         or get_default_model(engine),
-        "api_key": get_api_key(engine, (get("translate_api_keys") or {}).get(engine)),
+        "api_key": get_api_key(engine),
         # No From language: each page's is found when it's read.
         "target_language": get("translate_to"),
         "keep_honorifics": get("translate_keep_honorifics"),

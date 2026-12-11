@@ -61,7 +61,7 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [x] | 53 | [Best keeps panels that are already sharp as they are](53-no-cleanup-for-sharp-panels.md) | ✅ | 2026-12-06 |
 | [ ] | 55 | [Check both apps before 0.1.0](55-mac-app-check.md) | ⬜ | |
 | [ ] | 56 | [Run the heavy steps on a rented cloud GPU (experimental)](56-rented-cloud-gpu.md) | ⬜ | |
-| [ ] | 57 | [API keys in the system's password store, and signed apps](57-keys-in-keychain-and-signed-apps.md) | ⬜ | |
+| [ ] | 57 | [API keys in the system's password store](57-keys-in-password-store.md) | ⬜ | |
 | [ ] | 58 | [A Panelyze website: a landing page, then try it in the browser](58-website.md) | ⬜ | |
 | [ ] | 59 | [When a download source is down, moved or gone](59-download-source-down.md) | ⬜ | |
 | [ ] | 60 | [Better defaults, the full log in one click, and visible caching](60-better-defaults-and-full-log.md) | ⬜ | |

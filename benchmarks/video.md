@@ -72,3 +72,10 @@ Shachou ch. 2 page 11: "HAAH?!" is now read before the sound effect at the botto
 Shachou ch. 3 page 6: the small "4th" title is now read before the long caption below it.
 
 ![Shachou ch. 3 page 6, the title read before the caption below it](images/text-order/4-shachou-ch3-title-before-caption.webp)
+
+## Highlighted text boxes on black-and-white pages (spec 57, 2026-12-11)
+
+With "Highlight Text Boxes" on, black-and-white pages came out yellow and dark purple: matplotlib draws a one-channel image in its own colors. Fixed by drawing the page as a color image (see [spec 57](../specs/57-keys-in-password-store.md) §8b).
+
+![Highlighted text boxes on a black-and-white page (Dragon Ball ch. 93 p. 2 is in color: turned black and white here to test, like most manga scans): before, matplotlib drew it yellow and purple; after, it stays black and white. Color pages were never affected and stay in color.](images/highlight-text-boxes/1-black-and-white-pages.webp)
+*Highlighted text boxes on a black-and-white page (Dragon Ball ch. 93 p. 2 is in color: turned black and white here to test, like most manga scans): before, matplotlib drew it yellow and purple; after, it stays black and white. Color pages were never affected and stay in color.*

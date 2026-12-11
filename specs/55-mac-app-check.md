@@ -2,7 +2,7 @@
 
 Written 2026-12-09, widened the same day from "Rebuild the Mac app and test it by hand". Small parts, all done right before the public 0.1.0. Follows [spec 32](32-windows-app.md) (the Windows app), whose packaging fixes never reached the Mac build.
 
-Not in this spec (they have their own): the README and disclaimer ([54](54-simpler-readme-and-demo-video.md)), a LICENSE ([45](45-desktop-app-basics.md) part A), signing ([57](57-keys-in-keychain-and-signed-apps.md) part B), a landing page ([58](58-website.md) part A).
+Not in this spec (they have their own): the README and disclaimer ([54](54-simpler-readme-and-demo-video.md)), a LICENSE ([45](45-desktop-app-basics.md) part A), signing ([62](62-signed-apps.md)), a landing page ([58](58-website.md) part A).
 
 ## 1. Summary
 Five small checks, so a stranger's first download works:
@@ -71,6 +71,7 @@ On the Mac open `dist/Panelyze.app`; on Windows install `dist\Panelyze-Setup.exe
 - **Download:** a MangaDex link, a few chapters; a comic file import; comix.to as decided in step 4.
 - **Pages to Panels:** panels look right, nothing cut off; a "?" help dialog opens with its picture.
 - **Translate:** a few Japanese pages with the local model (Ollama), and with a cloud key if there's one.
+- **API keys in the password store ([spec 57](57-keys-in-password-store.md)):** the self-test's `check_api_key_store` passes. Type a Gemini key (and the Azure voice key), click away, quit and reopen: the keys are still there and work. They show as "Panelyze.Gemini" / "Panelyze.Azure" in Keychain Access (Mac) or Credential Manager → Windows Credentials, and the settings file has no key. On the Mac, an "Allow Panelyze to use your confidential information" pop-up is expected (unsigned build, see spec 57 §8): click Allow and note how often it asks. Windows is first tried from source in spec 57; the Mac is only tried here.
 - **Upscale:** Standard and Best, at 1440p; Stop half-way, run again, and finished panels are skipped.
 - **Images to Video:** a short video with a voice.
 - **Pipeline:** one chapter end to end.

@@ -295,6 +295,22 @@ def check_translate(work_directory):
     return f"{len(FONTS)} fonts, anthropic and openai load"
 
 
+def check_api_key_store(work_directory):
+    # The API keys are kept in the system's password store (see "api_keys.py"): its part of "keyring" must be in the app, and work.
+    from panelyze.api_keys import USERNAME, get_store
+
+    store = get_store()
+    service = "Panelyze.SelfTest"
+    store.set_password(service, USERNAME, "self-test")
+    try:
+        assert store.get_password(service, USERNAME) == "self-test", (
+            "the saved test key couldn't be read back"
+        )
+    finally:
+        store.delete_password(service, USERNAME)
+    return f"{type(store).__module__} saves, reads and deletes a key"
+
+
 def check_help_pictures(work_directory):
     # The pictures of the "?" next to the harder settings (the Windows build once left "assets/help" out).
     from panelyze.default_settings import CODE_FOLDER
@@ -322,6 +338,7 @@ CHECKS = [
     check_matplotlib_cache,
     check_mac_window_app,
     check_translate,
+    check_api_key_store,
     check_help_pictures,
 ]
 

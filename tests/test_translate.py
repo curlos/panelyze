@@ -7,7 +7,7 @@ import numpy
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from panelyze import translate
+from panelyze import api_keys, translate
 from panelyze.gui_classes.PipelineView import (
     PIPELINE_STEPS,
     get_settings_review,
@@ -1356,10 +1356,11 @@ def test_the_tab_settings_use_each_translators_own_model_and_key(monkeypatch):
     assert get_translate_settings({})["model"] == translate.AUTOMATIC
     assert "source_language" not in get_translate_settings({})
 
+    # The key is in the system's password store (here the fake one, see conftest.py).
+    api_keys.save_api_key("chatgpt", "key")
     storage = {
         "translate_engine": "chatgpt",
         "translate_models": {"ollama": "qwen3:8b"},
-        "translate_api_keys": {"chatgpt": "key"},
         "translate_send_page_image": False,
     }
     settings = get_translate_settings(storage)
@@ -1975,7 +1976,7 @@ def test_gemini_lists_only_the_text_models_the_key_can_use_newest_first(monkeypa
         ]
     }
 
-    def fake_get(url, params=None, timeout=None):
+    def fake_get(url, params=None, headers=None, timeout=None):
         asked.append(url)
         return SimpleNamespace(raise_for_status=lambda: None, json=lambda: models)
 
@@ -2143,9 +2144,6 @@ def test_the_model_is_picked_from_a_list_with_no_box_to_type_in(monkeypatch):
         lambda engine, api_key="": (
             ["gemini-3.8-flash", "gemini-3.6-flash"] if api_key else []
         ),
-    )
-    monkeypatch.setattr(
-        SettingsTranslate, "get_api_key", lambda engine, saved_key: saved_key
     )
     page = FakePage()
     page.client_storage.set("translate_engine", "gemini")

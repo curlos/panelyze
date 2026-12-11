@@ -56,6 +56,8 @@ pyspellchecker==0.9.1
 # Translate (see translate.py). Claude through "anthropic"; ChatGPT and Gemini through "openai". Ollama, Hayai OCR and LaMa need nothing new (requests, transformers, spandrel).
 anthropic==2.12.0
 openai==3.57.0
+# The API keys (translators and Azure) are kept in the Mac Keychain / Windows Credential Manager, not in the settings file (see "panelyze/api_keys.py").
+keyring==25.7.0
 # Translate's lettering splits long words at syllables ("INTER-PERSONAL") so narrow bubbles keep a readable size.
 pyphen==0.18.1
 

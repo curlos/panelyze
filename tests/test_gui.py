@@ -161,17 +161,13 @@ def test_reset_all_settings_restores_defaults(make_gui):
 
 
 def test_reset_all_settings_puts_every_setting_back_and_the_tabs_show_it(make_gui):
-    from panelyze.default_settings import DEFAULT_SETTINGS, SETTINGS_KEPT_ON_RESET
+    from panelyze.default_settings import DEFAULT_SETTINGS
     from tests.test_mangadex_folders import find_checkbox
 
     gui = make_gui()
     storage = gui.page.client_storage
-    # The API keys are kept (see "test_reset_keeps_every_api_key").
-    reset_settings = {
-        key: value
-        for key, value in DEFAULT_SETTINGS.items()
-        if key not in SETTINGS_KEPT_ON_RESET
-    }
+    # The API keys aren't settings, so they're kept (see "test_reset_all_settings_keeps_the_keys" in test_api_keys.py).
+    reset_settings = dict(DEFAULT_SETTINGS)
     for setting_key in reset_settings:
         storage.set(setting_key, "changed")
 
@@ -625,22 +621,6 @@ def test_videos_clean_up_their_working_folders_by_default(make_gui):
 
     assert storage.get("clean_up_tts_audio_files_folder") is True
     assert storage.get("clean_up_images_with_highlighted_text_boxes_folder") is True
-
-
-def test_reset_keeps_every_api_key(make_gui):
-    gui = make_gui()
-    gui.page.client_storage.set("azure_subscription_key", "my-key")
-    gui.page.client_storage.set("azure_region", "eastus")
-    gui.page.client_storage.set("translate_api_keys", {"gemini": "g-key"})
-    gui.page.client_storage.set("translate_engine", "gemini")
-
-    gui.reset_settings_to_default()
-
-    assert gui.page.client_storage.get("azure_subscription_key") == "my-key"
-    assert gui.page.client_storage.get("azure_region") == "eastus"
-    assert gui.page.client_storage.get("translate_api_keys") == {"gemini": "g-key"}
-    # The other settings are still reset.
-    assert gui.page.client_storage.get("translate_engine") == "ollama"
 
 
 def test_reset_all_settings_asks_first(make_gui):

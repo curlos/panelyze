@@ -10,6 +10,39 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from tests.fake_gui import make_gui  # noqa: E402,F401 (makes the "make_gui" fixture available to every test)
 
 
+class FakeKeyStore:
+    """
+    Stands in for the system's password store (see "api_keys.py"), so no test reads or changes the real one.
+    """
+
+    def __init__(self):
+        self.passwords = {}
+
+    def get_password(self, service, username):
+        return self.passwords.get((service, username))
+
+    def set_password(self, service, username, password):
+        self.passwords[(service, username)] = password
+
+    def delete_password(self, service, username):
+        from keyring.errors import PasswordDeleteError
+
+        if (service, username) not in self.passwords:
+            raise PasswordDeleteError("not found")
+        del self.passwords[(service, username)]
+
+
+@pytest.fixture(autouse=True)
+def key_store(monkeypatch):
+    from panelyze import api_keys
+
+    store = FakeKeyStore()
+    monkeypatch.setattr(api_keys, "store", store)
+    monkeypatch.setattr(api_keys, "keys_this_run", {})
+    monkeypatch.setattr(api_keys, "typed_names", set())
+    return store
+
+
 @pytest.fixture(autouse=True)
 def act_like_the_packaged_app(monkeypatch):
     """

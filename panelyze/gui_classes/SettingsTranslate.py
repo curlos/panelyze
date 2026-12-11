@@ -2,7 +2,7 @@ import re
 import sys
 
 import flet as ft
-from panelyze import storage
+from panelyze import api_keys, storage
 from panelyze.gui_classes import Nord
 from panelyze.gui_classes.ProgressPanel import format_size
 from panelyze.gui_classes.DropdownTextOptions import DropdownTextOptions
@@ -68,12 +68,14 @@ class SettingsTranslate(SettingsBase):
             border_color=Nord.BLUE,
             password=True,
             can_reveal_password=True,
-            value=(self.client_storage.get("translate_api_keys") or {}).get(
-                self.get_engine(), ""
+            # Kept in the system's password store, not the settings file (see "api_keys.py").
+            value=api_keys.read_saved_api_key(self.get_engine()),
+            # Used as it's typed, and saved once it's typed in (saving on every key would ask the store each time).
+            on_change=lambda e: api_keys.remember_api_key(
+                self.get_engine(), (e.data or "").strip()
             ),
-            on_change=lambda e: self.save_api_key((e.data or "").strip()),
-            # The model list is fetched again with the new key once it's typed in.
-            on_blur=lambda e: self.refresh_models(),
+            on_blur=lambda e: self.handle_api_key_typed(),
+            on_submit=lambda e: self.handle_api_key_typed(),
         )
         # Only Japanese pages have them (there's no From language: each page's is found when it's read).
         self.honorifics_checkbox = WrappingCheckbox(
@@ -337,10 +339,7 @@ class SettingsTranslate(SettingsBase):
                 if self.get_model() not in recommended:
                     hint = f"For translating into {target}, Automatic is usually better.\n{hint}"
         else:
-            api_key = get_api_key(
-                engine,
-                (self.client_storage.get("translate_api_keys") or {}).get(engine, ""),
-            )
+            api_key = get_api_key(engine)
             available = list_models(engine, api_key)
             options = [
                 ft.dropdown.Option(model)
@@ -403,9 +402,19 @@ class SettingsTranslate(SettingsBase):
         self.client_storage.set("translate_models", models)
 
     def save_api_key(self, api_key):
-        api_keys = dict(self.client_storage.get("translate_api_keys") or {})
-        api_keys[self.get_engine()] = api_key
-        self.client_storage.set("translate_api_keys", api_keys)
+        saved = api_keys.save_api_key(self.get_engine(), api_key)
+        self.api_key_textfield.error_text = (
+            None if saved else api_keys.STORE_FAILED_TEXT
+        )
+
+    def handle_api_key_typed(self):
+        if api_keys.typed_names:
+            self.api_key_textfield.error_text = (
+                None if api_keys.save_typed_api_keys() else api_keys.STORE_FAILED_TEXT
+            )
+        self.api_key_textfield.update()
+        # The model list is fetched again with the new key.
+        self.refresh_models()
 
     def update_visibility(self):
         self.api_key_textfield.visible = self.get_engine() != "ollama"
@@ -423,9 +432,8 @@ class SettingsTranslate(SettingsBase):
 
     def handle_engine_change(self, e):
         self.change_setting("translate_engine", e.data)
-        self.api_key_textfield.value = (
-            self.client_storage.get("translate_api_keys") or {}
-        ).get(self.get_engine(), "")
+        self.api_key_textfield.value = api_keys.read_saved_api_key(self.get_engine())
+        self.api_key_textfield.error_text = None
         self.fill_model_dropdown()
         self.update_visibility()
         self.update()
