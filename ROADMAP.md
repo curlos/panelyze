@@ -122,6 +122,7 @@ Estimate, not measured: about 20 pages per chapter → about 5,600 pages.
 |---|---|
 | WebP by default | Default Upscale's image format to WebP at high quality: it looks the same at a fraction of the size. |
 | Comic files only | An option to keep only the comic file and delete the intermediate folders, for whole-series runs (#3). |
+| Panels as lossless WebP (unlikely) | Pages to Panels saves PNG. Lossless WebP is the same pixels at 65% of the size (40 Shachou panels: 17.3 → 11.2 MB, 2.6 s), but that's only ~10% of a whole Pipeline run's space (~0.5 GB of ~5.4 GB for 69 chapters), and everything that reads panels (Upscale, Translate, Images to Video, the "already done" checks) would need checking. Not lossy: Upscale would enlarge its blotches. Downloads stay as the site gives them (the downloader checks its own files). Measured in spec 60, 2026-12-10. |
 
 ## 9. Better upscaling for blurry scans
 **Why:** waifu2x and MangaJaNai sharpen enlarged pixels, but can't fix a big image that's blurry.
