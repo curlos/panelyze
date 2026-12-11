@@ -342,7 +342,7 @@ def test_every_image_on_a_web_page_is_downloaded(make_gui, tmp_path, monkeypatch
 
     assert (panel.state, panel.title_text.value) == (
         "finished",
-        "Downloaded 4 images from comics.example.com",
+        "Downloaded 4 images from comics.example.com · 1 comic file in Comic Files",
     )
     assert sorted(os.listdir(downloads / "Absolute Batman #1")) == [
         "001.png",
@@ -371,7 +371,7 @@ def test_a_web_page_can_be_downloaded_with_only_the_bigger_images(
 
     assert (panel.state, panel.title_text.value) == (
         "finished",
-        "Downloaded 3 images from comics.example.com",
+        "Downloaded 3 images from comics.example.com · 1 comic file in Comic Files",
     )
     assert sorted(os.listdir(downloads / "Absolute Batman #1")) == [
         "001.png",
@@ -464,7 +464,7 @@ def test_a_public_domain_internet_archive_comic_is_downloaded(
 
     assert (panel.state, panel.title_text.value) == (
         "finished",
-        "Downloaded Pirates Comics #1: 2 pages",
+        "Downloaded Pirates Comics #1: 2 pages · 1 comic file in Comic Files",
     )
     assert sorted(os.listdir(downloads / "Pirates Comics #1")) == [
         "001.jpg",
@@ -531,7 +531,20 @@ def test_a_finished_web_page_download_opens_its_folder_in_finder(
         make_gui, tmp_path, "https://comics.example.com/preview"
     )
 
+    # The images (the finished line says where the comic file is).
     assert opened == [str(downloads / "Absolute Batman #1")]
+
+    # With "Keep only the comic files" there are no images: the comic file's folder.
+    opened.clear()
+    _, _, panel = download_in_the_tab(
+        make_gui,
+        tmp_path / "again",
+        "https://comics.example.com/preview",
+        keep_only_comic_files=True,
+    )
+    # Not "failed" because its images (the only folder it downloaded) were deleted.
+    assert panel.state == "finished"
+    assert opened == [str(tmp_path / "again" / "Downloads" / "Comic Files")]
 
 
 def test_a_finished_internet_archive_download_opens_its_folder_in_finder(
@@ -681,7 +694,10 @@ PAGE_URL = "https://comics.example.com/preview"
 
 def get_web_page_folders(downloads):
     return sorted(
-        name for name in os.listdir(downloads) if os.path.isdir(downloads / name)
+        name
+        for name in os.listdir(downloads)
+        # Not the comic files' folder.
+        if os.path.isdir(downloads / name) and name != "Comic Files"
     )
 
 
@@ -696,7 +712,7 @@ def test_a_web_page_that_was_already_downloaded_is_not_downloaded_again(
 
     assert (panel.state, panel.title_text.value) == (
         "finished",
-        "Already downloaded: 4 images from comics.example.com",
+        "Already downloaded: 4 images from comics.example.com · 1 comic file in Comic Files",
     )
     # Nothing was asked of the internet, and there's no "(2)" copy.
     assert len(requested_urls) == requested_before
@@ -712,7 +728,10 @@ def test_a_web_page_is_downloaded_again_when_its_folder_was_deleted(
 
     gui, downloads, panel = download_in_the_tab(make_gui, tmp_path, PAGE_URL)
 
-    assert panel.title_text.value == "Downloaded 4 images from comics.example.com"
+    assert (
+        panel.title_text.value
+        == "Downloaded 4 images from comics.example.com · 1 comic file in Comic Files"
+    )
     assert get_web_page_folders(downloads) == ["Absolute Batman #1"]
 
 
@@ -725,7 +744,10 @@ def test_a_web_page_that_lost_images_is_downloaded_again_and_replaces_the_folder
 
     gui, downloads, panel = download_in_the_tab(make_gui, tmp_path, PAGE_URL)
 
-    assert panel.title_text.value == "Downloaded 4 images from comics.example.com"
+    assert (
+        panel.title_text.value
+        == "Downloaded 4 images from comics.example.com · 1 comic file in Comic Files"
+    )
     # The damaged folder is replaced, not left next to a "(2)".
     assert get_web_page_folders(downloads) == ["Absolute Batman #1"]
     assert len(os.listdir(downloads / "Absolute Batman #1")) == 5
@@ -746,7 +768,10 @@ def test_a_web_page_is_downloaded_again_with_another_minimum_size(
     )
 
     # Another set of images, so another folder.
-    assert panel.title_text.value == "Downloaded 3 images from comics.example.com"
+    assert (
+        panel.title_text.value
+        == "Downloaded 3 images from comics.example.com · 1 comic file in Comic Files"
+    )
     assert get_web_page_folders(downloads) == [
         "Absolute Batman #1",
         "Absolute Batman #1 (2)",
@@ -764,7 +789,10 @@ def test_a_web_page_that_was_already_downloaded_is_replaced_when_asked_for(
         make_gui, tmp_path, PAGE_URL, replace_existing_manga=True
     )
 
-    assert panel.title_text.value == "Downloaded 4 images from comics.example.com"
+    assert (
+        panel.title_text.value
+        == "Downloaded 4 images from comics.example.com · 1 comic file in Comic Files"
+    )
     assert len(requested_urls) > requested_before
     assert get_web_page_folders(downloads) == ["Absolute Batman #1"]
 
@@ -816,7 +844,7 @@ def test_an_internet_archive_comic_that_was_already_downloaded_is_not_downloaded
 
     assert (panel.state, panel.title_text.value) == (
         "finished",
-        "Already downloaded: Pirates Comics #1: 2 pages",
+        "Already downloaded: Pirates Comics #1: 2 pages · 1 comic file in Comic Files",
     )
     assert len(requested_urls) == requested_before
     assert get_web_page_folders(downloads) == ["Pirates Comics #1"]
@@ -889,14 +917,20 @@ def test_an_internet_archive_comic_is_downloaded_again_when_its_folder_lost_page
     (downloads / "Pirates Comics #1" / "001.jpg").unlink()
 
     gui, downloads, panel = download_in_the_tab(make_gui, tmp_path, ARCHIVE_URL)
-    assert panel.title_text.value == "Downloaded Pirates Comics #1: 2 pages"
+    assert (
+        panel.title_text.value
+        == "Downloaded Pirates Comics #1: 2 pages · 1 comic file in Comic Files"
+    )
     assert get_web_page_folders(downloads) == ["Pirates Comics #1"]
 
     requested_before = len(requested_urls)
     gui, downloads, panel = download_in_the_tab(
         make_gui, tmp_path, ARCHIVE_URL, replace_existing_manga=True
     )
-    assert panel.title_text.value == "Downloaded Pirates Comics #1: 2 pages"
+    assert (
+        panel.title_text.value
+        == "Downloaded Pirates Comics #1: 2 pages · 1 comic file in Comic Files"
+    )
     assert len(requested_urls) > requested_before
     assert get_web_page_folders(downloads) == ["Pirates Comics #1"]
 
@@ -978,13 +1012,16 @@ def test_a_download_is_also_saved_as_a_comic_file_with_the_setting_but_only_once
     monkeypatch.setattr(
         MangaDexDownloaderView,
         "save_folder_as_cbz",
-        lambda folder, size: made.append(size) or real_save(folder, size),
+        lambda folder, size, comic_file: (
+            made.append(size) or real_save(folder, size, comic_file=comic_file)
+        ),
     )
 
     gui, downloads, panel = download_in_the_tab(
         make_gui, tmp_path, PAGE_URL, save_as_cbz="full"
     )
-    assert (downloads / "Absolute Batman #1.cbz").exists()
+    # A web page has no series folder: its comic file is right in "Comic Files".
+    assert (downloads / "Comic Files" / "Absolute Batman #1.cbz").exists()
 
     download_in_the_tab(make_gui, tmp_path, PAGE_URL, save_as_cbz="full")
     assert made == ["full"]
@@ -1013,26 +1050,45 @@ def test_comic_files_are_made_for_each_chapter_of_a_series_but_not_for_the_serie
         (series / chapter).mkdir()
         Image.new("RGB", (10, 10)).save(series / chapter / "1.png")
 
-    MangaDexDownloaderView.save_downloads_as_comic_files(str(series), "full")
+    MangaDexDownloaderView.save_downloads_as_comic_files(
+        str(series), "full", output_folder=str(tmp_path)
+    )
 
+    # In the Comic Files folder, laid out like the images, with the series' cover next to them.
+    comic_files = tmp_path / "Comic Files" / "Series"
     assert sorted(path.name for path in tmp_path.rglob("*.cbz")) == [
         "Ch 1.cbz",
         "Ch 2.cbz",
     ]
+    assert sorted(os.listdir(comic_files)) == ["Ch 1.cbz", "Ch 2.cbz", "cover.jpg"]
 
     # A chapter downloaded again (its pages are newer than its comic file) gets a new one, the other is kept.
-    made_before = (series / "Ch 2.cbz").stat().st_mtime
+    made_before = (comic_files / "Ch 2.cbz").stat().st_mtime
     os.utime(series / "Ch 1" / "1.png", (made_before + 60, made_before + 60))
     remade = []
     real_save = MangaDexDownloaderView.save_folder_as_cbz
-    MangaDexDownloaderView.save_folder_as_cbz = lambda folder, size: (
-        remade.append(os.path.basename(folder)) or real_save(folder, size)
+    MangaDexDownloaderView.save_folder_as_cbz = lambda folder, size, comic_file: (
+        remade.append(os.path.basename(folder))
+        or real_save(folder, size, comic_file=comic_file)
     )
     try:
-        MangaDexDownloaderView.save_downloads_as_comic_files(str(series), "full")
+        MangaDexDownloaderView.save_downloads_as_comic_files(
+            str(series), "full", output_folder=str(tmp_path)
+        )
+        assert remade == ["Ch 1"]
+        # Its pages were dated a minute ahead, so date the new comic file after them.
+        os.utime(comic_files / "Ch 1.cbz", (made_before + 120, made_before + 120))
+
+        # A comic file made before spec 61 (next to its chapter) is moved into Comic Files, not made again.
+        os.replace(comic_files / "Ch 2.cbz", series / "Ch 2.cbz")
+        MangaDexDownloaderView.save_downloads_as_comic_files(
+            str(series), "full", output_folder=str(tmp_path)
+        )
     finally:
         MangaDexDownloaderView.save_folder_as_cbz = real_save
     assert remade == ["Ch 1"]
+    assert (comic_files / "Ch 2.cbz").exists()
+    assert not (series / "Ch 2.cbz").exists()
 
 
 def make_pages(folder, count, data):

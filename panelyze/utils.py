@@ -5,6 +5,7 @@ from functools import wraps
 import hashlib
 import io
 import json
+from xml.etree import ElementTree
 import re
 import tempfile
 import shutil
@@ -281,7 +282,7 @@ def set_text_with_links(text_control, text):
 
 def get_newest_subfolder(directory):
     """
-    The folder inside "directory" that was changed most recently, or None if there isn't one.
+    The folder inside "directory" that was changed most recently, or None if there isn't one. Not its "Comic Files" folder, which holds no images.
     """
     if not os.path.isdir(directory):
         return None
@@ -289,7 +290,9 @@ def get_newest_subfolder(directory):
     subfolders = [
         entry.path
         for entry in os.scandir(directory)
-        if entry.is_dir() and not entry.name.startswith(".")
+        if entry.is_dir()
+        and not entry.name.startswith(".")
+        and entry.name != COMIC_FILES_FOLDER_NAME
     ]
 
     return max(subfolders, key=os.path.getmtime, default=None)
@@ -994,6 +997,14 @@ VIDEO_INFO_FILE_NAME = "video-info.json"
 
 # The reading direction ("rtl", "ltr", "4koma" or "webtoon") the MangaDex download found for a chapter, saved next to its images. Pages to Panels and Images to Video use it when the Reading Direction is "Automatic".
 READING_DIRECTION_FILE_NAME = "reading-direction.txt"
+# What MangaDex says about the series (its whole answer: title, description, authors, tags...), saved next to each downloaded chapter's images and passed on by every step, for the comic files' "ComicInfo.xml" (see "get_comic_info") and later uses.
+SERIES_INFO_FILE_NAME = "series-info.json"
+# The series' cover, saved by the MangaDex downloader in the series folder, and copied next to the series' comic files (Komga and Mihon show it).
+SERIES_COVER_NAME = "cover.jpg"
+# Mihon's file with a series' title, author, description... next to its comic files (see "get_mihon_details").
+MIHON_DETAILS_FILE_NAME = "details.json"
+# Each tab saves its comic files in this folder inside its output folder, laid out like the images ("Comic Files/Shachou/Vol. 1 Ch. 1 - ....cbz"), so a series is one folder to drag to a reader app (see "get_comic_file_path").
+COMIC_FILES_FOLDER_NAME = "Comic Files"
 
 
 def is_image_file(file_name):
@@ -1054,7 +1065,14 @@ def construct_directory_structure(path):
                 has_comic_files = True
 
         # Images next to folders of images aren't an item of their own: a series folder's "cover.jpg" next to its chapters isn't split into panels, upscaled, or made into a one-image comic file. Nor next to comic files: the chapters whose images were deleted ("Keep only the comic files"). A folder with only images (a chapter) still is.
-        if images and not any(directory_content.values()) and not has_comic_files:
+        # Nor the series' cover alone, left in a series folder whose chapters' images were deleted ("Keep only the comic files").
+        is_only_cover = [image["name"] for image in images] == [SERIES_COVER_NAME]
+        if (
+            images
+            and not any(directory_content.values())
+            and not has_comic_files
+            and not is_only_cover
+        ):
             # Sort images by their filenames
             images.sort(key=lambda x: natural_sort_key(x["name"]))
             directory_content["__images__"] = images
@@ -1809,15 +1827,72 @@ def natural_sort_key(filename):
 SMALL_COMIC_FILE_IMAGE_SIZE = (2048, 2732)
 
 
+def get_comic_files_folder(folder, output_folder):
+    """
+    Where the comic files of what's in "folder" go: the same path inside "<output_folder>/Comic Files" ("4-upscaled-images/Shachou" gives "4-upscaled-images/Comic Files/Shachou"). None if "folder" isn't inside "output_folder" (or is it).
+    """
+    if not output_folder:
+        return None
+    try:
+        relative_path = os.path.relpath(
+            os.path.normpath(folder), os.path.normpath(output_folder)
+        )
+    except ValueError:
+        # On another drive (Windows).
+        return None
+    if relative_path == "." or relative_path.split(os.sep)[0] == "..":
+        return None
+    return os.path.join(output_folder, COMIC_FILES_FOLDER_NAME, relative_path)
+
+
+def get_comic_file_path(chapter_folder, output_folder=None):
+    """
+    Where a chapter's comic file goes: in its tab's "Comic Files" folder ("<output_folder>/Comic Files/Shachou/Vol. 1 Ch. 1 - ....cbz", see "get_comic_files_folder"), or "<chapter>.cbz" next to it when it isn't inside "output_folder" (as before spec 61).
+    """
+    comic_files_folder = get_comic_files_folder(chapter_folder, output_folder)
+    if comic_files_folder:
+        return f"{comic_files_folder}.cbz"
+    return f"{os.path.normpath(chapter_folder)}.cbz"
+
+
+def move_old_comic_file(chapter_folder, comic_file):
+    """
+    A chapter's comic file made before spec 61 ("<chapter>.cbz" next to it) is moved to "comic_file" (in the Comic Files folder), once, so it isn't made again. Moving keeps its time, so it's still up to date if it was.
+    """
+    old_comic_file = f"{os.path.normpath(chapter_folder)}.cbz"
+    if (
+        os.path.normpath(old_comic_file) == os.path.normpath(comic_file)
+        or not os.path.isfile(old_comic_file)
+        or os.path.exists(comic_file)
+    ):
+        return
+    os.makedirs(os.path.dirname(comic_file), exist_ok=True)
+    os.replace(old_comic_file, comic_file)
+
+
+def get_series_name(comic_file):
+    """
+    The series of a comic file in a Comic Files folder: the folder it's in ("Comic Files/Shachou/Vol. 1 Ch. 1.cbz" gives "Shachou", and so does "Comic Files/1-downloads/Shachou/..." from a folder of several series). None for a chapter with no series folder ("Comic Files/Ch 1.cbz", e.g. a web page) or a comic file outside a Comic Files folder.
+    """
+    parts = os.path.normpath(comic_file).split(os.sep)
+    if COMIC_FILES_FOLDER_NAME not in parts[:-2]:
+        return None
+    return parts[-2]
+
+
 def save_folder_as_cbz(
-    folder, size="full", reading_direction=None, one_image_at_a_time=False
+    folder,
+    size="full",
+    reading_direction=None,
+    one_image_at_a_time=False,
+    comic_file=None,
 ):
     """
-    Save the images of the chapter in "folder" (its own and its pages' folders, see "get_chapter_image_paths") as a comic file, "<folder>.cbz" next to it, in reading order. Comic reader apps (e.g. Panels on iPhone and iPad, Mihon on Android) open it like a book. Returns its path, or None if there were no images.
+    Save the images of the chapter in "folder" (its own and its pages' folders, see "get_chapter_image_paths") as a comic file, "comic_file" (see "get_comic_file_path"; "<folder>.cbz" next to it when not given), in reading order. Comic reader apps (e.g. Panels on iPhone and iPad, Mihon on Android) open it like a book. Returns its path, or None if there were no images.
 
     "size" is "full" (the images as they are) or "small" (WebP 85 sized for phones and tablets, and grayscale for black and white pages; a page that would come out bigger is kept as it is. Measured 2026-12-04: Shachou ch. 3's PNG pages went from 27.4 MB to 8.8 MB, upscaled WebP panels only from 44.8 to 37.7 MB, and small JPG pages from 3.3 to 3.2 MB, where WebP alone would have made them 4.1 MB).
 
-    A "ComicInfo.xml" inside tells reader apps that read it how to show the images (see "get_comic_info"). "reading_direction" is the one picked in the app, or for "auto" (or None), the one saved next to the images.
+    A "ComicInfo.xml" inside tells reader apps that read it what the chapter is and how to show the images (see "get_comic_info"). "reading_direction" is the one picked in the app, or for "auto" (or None), the one saved next to the images. In a Comic Files series folder, the series' cover and Mihon's "details.json" are saved next to it (see "save_series_extras").
     """
     image_paths = sorted(
         get_chapter_image_paths(folder),
@@ -1829,7 +1904,9 @@ def save_folder_as_cbz(
     if not image_paths:
         return None
 
-    cbz_path = f"{folder.rstrip(os.sep)}.cbz"
+    cbz_path = comic_file or f"{folder.rstrip(os.sep)}.cbz"
+    os.makedirs(os.path.dirname(os.path.abspath(cbz_path)), exist_ok=True)
+    series_info = read_info_file(folder, SERIES_INFO_FILE_NAME, needs_images=False)
     # Written to a temporary file first, so a half-written comic file is never left behind.
     try:
         with zipfile.ZipFile(f"{cbz_path}.tmp", "w", zipfile.ZIP_STORED) as cbz:
@@ -1848,7 +1925,12 @@ def save_folder_as_cbz(
             if reading_direction in (None, "auto"):
                 reading_direction = read_saved_reading_direction(folder)
             comic_info = get_comic_info(
-                len(image_paths), reading_direction, one_image_at_a_time
+                len(image_paths),
+                reading_direction,
+                one_image_at_a_time,
+                chapter_name=os.path.basename(os.path.normpath(folder)),
+                series_name=get_series_name(cbz_path),
+                series_info=series_info,
             )
             if comic_info:
                 cbz.writestr("ComicInfo.xml", comic_info)
@@ -1857,9 +1939,38 @@ def save_folder_as_cbz(
             os.remove(f"{cbz_path}.tmp")
         raise
     os.replace(f"{cbz_path}.tmp", cbz_path)
+    if get_series_name(cbz_path):
+        save_series_extras(os.path.dirname(cbz_path), folder, series_info)
 
     print(f"Saved a comic file to read in comic reader apps: {cbz_path}")
     return cbz_path
+
+
+def copy_series_cover(from_folder, to_folder):
+    """
+    Copy the series' cover ("cover.jpg") from "from_folder" to "to_folder", if it's there and the copy is missing or older.
+    """
+    cover = os.path.join(from_folder, SERIES_COVER_NAME)
+    copy = os.path.join(to_folder, SERIES_COVER_NAME)
+    if not os.path.isfile(cover) or os.path.normpath(cover) == os.path.normpath(copy):
+        return
+    if os.path.isfile(copy) and os.path.getmtime(copy) >= os.path.getmtime(cover):
+        return
+    os.makedirs(to_folder, exist_ok=True)
+    shutil.copy2(cover, copy)
+
+
+def save_series_extras(series_folder, chapter_folder, series_info):
+    """
+    Next to a series' comic files ("series_folder", in a Comic Files folder): the series' cover ("cover.jpg" in the folder the chapter is in, from the MangaDex download, passed on by every step) for Komga and Mihon, and Mihon's "details.json" from what MangaDex says about the series. Only what's there; an older cover is replaced.
+    """
+    copy_series_cover(os.path.dirname(os.path.normpath(chapter_folder)), series_folder)
+    details = get_mihon_details(series_info)
+    if details:
+        with open(
+            os.path.join(series_folder, MIHON_DETAILS_FILE_NAME), "w", encoding="utf-8"
+        ) as file:
+            json.dump(details, file, ensure_ascii=False, indent=2)
 
 
 def get_chapter_image_paths(folder):
@@ -1893,12 +2004,12 @@ def is_comic_file_newer_than(comic_file, folder):
     return newest_image is None or os.path.getmtime(comic_file) >= newest_image
 
 
-def is_comic_file_up_to_date(chapter_folder):
+def is_comic_file_up_to_date(chapter_folder, comic_file=None):
     """
-    True if the chapter's comic file ("<chapter>.cbz" next to it) was made after its images were saved. Only images count: an info file saved next to them afterwards (e.g. "upscale-info.json") doesn't make it old.
+    True if the chapter's comic file ("comic_file", see "get_comic_file_path"; "<chapter>.cbz" next to it when not given) was made after its images were saved. Only images count: an info file saved next to them afterwards (e.g. "upscale-info.json") doesn't make it old.
     """
     return is_comic_file_newer_than(
-        f"{chapter_folder.rstrip(os.sep)}.cbz", chapter_folder
+        comic_file or f"{chapter_folder.rstrip(os.sep)}.cbz", chapter_folder
     )
 
 
@@ -1910,6 +2021,7 @@ CHAPTER_INFO_FILE_NAMES = (
     TRANSLATE_INFO_FILE_NAME,
     READING_DIRECTION_FILE_NAME,
     DOWNLOAD_INFO_FILE_NAME,
+    SERIES_INFO_FILE_NAME,
 )
 
 
@@ -1957,7 +2069,7 @@ def write_info_file(folder, file_name, info):
 
 def delete_images_kept_in_comic_file(chapter_folder, comic_file=None):
     """
-    With "Keep only the comic files": delete a chapter's images (and the info files Panelyze saved next to them) once its comic file is made: "<chapter>.cbz" next to it, or "comic_file" (a Pipeline's last step made it from this chapter). Only images and those files: anything else in the folder (it can be picked) is kept, and so is the folder then. Nothing is deleted when there's no comic file.
+    With "Keep only the comic files": delete a chapter's images (and the info files Panelyze saved next to them) once its comic file is made: "comic_file" (in its tab's Comic Files folder, see "get_comic_file_path", or a Pipeline's last step's, made from this chapter), or "<chapter>.cbz" next to it when not given. Only images and those files: anything else in the folder (it can be picked) is kept, and so is the folder then. Nothing is deleted when there's no comic file.
     """
     comic_file = comic_file or f"{chapter_folder.rstrip(os.sep)}.cbz"
     if not os.path.isfile(comic_file) or not os.path.isdir(chapter_folder):
@@ -1990,52 +2102,147 @@ def read_saved_reading_direction(folder):
         return file.read().strip()
 
 
-def get_comic_files_zip_path(comic_files):
-    """
-    Where "zip_comic_files" saves them: "<series>.zip" next to the folder they're all in (e.g. "Upscaled Images/Shachou to Sake to Hoshi.zip").
-    """
-    folder = os.path.commonpath([os.path.dirname(path) for path in comic_files])
-    return f"{folder.rstrip(os.sep)}.zip"
+# The volume, chapter number and title in a MangaDex chapter folder's name: "Vol. 1 Ch. 3 - Title", "Ch. 3.5 - Extras", "Vol. 1 Ch. 3" (see "CHAPTER_FOLDER_NAME_WITH_TITLE" in download_from_mangadex.py).
+CHAPTER_FOLDER_NAME_PARTS = re.compile(
+    r"^(?:Vol\. (\S+) )?Ch\. (\S+?)(?: -(?: (.*))?)?$"
+)
 
 
-def zip_comic_files(comic_files, zip_path, report=None, cancel_event=None):
+def get_chapter_name_parts(chapter_name):
     """
-    Saves "comic_files" in one zip ("zip_path"), to move a whole series in one file. Stored, not compressed: a .cbz is already a zip of images, so compressing again would only take longer. Written to a temporary file first (like "save_folder_as_cbz"), so a half-written zip is never left behind, also when it's cancelled ("cancel_event" set: raises "DownloadCancelled"). "report(done, total)" after each file.
+    The volume, chapter number and title in a chapter folder's name (see "CHAPTER_FOLDER_NAME_PARTS"), each None when it isn't there, or for the volume and number when they aren't numbers ("Ch. None"). All None for a name it doesn't understand (e.g. "Oneshot - Title", a web page's title).
     """
-    folder = os.path.commonpath([os.path.dirname(path) for path in comic_files])
-    temporary_path = f"{zip_path}.tmp"
-    try:
-        with zipfile.ZipFile(temporary_path, "w", zipfile.ZIP_STORED) as zip_file:
-            for number, path in enumerate(comic_files, start=1):
-                if cancel_event and cancel_event.is_set():
-                    raise DownloadCancelled("Zipping stopped. No zip was saved.")
-                zip_file.write(path, os.path.relpath(path, folder))
-                if report:
-                    report(number, len(comic_files))
-    except BaseException:
-        if os.path.exists(temporary_path):
-            os.remove(temporary_path)
-        raise
-    os.replace(temporary_path, zip_path)
-    return zip_path
+    match = CHAPTER_FOLDER_NAME_PARTS.match(chapter_name or "")
+    if not match:
+        return None, None, None
+    volume, number, title = match.groups()
+    return (
+        volume if volume and volume.isdigit() else None,
+        number if is_valid_number(number) else None,
+        (title or "").strip() or None,
+    )
 
 
-def get_comic_info(image_count, reading_direction, one_image_at_a_time):
+def get_series_fields(series_info):
     """
-    The "ComicInfo.xml" for a comic file, or None if it has nothing to say. Manga (and 4-koma) is marked right to left, so pages turn the right way. With "one_image_at_a_time" (panels), every image is marked as a two-page spread, so apps in two-page view still show one panel at a time instead of putting two narrow panels side by side.
+    The "ComicInfo.xml" fields from what MangaDex says about the series ("series-info.json", its whole answer): the full title, the English title, the description (English, else the first), the authors, artists, genres, themes (as tags), year and link. Only what's there.
     """
-    parts = []
-    if reading_direction in ("rtl", "4koma"):
-        parts.append("<Manga>YesAndRightToLeft</Manga>")
-    if one_image_at_a_time:
-        pages = "".join(
-            f'<Page Image="{number}" DoublePage="true"/>'
-            for number in range(image_count)
-        )
-        parts.append(f"<Pages>{pages}</Pages>")
-    if not parts:
+    data = (series_info or {}).get("data") if isinstance(series_info, dict) else None
+    if not isinstance(data, dict):
+        return {}
+    attributes = data.get("attributes") or {}
+
+    def first(texts):
+        texts = texts if isinstance(texts, dict) else {}
+        return texts.get("en") or next(iter(texts.values()), None)
+
+    def names(kind):
+        found = [
+            (relationship.get("attributes") or {}).get("name")
+            for relationship in data.get("relationships") or []
+            if relationship.get("type") == kind
+        ]
+        return ", ".join(dict.fromkeys(name for name in found if name))
+
+    def tags(group):
+        found = [
+            first((tag.get("attributes") or {}).get("name"))
+            for tag in attributes.get("tags") or []
+            if (tag.get("attributes") or {}).get("group") == group
+        ]
+        return ", ".join(name for name in found if name)
+
+    title = next(iter((attributes.get("title") or {}).values()), None)
+    english_title = next(
+        (
+            alt_title["en"]
+            for alt_title in attributes.get("altTitles") or []
+            if isinstance(alt_title, dict) and alt_title.get("en")
+        ),
+        None,
+    )
+    return {
+        "Series": title,
+        "LocalizedSeries": english_title if english_title != title else None,
+        "Summary": first(attributes.get("description")),
+        "Writer": names("author"),
+        "Penciller": names("artist"),
+        "Genre": tags("genre"),
+        "Tags": tags("theme"),
+        "Year": attributes.get("year"),
+        "Web": f"https://mangadex.org/title/{data['id']}" if data.get("id") else None,
+    }
+
+
+def get_mihon_details(series_info):
+    """
+    Mihon's "details.json" for a series (its title, author, artist, description, genres and status), from what MangaDex says about it (see "get_series_fields"). None without it.
+    """
+    fields = get_series_fields(series_info)
+    if not fields.get("Series"):
         return None
-    return f'<?xml version="1.0" encoding="utf-8"?>\n<ComicInfo>{"".join(parts)}</ComicInfo>\n'
+    status = (series_info["data"].get("attributes") or {}).get("status")
+    return {
+        "title": fields["Series"],
+        "author": fields["Writer"],
+        "artist": fields["Penciller"],
+        "description": fields["Summary"] or "",
+        "genre": [genre for genre in (fields["Genre"] or "").split(", ") if genre],
+        # Mihon's numbers: 0 unknown, 1 ongoing, 2 completed, 5 cancelled, 6 on hiatus.
+        "status": {
+            "ongoing": "1",
+            "completed": "2",
+            "cancelled": "5",
+            "hiatus": "6",
+        }.get(str(status), "0"),
+    }
+
+
+def get_comic_info(
+    image_count,
+    reading_direction,
+    one_image_at_a_time,
+    chapter_name=None,
+    series_name=None,
+    series_info=None,
+):
+    """
+    The "ComicInfo.xml" for a comic file, or None if it has nothing to say. Reader apps that read it (Kavita, Komga) show the series, volume, chapter number and title from it ("chapter_name": the chapter folder's name, see "get_chapter_name_parts"; "series_name": its series folder), and with "series_info" (what MangaDex says, see "get_series_fields") the full title, description, authors, genres and tags. Panels only uses the file's name. Manga (and 4-koma) is marked right to left, so pages turn the right way. With "one_image_at_a_time" (panels), every image is marked as a two-page spread, so apps in two-page view still show one panel at a time instead of putting two narrow panels side by side.
+    """
+    volume, number, title = get_chapter_name_parts(chapter_name)
+    series_fields = get_series_fields(series_info)
+    fields = {
+        "Series": series_fields.get("Series") or series_name,
+        "LocalizedSeries": series_fields.get("LocalizedSeries"),
+        "Volume": volume,
+        "Number": number,
+        "Title": title,
+        **{
+            name: series_fields.get(name)
+            for name in (
+                "Summary",
+                "Writer",
+                "Penciller",
+                "Genre",
+                "Tags",
+                "Year",
+                "Web",
+            )
+        },
+    }
+    root = ElementTree.Element("ComicInfo")
+    for name, value in fields.items():
+        if value:
+            ElementTree.SubElement(root, name).text = str(value)
+    if reading_direction in ("rtl", "4koma"):
+        ElementTree.SubElement(root, "Manga").text = "YesAndRightToLeft"
+    if one_image_at_a_time:
+        pages = ElementTree.SubElement(root, "Pages")
+        for index in range(image_count):
+            ElementTree.SubElement(pages, "Page", Image=str(index), DoublePage="true")
+    if not len(root):
+        return None
+    return f'<?xml version="1.0" encoding="utf-8"?>\n{ElementTree.tostring(root, encoding="unicode")}\n'
 
 
 def get_small_comic_file_image(image_path):

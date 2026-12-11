@@ -14,7 +14,10 @@ from panelyze.default_settings import (
     can_pick_output_folders,
     get_output_directory,
 )
-from panelyze.gui_classes.JobView import offer_to_zip_comic_files
+from panelyze.gui_classes.JobView import (
+    get_comic_files_folder_to_open,
+    get_comic_files_text,
+)
 from panelyze.gui_classes.MangaDexDownloaderView import (
     check_chapter_range_fits_link,
     get_chapter_folders,
@@ -54,7 +57,9 @@ from panelyze.utils import (
     COMIC_FILE_EXTENSIONS,
     IMAGE_EXTENSIONS,
     DownloadCancelled,
+    COMIC_FILES_FOLDER_NAME,
     delete_images_kept_in_comic_file,
+    get_comic_files_folder,
     reset_cancel_button,
     set_cancel_click,
     add_line_to_terminal_output_list_view,
@@ -224,6 +229,7 @@ def get_next_step_input_directory(step, step_input_directory, step_output_direct
             os.path.join(step_output_directory, name)
             for name in os.listdir(step_output_directory)
             if os.path.isdir(os.path.join(step_output_directory, name))
+            and name != COMIC_FILES_FOLDER_NAME
         ]
         return series_folders[0] if len(series_folders) == 1 else step_output_directory
 
@@ -914,7 +920,7 @@ class PipelineView(ft.Container):
         run_chapter_names = None
         # What the Download step's downloader returned (see "get_downloaded_input").
         self.download_summary = None
-        # The comic files the Download step made (when no later step makes them), for "Zip the comic files".
+        # The comic files the Download step made (when no later step makes them), named in the finished line.
         self.download_comic_files = []
         # The step that makes the comic files to read: the last image step, or the Download step when there's none.
         comic_file_step = next(
@@ -1032,13 +1038,17 @@ class PipelineView(ft.Container):
             f"Time: {' · '.join(step_durations)} · total {total_time}"
         )
         self.show_progress_message(
-            f"Pipeline finished in {total_time}! Everything was saved to {self.output_directory}"
+            f"Pipeline finished in {total_time}! Everything was saved to {self.output_directory}{get_comic_files_text(comic_files, self.output_directory)}"
         )
-        offer_to_zip_comic_files(self.parent_gui, comic_files)
         open_directory(self.output_directory)
-        # Opened last, so it's the window in front.
+        # Opened last, so it's the window in front: the videos, or the last step's images, or the comic files when only they are kept.
         open_directory(
-            get_final_step_folder(step, step_input_directory, step_output_directory)
+            (
+                step != "Images to Video"
+                and storage_keeps_only_comic_files(self.parent_gui.page.client_storage)
+                and get_comic_files_folder_to_open(comic_files)
+            )
+            or get_final_step_folder(step, step_input_directory, step_output_directory)
         )
 
     def delete_images_kept_in_comic_files(self, finished_steps):
@@ -1058,16 +1068,19 @@ class PipelineView(ft.Container):
                 self.parent_gui, STEP_VIEW_NAMES[step]
             ).get_unfinished_chapters()
         }
-        # This run's folder (e.g. "4-upscaled-images/One Piece"): the comic files in it, and its own one next to it (made from images right in it: a single chapter).
+        # This run's folder (e.g. "4-upscaled-images/One Piece"): the comic files in its Comic Files folder ("4-upscaled-images/Comic Files/One Piece"), and its own one next to that (made from images right in it: a single chapter).
         run_folder = get_next_step_input_directory(
             last_step, last_input_directory, last_output_directory
         ).rstrip(os.sep)
+        comic_files_folder = get_comic_files_folder(run_folder, last_output_directory)
+        if not comic_files_folder:
+            return
         comic_files = [
             path
-            for path in [f"{run_folder}.cbz"]
+            for path in [f"{comic_files_folder}.cbz"]
             + [
                 os.path.join(directory, name)
-                for directory, _, names in os.walk(run_folder)
+                for directory, _, names in os.walk(comic_files_folder)
                 for name in names
                 if name.lower().endswith(".cbz")
             ]
@@ -1076,7 +1089,14 @@ class PipelineView(ft.Container):
         ]
         downloaded = finished_steps[0][0] == "Download"
         for comic_file in comic_files:
-            chapter_folder = comic_file[: -len(".cbz")]
+            # The chapter it was made from: the same path in the last step's folder as in its Comic Files folder.
+            chapter_folder = os.path.join(
+                last_output_directory,
+                os.path.relpath(
+                    comic_file[: -len(".cbz")],
+                    os.path.join(last_output_directory, COMIC_FILES_FOLDER_NAME),
+                ),
+            )
             # From the last step back to the downloaded pages: each step saved a chapter at the same path inside its folder as the chapter it read (see "get_relative_output_path").
             for _, step_input_directory, step_output_directory in reversed(image_steps):
                 delete_images_kept_in_comic_file(chapter_folder, comic_file)
@@ -1235,10 +1255,12 @@ class PipelineView(ft.Container):
                         storage.get("save_as_cbz"),
                         keep_only_comic_files=self.download_is_last_step
                         and storage_keeps_only_comic_files(storage),
+                        output_folder=step_output_directory,
                     )
                     # This run's chapters (new or already there), when the downloader says: not older ones left in the series folder.
                     self.download_comic_files = get_comic_files_of(
-                        getattr(summary, "folders", None) or chapter_folders
+                        getattr(summary, "folders", None) or chapter_folders,
+                        step_output_directory,
                     )
                     # E.g. downloaded with comic files off, then run again with them on.
                     if made and result.startswith(

@@ -74,6 +74,7 @@ def get_translate_settings(storage):
 
 class TranslateView(JobView):
     gpu_job = "translate"
+    passes_series_info = True
     submit_text = "Translate"
     loading_text = "Translating..."
     finished_text = "Translation finished!"

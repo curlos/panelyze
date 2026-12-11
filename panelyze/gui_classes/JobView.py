@@ -1,6 +1,6 @@
 import errno
 import os
-import threading
+import shutil
 import traceback
 import flet as ft
 from panelyze.gui_classes import Nord
@@ -11,10 +11,11 @@ from panelyze.gui_classes.PickInputAndOutputDirectories import (
 )
 from panelyze.utils import (
     get_error_text,
-    get_comic_files_zip_path,
-    reveal_in_file_manager,
-    zip_comic_files,
     DownloadCancelled,
+    SERIES_INFO_FILE_NAME,
+    copy_series_cover,
+    get_comic_file_path,
+    move_old_comic_file,
     NotEnoughSpace,
     delete_images_kept_in_comic_file,
     get_newest_image_time,
@@ -70,6 +71,8 @@ class JobView(ft.Container):
     # Said for a chapter that was already done and kept, e.g. "Already split into panels (kept)", and in the finished line ("2 of 5 chapters were already split (kept)").
     kept_text = "Already done (kept)"
     kept_words = "already done"
+    # Makes images (Pages to Panels, Upscale, Translate): what MangaDex says about the series ("series-info.json") goes along with each chapter, and the series' cover with its series folder, so the comic files made from them (now, or by a later tab) have them (see "pass_on_series_info").
+    passes_series_info = False
     # Its job in "gpu_detection.JOB_BENCHMARKS" ("panels", "upscale", ...), for the question about the GPU PyTorch; None for a job that never uses PyTorch.
     gpu_job: str | None = None
 
@@ -100,8 +103,10 @@ class JobView(ft.Container):
         # How many comic files this run made, and how many of them were for chapters that were already done (e.g. images made with comic files off, then the job run again with them on).
         self.comic_files_made = 0
         self.kept_chapters_with_new_comic_files = 0
-        # This run's comic files (made now or already up to date), for "Zip the comic files".
+        # This run's comic files (made now or already up to date), named in the finished line, and their folder opened (see "get_comic_files_text").
         self.run_comic_files = []
+        # The output folder of the job running, where its Comic Files folder is (see "get_comic_file_path").
+        self.output_directory = None
         # Set by the Pipeline: no comic file in this step (a later step makes the one to read), and no images deleted after it (the later steps need them; the Pipeline cleans up when it finishes).
         self.skip_comic_file = False
         self.keep_images = False
@@ -129,19 +134,35 @@ class JobView(ft.Container):
 
     def save_comic_file(self, folder, delete_images=True, **options):
         """
-        Save a chapter's images ("folder") as a comic file next to it, if comic files are picked in Settings. Not again when its comic file is already newer than its images (e.g. a chapter that was kept). With "Keep only the comic files", its images are deleted then (unless "delete_images" is False: e.g. one failed, so the chapter is done again next time).
+        Save a chapter's images ("folder") as a comic file in the output's Comic Files folder (see "get_comic_file_path"), if comic files are picked in Settings. Not again when its comic file is already newer than its images (e.g. a chapter that was kept; one made before spec 61, next to the chapter, is moved there first). With "Keep only the comic files", its images are deleted then (unless "delete_images" is False: e.g. one failed, so the chapter is done again next time).
         """
         size = self.parent_gui.page.client_storage.get("save_as_cbz")
         if not size or self.skip_comic_file:
             return
-        if not is_comic_file_up_to_date(folder):
-            save_folder_as_cbz(folder, size=size, **options)
+        comic_file = get_comic_file_path(folder, self.output_directory)
+        move_old_comic_file(folder, comic_file)
+        if not is_comic_file_up_to_date(folder, comic_file):
+            save_folder_as_cbz(folder, size=size, comic_file=comic_file, **options)
             self.comic_files_made += 1
-        comic_file = f"{folder.rstrip(os.sep)}.cbz"
         if os.path.isfile(comic_file):
             self.run_comic_files.append(comic_file)
         if delete_images and self.deletes_images_after_comic_file():
-            delete_images_kept_in_comic_file(folder)
+            delete_images_kept_in_comic_file(folder, comic_file)
+
+    def pass_on_series_info(self, image_folder, output_folder):
+        """
+        Before a chapter is worked on: what MangaDex says about its series ("series-info.json" next to its images) goes next to what's made from it ("output_folder"), and the series' cover ("cover.jpg" in the folder it's in) next to that, so the comic files made from them, now or by a later tab, have them.
+        """
+        series_info = os.path.join(image_folder, SERIES_INFO_FILE_NAME)
+        if os.path.isfile(series_info):
+            os.makedirs(output_folder, exist_ok=True)
+            shutil.copy2(
+                series_info, os.path.join(output_folder, SERIES_INFO_FILE_NAME)
+            )
+        copy_series_cover(
+            os.path.dirname(os.path.normpath(image_folder)),
+            os.path.dirname(os.path.normpath(output_folder)),
+        )
 
     def is_kept_as_comic_file(self, image_folder, naming_folder, output_directory):
         """
@@ -156,11 +177,11 @@ class JobView(ft.Container):
         output_folder = self.get_output_folder(
             output_directory, get_relative_output_path(image_folder, naming_folder)
         )
+        comic_file = get_comic_file_path(output_folder, output_directory)
+        move_old_comic_file(output_folder, comic_file)
         return get_newest_image_time(
             output_folder
-        ) is None and is_comic_file_newer_than(
-            f"{output_folder.rstrip(os.sep)}.cbz", image_folder
-        )
+        ) is None and is_comic_file_newer_than(comic_file, image_folder)
 
     def get_unfinished_chapters(self):
         """
@@ -195,8 +216,15 @@ class JobView(ft.Container):
         self.fill_in_next_tab_input(input_directory, output_directory, only_folders)
 
         if self.open_output_directory_when_finished:
+            # The images, or the comic files when only they are kept (the finished line says where they are).
             open_directory(
-                self.get_folder_to_open(input_directory, output_directory, only_folders)
+                (
+                    self.deletes_images_after_comic_file()
+                    and get_comic_files_folder_to_open(self.run_comic_files)
+                )
+                or self.get_folder_to_open(
+                    input_directory, output_directory, only_folders
+                )
             )
 
     def get_folder_to_open(self, input_directory, output_directory, only_folders=()):
@@ -299,6 +327,7 @@ class JobView(ft.Container):
         self.comic_files_made = 0
         self.kept_chapters_with_new_comic_files = 0
         self.run_comic_files = []
+        self.output_directory = output_directory
         # How many chapters were worked on (not kept, and with images), and the last chapter's error.
         tried_chapters = 0
         last_error = None
@@ -337,13 +366,15 @@ class JobView(ft.Container):
                 ):
                     print(f"{self.kept_text}: {chapter_name}")
                     self.kept_chapters.append(chapter_name)
-                    # Its comic file is part of this run's chapters, for "Zip the comic files".
+                    # Its comic file is part of this run's chapters, for the finished line.
                     self.run_comic_files.append(
-                        self.get_output_folder(
+                        get_comic_file_path(
+                            self.get_output_folder(
+                                output_directory,
+                                get_relative_output_path(image_folder, naming_folder),
+                            ),
                             output_directory,
-                            get_relative_output_path(image_folder, naming_folder),
-                        ).rstrip(os.sep)
-                        + ".cbz"
+                        )
                     )
                     report_progress(detail=self.kept_text)
                     continue
@@ -351,6 +382,14 @@ class JobView(ft.Container):
                 kept_before = len(self.kept_chapters)
                 comic_files_before = self.comic_files_made
                 try:
+                    if self.passes_series_info:
+                        self.pass_on_series_info(
+                            image_folder,
+                            self.get_output_folder(
+                                output_directory,
+                                get_relative_output_path(image_folder, naming_folder),
+                            ),
+                        )
                     self.process_image_folder(
                         image_folder, readable_images, naming_folder, output_directory
                     )
@@ -406,8 +445,8 @@ class JobView(ft.Container):
                 else ""
             )
             finished_text += f" Skipped {pluralize(len(skipped_images), 'image')} that can't be read ({names})."
+        finished_text += get_comic_files_text(self.run_comic_files, output_directory)
         terminal_output.hide_loading_text(finished_text)
-        offer_to_zip_comic_files(self.parent_gui, self.run_comic_files)
         return True
 
     def get_finished_text(self, chapter_count):
@@ -448,67 +487,32 @@ class JobView(ft.Container):
         raise NotImplementedError
 
 
-def offer_to_zip_comic_files(parent_gui, comic_files):
+def get_comic_files_folder_to_open(comic_files):
     """
-    After a job (any tab, or the Pipeline) that has two or more comic files: a "Zip the comic files" button next to the finished line, to move them in one file. Only when clicked (a second zip of the .cbz files is about as big as they are).
+    The folder of a run's comic files (the series' folder in a Comic Files folder, or the folder they share), to open when it's done. None if it has none.
     """
-    # Only the ones that are there (e.g. a kept chapter has none when comic files are off).
+    folders = {os.path.dirname(path) for path in comic_files if os.path.isfile(path)}
+    if not folders:
+        return None
+    try:
+        return os.path.commonpath(sorted(folders))
+    except ValueError:
+        # On different drives (Windows).
+        return None
+
+
+def get_comic_files_text(comic_files, output_directory):
+    """
+    For the finished line: how many comic files the run has and where, e.g. " · 12 comic files in Comic Files/Shachou to Sake to Hoshi" (from "output_directory"). Nothing without any.
+    """
     comic_files = [path for path in dict.fromkeys(comic_files) if os.path.isfile(path)]
-    if len(comic_files) < 2:
-        return
-    parent_gui.terminal_output.progress_panel.show_action(
-        "Zip the comic files",
-        lambda: parent_gui.page.run_thread(
-            zip_run_comic_files, parent_gui, comic_files
-        ),
-    )
-
-
-def zip_run_comic_files(parent_gui, comic_files):
-    """
-    Saves this run's comic files in one zip next to their series folder (see "zip_comic_files"), with progress and Cancel, and opens its folder with it selected.
-    """
-    # Checked again: some may have been deleted or moved since the button was shown.
-    comic_files = [path for path in comic_files if os.path.isfile(path)]
-    if not comic_files:
-        return
-    # Counts as a job, so no other job starts while it zips (they share the progress panel).
-    if not parent_gui.try_to_start_job("Zip the comic files"):
-        return
+    folder = get_comic_files_folder_to_open(comic_files)
+    if not folder:
+        return ""
     try:
-        zip_comic_files_with_progress(parent_gui, comic_files)
-    finally:
-        parent_gui.set_job_running(False)
-
-
-def zip_comic_files_with_progress(parent_gui, comic_files):
-    terminal_output = parent_gui.terminal_output
-    zip_path = get_comic_files_zip_path(comic_files)
-    cancel_event = threading.Event()
-    terminal_output.show_loading_text("Zipping the comic files...")
-    terminal_output.progress_panel.show_cancel(cancel_event.set)
-    try:
-        zip_comic_files(
-            comic_files,
-            zip_path,
-            report=lambda done, total: report_progress(
-                detail=f"{done:,} of {pluralize(total, 'comic file')}"
-            ),
-            cancel_event=cancel_event,
-        )
-    except DownloadCancelled as cancelled:
-        terminal_output.hide_loading_text(str(cancelled), success=False, cancelled=True)
-        return
-    except Exception as error:
-        write_to_log_file_only(traceback.format_exc())
-        terminal_output.hide_loading_text(
-            "Couldn't zip the comic files.", success=False
-        )
-        terminal_output.update_terminal_with_error_message(
-            f"ERROR: {get_error_text(error)}"
-        )
-        return
-    terminal_output.hide_loading_text(
-        f"Zipped {pluralize(len(comic_files), 'comic file')} into {os.path.basename(zip_path)}"
-    )
-    reveal_in_file_manager(zip_path)
+        where = os.path.relpath(folder, output_directory)
+    except ValueError:
+        where = folder
+    if where == "." or where.startswith(".."):
+        where = folder
+    return f" · {pluralize(len(comic_files), 'comic file')} in {where.replace(os.sep, '/')}"

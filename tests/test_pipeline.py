@@ -180,9 +180,14 @@ def test_a_series_cover_is_not_an_item_but_a_single_chapter_is(tmp_path):
 
     # Only images and an empty folder: the images are the item.
     alone = tmp_path / "Alone"
-    save_image(str(alone / "cover.jpg"))
+    save_image(str(alone / "01.jpg"))
     (alone / "empty").mkdir()
     assert [folder for folder, _ in get_image_folders(str(alone))] == [str(alone)]
+
+    # Only a series cover (its chapters were kept only as comic files): nothing to do.
+    only_cover = tmp_path / "Only cover"
+    save_image(str(only_cover / "cover.jpg"))
+    assert list(get_image_folders(str(only_cover))) == []
 
 
 def test_each_step_reads_the_folder_the_step_before_it_saved_to(tmp_path, monkeypatch):
@@ -756,6 +761,11 @@ def test_after_a_download_the_next_steps_start_from_the_series_folder(tmp_path):
     assert get_next_step_input_directory("Download", "", str(downloads)) == str(
         downloads / "Shachou to Sake to Hoshi"
     )
+    # Its comic files (from an earlier run) aren't a second series.
+    (downloads / "Comic Files" / "Shachou to Sake to Hoshi").mkdir(parents=True)
+    assert get_next_step_input_directory("Download", "", str(downloads)) == str(
+        downloads / "Shachou to Sake to Hoshi"
+    )
 
     # A MangaDex list of several series: the whole folder.
     (downloads / "Bleach").mkdir()
@@ -1095,7 +1105,7 @@ def test_the_download_step_keeps_what_earlier_runs_downloaded(
     assert earlier.exists()
 
 
-def test_a_download_only_pipeline_makes_the_comic_files_and_offers_the_zip(
+def test_a_download_only_pipeline_makes_the_comic_files_in_comic_files(
     make_gui, tmp_path, monkeypatch
 ):
     from tests.fake_gui import fake_event
@@ -1126,9 +1136,9 @@ def test_a_download_only_pipeline_makes_the_comic_files_and_offers_the_zip(
 
     pipeline.handle_run_pipeline(fake_event())
 
-    assert (series / "Ch 3.cbz").exists() and (series / "Ch 4.cbz").exists()
-    panel = gui.terminal_output.progress_panel
-    assert panel.action_button.text == "Zip the comic files"
+    comic_files = tmp_path / "out" / "1-downloads" / "Comic Files" / "Shachou"
+    assert (comic_files / "Ch 3.cbz").exists() and (comic_files / "Ch 4.cbz").exists()
+    assert not (series / "Ch 3.cbz").exists()
 
 
 @pytest.mark.parametrize("download_is_last_step", [True, False])
@@ -1161,7 +1171,8 @@ def test_keep_only_comic_files_keeps_the_downloads_a_later_step_needs(
         "Download", None, str(tmp_path / "out" / "1-downloads"), makes_comic_files=True
     )
 
-    assert (series / "Ch 3.cbz").exists()
+    comic_files = tmp_path / "out" / "1-downloads" / "Comic Files" / "Shachou"
+    assert (comic_files / "Ch 3.cbz").exists()
     assert (series / "Ch 3" / "001.png").exists() != download_is_last_step
 
 
@@ -1191,11 +1202,13 @@ def test_the_download_step_makes_no_comic_files_for_the_whole_downloads_folder(
 
     pipeline.run_step("Download", None, str(downloads), makes_comic_files=True)
 
-    assert not (downloads / "Shachou" / "Ch 1.cbz").exists()
+    assert list(downloads.rglob("*.cbz")) == []
     assert pipeline.download_comic_files == []
 
 
-def test_the_zip_holds_only_this_run_s_chapters(make_gui, tmp_path, monkeypatch):
+def test_the_download_step_lists_only_this_run_s_comic_files(
+    make_gui, tmp_path, monkeypatch
+):
     from panelyze.gui_classes import MangaDexDownloaderView
     from panelyze.utils import DownloadSummary
 
@@ -1221,26 +1234,9 @@ def test_the_zip_holds_only_this_run_s_chapters(make_gui, tmp_path, monkeypatch)
         "Download", None, str(tmp_path / "out" / "1-downloads"), makes_comic_files=True
     )
 
-    assert pipeline.download_comic_files == [str(series / "Ch 2") + ".cbz"]
-
-
-def test_the_zip_is_offered_only_for_comic_files_that_are_there(make_gui, tmp_path):
-    from panelyze.gui_classes.JobView import offer_to_zip_comic_files
-
-    gui = make_gui()
-    panel = gui.terminal_output.progress_panel
-    # E.g. two kept chapters with comic files off: no comic files to zip.
-    offer_to_zip_comic_files(
-        gui, [str(tmp_path / "Ch 1.cbz"), str(tmp_path / "Ch 2.cbz")]
-    )
-    assert panel.action is None
-
-    for name in ("Ch 1.cbz", "Ch 2.cbz"):
-        (tmp_path / name).write_bytes(b"zip")
-    offer_to_zip_comic_files(
-        gui, [str(tmp_path / "Ch 1.cbz"), str(tmp_path / "Ch 2.cbz")]
-    )
-    assert panel.action_button.text == "Zip the comic files"
+    assert pipeline.download_comic_files == [
+        str(tmp_path / "out" / "1-downloads" / "Comic Files" / "Shachou" / "Ch 2.cbz")
+    ]
 
 
 def test_the_step_list_says_how_many_chapters_were_already_done(make_gui):
