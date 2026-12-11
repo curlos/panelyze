@@ -2145,6 +2145,9 @@ def test_the_model_is_picked_from_a_list_with_no_box_to_type_in(monkeypatch):
             ["gemini-3.8-flash", "gemini-3.6-flash"] if api_key else []
         ),
     )
+    # No key in a ".env" file or the environment either.
+    monkeypatch.setattr(translate, "utils_load_dotenv", lambda: None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     page = FakePage()
     page.client_storage.set("translate_engine", "gemini")
     settings = SettingsTranslate.SettingsTranslate(page)
