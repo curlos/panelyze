@@ -95,7 +95,8 @@ class DrawBoxCoords:
         image_width, image_height = base_pil_image.size
         figure = plt.figure(figsize=(image_width / dpi, image_height / dpi), dpi=dpi)
         subplot = figure.add_axes((0, 0, 1, 1))
-        subplot.imshow(base_pil_image)
+        # As a color image: matplotlib draws a black-and-white page (most manga scans) in its own colors instead, yellow and dark purple.
+        subplot.imshow(base_pil_image.convert("RGB"))
         subplot.axis("off")
 
         for box_coords in box_coords_matrix:

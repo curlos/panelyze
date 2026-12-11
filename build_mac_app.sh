@@ -113,6 +113,7 @@ mkdir -p "$PACK_DIR"
         --pyinstaller-build-args=--collect-all=coremltools \
         --pyinstaller-build-args=--collect-all=anthropic \
         --pyinstaller-build-args=--collect-all=openai \
+        --pyinstaller-build-args=--collect-all=keyring \
         --pyinstaller-build-args=--hidden-import=magi_model.modelling_magiv2 \
         --pyinstaller-build-args=--exclude-module=flet_web \
         --yes

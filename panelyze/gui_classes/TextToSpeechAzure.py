@@ -1,5 +1,6 @@
 import threading
 import flet as ft
+from panelyze import api_keys
 from panelyze.gui_classes import Nord
 from panelyze.gui_classes.WrappingCheckbox import WrappingCheckbox
 from panelyze.TextToSpeech import (
@@ -79,12 +80,25 @@ class TextToSpeechAzure(SettingsBase):
             "Voice Pitch", VOICE_PITCH_OPTIONS, "azure_voice_pitch", "medium"
         )
 
+        # Kept in the system's password store, not the settings file (see "api_keys.py"). Only read once Azure is picked.
+        self.azure_key_textfield = ft.TextField(
+            border_radius=0,
+            label="Azure Subscription Key",
+            border_color=Nord.BLUE,
+            password=True,
+            can_reveal_password=True,
+            on_change=lambda e: api_keys.remember_api_key(
+                "azure", (e.data or "").strip()
+            ),
+            on_blur=lambda e: self.save_azure_key(),
+            on_submit=lambda e: self.save_azure_key(),
+        )
+        if self.get_setting_value("tts_engine") == "azure":
+            self.azure_key_textfield.value = api_keys.read_saved_api_key("azure")
         # Engine: Edge (free, default) or Azure (your own key). The key and region fields only show for Azure.
         self.azure_key_and_region_col = ft.Column(
             controls=[
-                self.get_text_setting_textfield(
-                    "Azure Subscription Key", "azure_subscription_key", password=True
-                ),
+                self.azure_key_textfield,
                 self.get_text_setting_textfield(
                     "Azure Region (e.g. eastus)", "azure_region"
                 ),
@@ -238,14 +252,19 @@ class TextToSpeechAzure(SettingsBase):
             on_change=lambda e: self.change_setting(setting_key, e.data),
         )
 
-    def get_text_setting_textfield(self, label, setting_key, password=False):
+    def save_azure_key(self):
+        if api_keys.typed_names:
+            self.azure_key_textfield.error_text = (
+                None if api_keys.save_typed_api_keys() else api_keys.STORE_FAILED_TEXT
+            )
+        self.azure_key_textfield.update()
+
+    def get_text_setting_textfield(self, label, setting_key):
         return ft.TextField(
             border_radius=0,
             label=label,
             border_color=Nord.BLUE,
             value=self.client_storage.get(setting_key) or "",
-            password=password,
-            can_reveal_password=password,
             on_change=lambda e: self.change_setting(
                 setting_key, (e.data or "").strip()
             ),
@@ -253,6 +272,8 @@ class TextToSpeechAzure(SettingsBase):
 
     def handle_tts_engine_change(self, e):
         self.change_setting("tts_engine", e.data)
+        if e.data == "azure":
+            self.azure_key_textfield.value = api_keys.read_saved_api_key("azure")
         self.azure_key_and_region_col.visible = e.data == "azure"
         self.azure_key_and_region_col.update()
 

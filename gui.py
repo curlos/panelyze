@@ -104,7 +104,8 @@ from panelyze.gui_classes.TranslateView import TranslateView
 from panelyze.gui_classes.ImagesToVideoView import ImagesToVideoView
 from panelyze.gui_classes.AppSettingsView import AppSettingsView
 from panelyze.gui_classes.PipelineView import PipelineView
-from panelyze.default_settings import DEFAULT_SETTINGS, SETTINGS_KEPT_ON_RESET
+from panelyze.default_settings import DEFAULT_SETTINGS
+from panelyze.api_keys import save_typed_api_keys
 from panelyze.gui_classes.AppOutput import show_all_output_in_app
 from panelyze.keep_awake import start_keeping_awake, stop_keeping_awake
 from panelyze.utils import (
@@ -272,6 +273,9 @@ class GUI:
 
         single_instance.on_show = self.bring_to_front
 
+        # Keys saved in plain text in the settings file by earlier test builds are deleted (typed again, they go to the system's password store).
+        for old_key_setting in ("translate_api_keys", "azure_subscription_key"):
+            self.page.client_storage.remove(old_key_setting)
         self.set_client_storage_default_values()
         self.all_mangadex_languages = get_all_mangadex_languages()
 
@@ -529,6 +533,8 @@ class GUI:
             )
             return False
         self.set_job_running(True, job_name)
+        # A key typed in the settings whose field was never left (e.g. Enter in the tab bar right after) is kept after a restart too.
+        save_typed_api_keys()
         return True
 
     def set_job_running(self, running, job_name=""):
@@ -631,9 +637,9 @@ class GUI:
             )
             return
 
+        # The API keys aren't settings (they're in the system's password store), so a reset keeps them: a key often can't be seen again on the site that made it. The Azure region isn't in DEFAULT_SETTINGS, so it's kept too.
         for setting_key in DEFAULT_SETTINGS:
-            if setting_key not in SETTINGS_KEPT_ON_RESET:
-                self.page.client_storage.remove(setting_key)
+            self.page.client_storage.remove(setting_key)
 
         self.set_client_storage_default_values()
 

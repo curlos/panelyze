@@ -260,8 +260,10 @@ class TextToSpeech:
 
     def generate_azure_audio_for_text(self, text, output_file):
         """
-        Same as the Edge version but with the paid Azure Speech service. The key and region come from the settings.
+        Same as the Edge version but with the paid Azure Speech service. The key comes from the system's password store (see "api_keys.py"), the region from the settings.
         """
+        from panelyze.api_keys import read_saved_api_key
+
         try:
             import azure.cognitiveservices.speech as speechsdk
         except ImportError as error:
@@ -269,7 +271,10 @@ class TextToSpeech:
                 "Azure Text-to-Speech needs its package. Install it with: pip install azure-cognitiveservices-speech"
             ) from error
 
-        subscription_key = self.get_setting("azure_subscription_key", None)
+        # A key given in the settings directly (e.g. by a test), or else the saved one.
+        subscription_key = self.get_setting(
+            "azure_subscription_key", None
+        ) or read_saved_api_key("azure")
         region = self.get_setting("azure_region", None)
 
         if not subscription_key or not region:

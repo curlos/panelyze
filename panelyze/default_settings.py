@@ -156,12 +156,11 @@ DEFAULT_SETTINGS = {
     # A web page: every image is saved, or only the ones whose shorter side is at least this many pixels.
     "use_web_page_min_size": True,
     "web_page_min_size": "600",
-    # Translate (see "translate.py"). The model and API key are saved per translator ("ollama", "gemini", "chatgpt", "claude"); a missing one uses the translator's default model, or the key in a ".env" file.
+    # Translate (see "translate.py"). The model is saved per translator ("ollama", "gemini", "chatgpt", "claude"); a missing one uses the translator's default model. The API keys aren't settings: they're in the system's password store (see "api_keys.py").
     "translate_to": "english",
     "translate_keep_honorifics": True,
     "translate_engine": "ollama",
     "translate_models": {},
-    "translate_api_keys": {},
     "translate_font": "Bubble Sans",
     "translate_send_page_image": True,
     # A chapter already translated from the same pages with the same settings (see "translate-info.json") is skipped, unless this is on.
@@ -224,7 +223,3 @@ DEFAULT_SETTINGS = {
     "images_to_video_text_box_background_color": "#eab308",
     "images_to_video_text_box_background_color_opacity": 0.25,
 }
-
-
-# Kept by "Reset All Settings": a reset is for settings that went wrong, not for forgetting accounts, and a key often can't be seen again on the site that made it. The Azure key and region aren't in DEFAULT_SETTINGS, so they're kept too.
-SETTINGS_KEPT_ON_RESET = ("translate_api_keys",)

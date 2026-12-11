@@ -345,6 +345,26 @@ def test_the_text_box_look(tmp_path):
     assert image.getpixel((20, 200)) == (255, 255, 255)
 
 
+def test_a_black_and_white_page_stays_black_and_white(tmp_path):
+    """
+    Seen in videos (2026-12-11): highlighted black-and-white pages came out yellow and dark purple (matplotlib's own colors for a one-channel image).
+    """
+    from panelyze.DrawBoxCoords import DrawBoxCoords
+
+    image_path = tmp_path / "panel_1.png"
+    page = Image.new("L", (400, 400), 255)
+    page.paste(0, (100, 100, 200, 200))
+    page.save(image_path)
+
+    DrawBoxCoords(make_settings()).draw_box_coords_box_list(
+        [[300, 300, 350, 350]], str(image_path), str(tmp_path / "out")
+    )
+
+    image = Image.open(next((tmp_path / "out").iterdir())).convert("RGB")
+    assert image.getpixel((20, 20)) == (255, 255, 255)
+    assert image.getpixel((150, 150)) == (0, 0, 0)
+
+
 @pytest.mark.parametrize("border_style", ["solid", "dotted", "dashed", "dashdot"])
 def test_every_border_style_draws_a_border(tmp_path, border_style):
     from panelyze.DrawBoxCoords import DrawBoxCoords
