@@ -67,6 +67,22 @@ class MagiPanelByPanelView(JobView):
                             help_key="show_full_characters",
                         ),
                         WrappingCheckbox(
+                            label="Hide repeated text (blank out lines already shown in another panel)",
+                            value=storage.get("hide_repeated_text"),
+                            on_change=lambda e: storage.set(
+                                "hide_repeated_text", e.data == "true"
+                            ),
+                            help_key="hide_repeated_text",
+                        ),
+                        WrappingCheckbox(
+                            label="Keep speech bubbles with their speaker (the panel grows to hold the bubble)",
+                            value=storage.get("bubbles_with_speaker"),
+                            on_change=lambda e: storage.set(
+                                "bubbles_with_speaker", e.data == "true"
+                            ),
+                            help_key="bubbles_with_speaker",
+                        ),
+                        WrappingCheckbox(
                             label="Skip text outside panels, except titles (for series with notes in the margins)",
                             value=storage.get("skip_side_text"),
                             on_change=lambda e: storage.set(
@@ -216,6 +232,8 @@ class MagiPanelByPanelView(JobView):
             magi = get_magi()
             magi.show_full_characters = bool(storage.get("show_full_characters"))
             magi.skip_side_text = bool(storage.get("skip_side_text"))
+            magi.hide_repeated_text = bool(storage.get("hide_repeated_text"))
+            magi.bubbles_with_speaker = bool(storage.get("bubbles_with_speaker"))
             magi.split_tall_panels = bool(storage.get("split_tall_panels"))
             magi.get_panels_for_chapter(
                 image_folder,
@@ -259,6 +277,8 @@ def get_panels_info(image_folder, images, storage, group_by_page, read_text):
         "saved_reading_direction": read_saved_reading_direction(image_folder),
         "show_full_characters": bool(storage.get("show_full_characters")),
         "skip_side_text": bool(storage.get("skip_side_text")),
+        "hide_repeated_text": bool(storage.get("hide_repeated_text")),
+        "bubbles_with_speaker": bool(storage.get("bubbles_with_speaker")),
         "split_tall_panels": bool(storage.get("split_tall_panels")),
         "group_by_page": group_by_page,
         "read_text": bool(read_text),

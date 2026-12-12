@@ -256,7 +256,7 @@ def test_the_comic_file_setting_is_in_the_app_settings(make_gui):
     assert gui.page.client_storage.get("save_as_cbz") == ""
 
 
-def test_show_full_characters_is_off_by_default_and_is_passed_to_magi(
+def test_show_full_characters_is_on_by_default_and_is_passed_to_magi(
     make_gui, tmp_path, monkeypatch
 ):
     from panelyze import magi as magi_module
@@ -279,13 +279,13 @@ def test_show_full_characters_is_off_by_default_and_is_passed_to_magi(
     chapter.mkdir(parents=True)
     (chapter / "page_1.png").write_bytes(TINY_IMAGE)
 
-    assert checkbox.value is False
-    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
-    assert fake_magi.show_full_characters is False
-
-    checkbox.on_change(fake_event(data="true"))
+    assert checkbox.value is True
     view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
     assert fake_magi.show_full_characters is True
+
+    checkbox.on_change(fake_event(data="false"))
+    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
+    assert fake_magi.show_full_characters is False
 
 
 def test_skip_side_text_is_off_by_default_and_its_checkbox_is_passed_to_magi(
@@ -351,6 +351,69 @@ def test_split_tall_panels_is_on_by_default_and_its_checkbox_is_passed_to_magi(
     assert fake_magi.split_tall_panels is False
 
 
+def test_hide_repeated_text_is_on_by_default_and_its_checkbox_is_passed_to_magi(
+    make_gui, tmp_path, monkeypatch
+):
+    from panelyze import magi as magi_module
+
+    gui = make_gui()
+    view = gui.MagiPanelByPanelView
+    from tests.test_mangadex_folders import find_checkbox
+
+    checkbox = find_checkbox(
+        view, "Hide repeated text (blank out lines already shown in another panel)"
+    ).checkbox
+    fake_magi = SimpleNamespace(
+        hide_repeated_text=None,
+        show_full_characters=None,
+        get_panels_for_chapter=lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(magi_module, "get_magi", lambda: fake_magi)
+    chapter = tmp_path / "Manga" / "Ch 1"
+    chapter.mkdir(parents=True)
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
+
+    assert checkbox.value is True and checkbox.on_change is not None
+    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
+    assert fake_magi.hide_repeated_text is True
+
+    checkbox.on_change(fake_event(data="false"))
+    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
+    assert fake_magi.hide_repeated_text is False
+
+
+def test_keep_bubbles_with_their_speaker_is_on_by_default_and_its_checkbox_is_passed_to_magi(
+    make_gui, tmp_path, monkeypatch
+):
+    from panelyze import magi as magi_module
+
+    gui = make_gui()
+    view = gui.MagiPanelByPanelView
+    from tests.test_mangadex_folders import find_checkbox
+
+    checkbox = find_checkbox(
+        view,
+        "Keep speech bubbles with their speaker (the panel grows to hold the bubble)",
+    ).checkbox
+    fake_magi = SimpleNamespace(
+        bubbles_with_speaker=None,
+        show_full_characters=None,
+        get_panels_for_chapter=lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(magi_module, "get_magi", lambda: fake_magi)
+    chapter = tmp_path / "Manga" / "Ch 1"
+    chapter.mkdir(parents=True)
+    (chapter / "page_1.png").write_bytes(TINY_IMAGE)
+
+    assert checkbox.value is True and checkbox.on_change is not None
+    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
+    assert fake_magi.bubbles_with_speaker is True
+
+    checkbox.on_change(fake_event(data="false"))
+    view.start_job(str(tmp_path / "Manga"), str(tmp_path / "out"))
+    assert fake_magi.bubbles_with_speaker is False
+
+
 @pytest.mark.parametrize("split_tall_panels, panel_count", [(True, 6), (False, 3)])
 def test_split_tall_panels_decides_whether_panels_are_split(
     tmp_path, monkeypatch, split_tall_panels, panel_count
@@ -406,7 +469,7 @@ def test_a_chapter_already_split_into_panels_is_skipped_until_something_changes(
     # Same pages and settings: kept.
     assert split() == 1
     # A setting that changes the panels.
-    storage.set("show_full_characters", True)
+    storage.set("show_full_characters", False)
     assert split() == 2
     assert split() == 2
     # "Split into panels again even if already split".
@@ -547,9 +610,9 @@ def test_the_picked_folder_says_how_many_new_chapters_will_be_split(
         and "full characters"
         in str(cast(Any, control.controls[1]).content.controls[-1].value)
     )
-    checkbox.checkbox.value = True
+    checkbox.checkbox.value = False
     assert checkbox.checkbox.on_change is not None
-    checkbox.checkbox.on_change(fake_event(data="true"))
+    checkbox.checkbox.on_change(fake_event(data="false"))
     assert directories.input_summary_text.value == "3 folders · 3 images"
     checkbox.handle_label_click(None)
     assert (

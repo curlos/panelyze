@@ -5,7 +5,9 @@ from panelyze.magi import (
     bring_back_lost_panels,
     get_gray_page,
     get_grown_panels,
+    get_line_panels,
     get_share_inside,
+    get_text_home,
     get_text_problems,
     show_lost_content,
 )
@@ -533,8 +535,47 @@ def test_skip_side_text_keeps_two_panels_side_by_side():
     assert result["panels"] == [RIGHT, LEFT]
 
 
-def test_full_characters_gives_a_character_its_own_image_when_growing_would_take_too_much():
-    # Like Kamisama Hajimemashita ch. 2 page 18: the girl with the briefcase stands across the middle and bottom images; growing either to fit her would take most of the other. Her face's own small image is inside hers, so hers replaces it.
+def test_full_characters_adds_her_own_image_and_changes_no_other_image():
+    # A girl standing across two wide panels, about half in each: the panels stay as without the setting (each line read in its own panel), and she gets an extra image of her own.
+    middle, bottom = [0, 300, 1000, 600], [0, 620, 1000, 1000]
+    girl = [650, 350, 950, 990]
+
+    plain, _ = get_shown(characters=[girl], panels=[RIGHT, LEFT, middle, bottom])
+
+    result = show_lost_content(
+        {"panels": [RIGHT, LEFT, middle, bottom], "characters": [girl]},
+        PAGE,
+        full_characters=True,
+    )[0]
+    panels = result["panels"]
+    own = [g for g in panels if get_share_inside(girl, g) == 1]
+    assert len(own) == 1
+    assert [panel for panel in panels if panel is not own[0]] == plain["panels"]
+    # Only her image is flagged as made for "Show full characters" ("Hide repeated text" keeps lines in the others).
+    assert result["full_character_panels"] == [panel is own[0] for panel in panels]
+    # Read after the row above her, before the bottom image.
+    assert panels.index(own[0]) < panels.index(bottom)
+    # Without the setting, nothing changes: she's more than half shown.
+    assert plain["panels"] == [RIGHT, LEFT, middle, bottom]
+
+
+def test_full_characters_grows_a_panel_her_own_image_would_mostly_repeat():
+    # Like Mieruko-chan ch. 39 page 34: most of her own image would be the middle panel again. It grows to show her whole instead, even taking more of the bottom panel than any other growth may (the user's call: no near-copy).
+    top, middle, bottom = [0, 0, 1000, 300], [0, 320, 1000, 800], [0, 820, 1000, 1000]
+    girl = [400, 250, 600, 900]
+
+    result = show_lost_content(
+        {"panels": [top, middle, bottom], "characters": [girl]},
+        PAGE,
+        full_characters=True,
+    )[0]
+
+    assert result["panels"] == [top, [0, 250, 1000, 900], bottom]
+    assert not any(result["full_character_panels"])
+
+
+def test_full_characters_grows_a_small_panel_her_own_image_would_hold():
+    # Like Kamisama Hajimemashita ch. 2 page 19: her face is a small panel of its own, and her image would show it again. That panel grows to show all of her instead (the user's call: no near-copy).
     middle, face, bottom = (
         [0, 300, 1000, 500],
         [700, 320, 900, 480],
@@ -542,32 +583,51 @@ def test_full_characters_gives_a_character_its_own_image_when_growing_would_take
     )
     girl = [650, 320, 950, 990]
 
-    plain, _ = get_shown(characters=[girl], panels=[RIGHT, LEFT, middle, face, bottom])
-
-    panels = show_lost_content(
+    result = show_lost_content(
         {"panels": [RIGHT, LEFT, middle, face, bottom], "characters": [girl]},
         PAGE,
         full_characters=True,
-    )[0]["panels"]
-    own = [g for g in panels if get_share_inside(girl, g) == 1]
-    assert len(own) == 1 and own[0] not in (middle, bottom)
-    assert face not in panels
-    # Read after the row above her, before the bottom image.
-    assert panels.index(own[0]) < panels.index(bottom)
-    # Without the setting, nothing changes: she's more than half shown.
-    assert plain["panels"] == [RIGHT, LEFT, middle, face, bottom]
+    )[0]
+
+    assert result["panels"] == [RIGHT, LEFT, middle, girl, bottom]
+    assert not any(result["full_character_panels"])
 
 
-def test_full_characters_grows_an_image_a_little_for_a_character_cut_at_its_edge():
+def test_full_characters_grows_the_panel_of_a_character_only_cut_at_its_edge():
+    # Holyland ch. 2 page 18's girl, the top of her head cut (95% in her panel): her panel grows to show her whole, instead of a near copy of it as an image of her own.
     character = [600, 100, 800, 430]
 
-    panels = show_lost_content(
+    result = show_lost_content(
         {"panels": [RIGHT, LEFT], "characters": [character]},
         PAGE,
         full_characters=True,
-    )[0]["panels"]
+    )[0]
 
-    assert panels == [[520, 0, 1000, 430], LEFT]
+    assert result["panels"] == [[520, 0, 1000, 430], LEFT]
+    assert result["full_character_panels"] == [False, False]
+
+
+def test_full_characters_grows_her_panel_over_a_line_that_stays_where_it_is_read():
+    # Grown, her panel shows the line below whole and comes first, but the line is still read in its own panel (the user's call: no extra image, and the copy is blanked).
+    character = [600, 100, 800, 430]
+    line = [700, 405, 760, 425]
+    below = [520, 405, 1000, 900]
+
+    result = show_lost_content(
+        {
+            "panels": [RIGHT, LEFT, below],
+            "characters": [character],
+            "texts": [line],
+            "is_essential_text": [True],
+        },
+        PAGE,
+        full_characters=True,
+    )[0]
+
+    assert result["panels"] == [[520, 0, 1000, 430], LEFT, below]
+    assert not any(result["full_character_panels"])
+    assert get_text_home(line, result["panels"], None, get_line_panels(result)) == 2
+    assert get_text_home(line, result["panels"]) == 0
 
 
 def test_a_box_around_kept_panels_does_not_come_back_for_a_lost_line():
@@ -583,30 +643,51 @@ def test_a_box_around_kept_panels_does_not_come_back_for_a_lost_line():
     assert panels == [big, top_right, left]
 
 
-def test_full_characters_trims_the_images_beside_her_own_but_never_through_another_character():
-    # Kamisama Hajimemashita ch. 2 page 18: after the girl gets her own image, the bottom image stops just past the kid beside her instead of showing her coat again.
-    middle, face, bottom = (
-        [0, 300, 1000, 500],
-        [700, 320, 900, 480],
-        [400, 520, 1000, 1000],
-    )
-    girl, kid = [650, 320, 950, 990], [500, 700, 700, 1000]
+def test_full_characters_gives_someone_found_twice_one_image():
+    # Like Chainsaw Man ch. 3 page 4: Magi's small box of him comes first, and a bigger one holds his legs too.
+    small, big = [450, 100, 750, 700], [440, 100, 760, 900]
 
-    panels = show_lost_content(
-        {"panels": [RIGHT, LEFT, middle, face, bottom], "characters": [girl, kid]},
+    result = show_lost_content(
+        {"panels": [RIGHT, LEFT, [0, 420, 1000, 1000]], "characters": [small, big]},
         PAGE,
         full_characters=True,
-    )[0]["panels"]
+    )[0]
 
-    own = [panel for panel in panels if get_share_inside(girl, panel) == 1]
-    assert len(own) == 1
-    assert [400, 520, 700, 1000] in panels
-    assert any(get_share_inside(kid, panel) == 1 for panel in panels)
-    assert [0, 300, own[0][0], 500] in panels
+    assert result["full_character_panels"].count(True) == 1
+    assert any(get_share_inside(big, panel) == 1 for panel in result["panels"])
 
 
-def test_full_characters_never_trims_away_a_line_beside_her():
-    # The review's case: a line at the right edge, outside the girl's own image. Trimming the bottom image to her would leave it in no image.
+def test_full_characters_shows_someone_nearly_whole_in_an_own_image_once():
+    # Like Shachou ch. 1 page 5: someone nearly whole in another one's own image is shown by it; grown for him, it was no longer known as an own image, and lines were read in it.
+    her, him = [400, 100, 800, 900], [500, 200, 825, 890]
+
+    result = show_lost_content(
+        {"panels": [RIGHT, LEFT, [0, 420, 1000, 1000]], "characters": [her, him]},
+        PAGE,
+        full_characters=True,
+    )[0]
+
+    own = [p for p, f in zip(result["panels"], result["full_character_panels"]) if f]
+    assert own == [[388, 88, 812, 912]]
+    assert len(result["panels"]) == 4
+
+
+def test_full_characters_joins_two_people_side_by_side_in_one_image():
+    # Like Shachou ch. 1 page 5's "BAM!": his own image would mostly repeat hers, so hers grows to hold both.
+    her, him = [400, 100, 800, 900], [300, 200, 700, 890]
+
+    result = show_lost_content(
+        {"panels": [RIGHT, LEFT, [0, 420, 1000, 1000]], "characters": [her, him]},
+        PAGE,
+        full_characters=True,
+    )[0]
+
+    assert result["full_character_panels"] == [False, True, False, False]
+    assert result["panels"][1] == [288, 88, 812, 912]
+
+
+def test_full_characters_never_takes_away_a_line_beside_her():
+    # A line at the right edge, outside the girl's own image, stays in the bottom image.
     middle, face, bottom = (
         [0, 300, 1000, 500],
         [700, 320, 900, 480],
@@ -627,27 +708,6 @@ def test_full_characters_never_trims_away_a_line_beside_her():
 
     assert bottom in panels
     assert get_text_problems(panels, [line]) == [""]
-
-
-def test_full_characters_trims_only_what_her_own_image_shows():
-    # A narrow girl: most of what the bottom image would lose isn't in her image, so it stays as it is.
-    middle, face, bottom = (
-        [0, 300, 1000, 500],
-        [700, 320, 900, 480],
-        [400, 520, 1000, 1000],
-    )
-
-    panels = show_lost_content(
-        {
-            "panels": [RIGHT, LEFT, middle, face, bottom],
-            "characters": [[650, 320, 800, 990]],
-        },
-        PAGE,
-        full_characters=True,
-    )[0]["panels"]
-
-    assert bottom in panels and middle in panels
-    assert any(get_share_inside([650, 320, 800, 990], panel) == 1 for panel in panels)
 
 
 def test_a_box_around_kept_panels_but_mostly_in_none_comes_back_for_a_lost_line():

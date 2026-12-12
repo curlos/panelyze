@@ -83,8 +83,12 @@ LOST_CHARACTER_DRAWING_MIN_SHARE = 0.02
 SIDE_TEXT_MAX_WIDTH = 0.1
 # A box Magi left out that's around several kept panels doesn't come back for a lost line when at least this share of it is inside them: it's those panels found again (Trigun ch. 2 page 21: 92%), not a real panel (Ouran ch. 2 page 33: 53%, Shachou ch. 1 page 4's boss: 58%).
 LOST_LINE_BOX_MAX_COVERED = 0.75
-# With "Show full characters", an image beside a character's own image is trimmed only when what it loses is at least this much inside hers, so nothing is lost (Kamisama Hajimemashita ch. 2 page 18's bottom image: 87%, the rest a blank edge).
-TRIM_MIN_INSIDE = 0.8
+# With "Show full characters", a character with at least this share in one image is only cut at its edge: that image grows to show it whole (if it can) instead of a near copy of it as an image of its own (Shachou ch. 19 page 5's boss: 98% in her panel; Holyland ch. 2 page 18's girl, the top of her head cut: 95%).
+FULL_CHARACTER_MAX_SHOWN = 0.9
+# A character's own image at least this much inside one panel would be nearly a copy of it: that panel grows instead ("show_lost_content").
+FULL_CHARACTER_MAX_COPIED = 0.7
+# A panel at least this much inside a character's own image is shown again by it: that panel grows instead ("show_lost_content").
+FULL_CHARACTER_PANEL_INSIDE = 0.9
 # How sure Magi has to be that something is text or a character before a panel grows to fit it.
 TEXT_AND_CHARACTER_DETECTION_THRESHOLD = 0.3
 # The most of another panel a panel may take when it grows to fit a speech bubble or character sticking out of it. Across 25 test chapters, 30% never pulled in another panel's dialogue, while 70% did 17 times. 40% let Japanese captions in the page margin swallow panels again, and showed some characters twice (see "benchmarks/panel-cropping.md").
@@ -828,6 +832,149 @@ def get_text_problems(panels, texts):
     return problems
 
 
+def get_text_home(text, panels, is_full_character=None, line_panels=()):
+    """
+    The image a line stays in with "Hide repeated text": of the images that show it whole, the first in reading order not made for "Show full characters" ("is_full_character", one flag per image), so it's read in its own panel, not in the image of a character drawn across panels, and where the reader first meets it. Only if no other image shows it whole, the first of those. A line given a panel by "show_lost_content" ("line_panels": its box and the panel's, see "get_line_panels") is read in the image holding that panel: its speaker's, or the one it was read in before another panel grew to show a character whole. None if no image shows it whole (then it's never hidden: spec 49's rule).
+    """
+    whole = [
+        i for i, panel in enumerate(panels) if get_share_inside(text, panel) >= 0.95
+    ]
+    own_panels = [i for i in whole if not (is_full_character and is_full_character[i])]
+    choices = own_panels or whole
+    for line, panel in line_panels:
+        # The same line: the voice's boxes are from Magi's full model, a little different from the panels'.
+        if min(get_share_inside(text, line), get_share_inside(line, text)) >= 0.5:
+            # The image most like that panel, of all that show the line whole (a character's own image too): it's the same one, or it grew since (and another image may have grown over it too). The last given wins: it's the newest.
+            matches = {
+                i: min(
+                    get_share_inside(panel, panels[i]),
+                    get_share_inside(panels[i], panel),
+                )
+                for i in whole
+                if get_share_inside(panel, panels[i]) >= 0.95
+            }
+            if matches:
+                choices = [max(matches, key=lambda i: matches[i])]
+    return choices[0] if choices else None
+
+
+def get_line_panels(page_result):
+    """
+    The lines "show_lost_content" gave a panel to, with that panel's box: those its speaker's panel grew to hold ("speaker_lines"), and those kept where they were read when another panel grew for a character ("kept_lines").
+    """
+    return [
+        *(page_result.get("speaker_lines") or ()),
+        *(page_result.get("kept_lines") or ()),
+    ]
+
+
+def is_speaker_in(speaker, tail, panel):
+    """
+    Whether most of a line's speaker and most of its bubble's tail are inside "panel". Only both together count: Magi's guess of the speaker alone is wrong more often.
+    """
+    return (
+        get_share_inside(speaker, panel) >= 0.5 and get_share_inside(tail, panel) >= 0.5
+    )
+
+
+def get_hidden_texts(panels, texts, is_full_character=None, line_panels=()):
+    """
+    "Hide repeated text" (spec 64): for each panel image ("panels", as cut from the page), the lines ("texts", dialogue) to blank out in it: every line that reaches into it, cut or whole, but stays in another image (see "get_text_home"). Not one that overlaps a line the image keeps (Magi can find the same words in a short box and a longer one): erasing it would erase those words too.
+    """
+    homes = [
+        get_text_home(text, panels, is_full_character, line_panels) for text in texts
+    ]
+    hidden = []
+    for index, panel in enumerate(panels):
+        kept = [text for text, home in zip(texts, homes) if home in (index, None)]
+        hidden.append(
+            [
+                text
+                for text, home in zip(texts, homes)
+                if home not in (index, None)
+                and get_overlap_area(text, panel) > 0
+                and not any(get_overlap_area(text, other) > 0 for other in kept)
+            ]
+        )
+    return hidden
+
+
+def get_page_with_texts_blanked(page, boxes, all_texts):
+    """
+    A copy of "page" with the lines in "boxes" blanked out, the way Translate erases text: in a speech bubble, the letters are filled with the bubble's own paper color and its outline stays; on one flat color (a caption box), the box is filled with it. Text on the art is left as it is (painting it over would make up art). Returns the page and how many lines were left.
+    """
+    from PIL import ImageDraw
+
+    from panelyze.translate import (
+        erase_in_bubble,
+        get_bubble,
+        get_flat_color,
+        get_light_areas,
+    )
+
+    def as_ints(box):
+        return tuple(int(round(value)) for value in box)
+
+    image = Image.fromarray(page)
+    light_areas = get_light_areas(image)
+    labels, sizes = light_areas
+
+    def find_bubble(box):
+        bubble = get_bubble(light_areas, box)
+        if bubble is not None:
+            return bubble
+        # A caption box drawn tight around its text (Girls' Last Tour ch. 2 page 1): the ring around Magi's box touches the box's border, so the paper between the letters is the bubble. Only a light area not much bigger than the text box: a white shirt or sky behind text on the art is bigger, and stays as it is.
+        inside = labels[max(0, box[1]) : box[3], max(0, box[0]) : box[2]]
+        if inside.size == 0:
+            return None
+        paper = numpy.bincount(inside.ravel()).argmax()
+        if (
+            paper == 0
+            or (inside == paper).mean() < 0.4
+            or sizes[paper] > 3 * inside.size
+        ):
+            return None
+        return int(paper)
+
+    all_texts = [as_ints(text) for text in all_texts]
+    bubbles = [find_bubble(text) for text in all_texts]
+    left = 0
+    for box in map(as_ints, boxes):
+        bubble = find_bubble(box)
+        if bubble is not None:
+            in_bubble = [
+                text for text, other in zip(all_texts, bubbles) if other == bubble
+            ]
+            before = numpy.asarray(image).copy()
+            erase_in_bubble(
+                image,
+                light_areas,
+                bubble,
+                box,
+                in_bubble if box in in_bubble else [box],
+            )
+            # Letters stay near their box. Erasing that reaches much further took a light texture for a bubble (Shachou ch. 4 page 2: "READ 7:22" on a phone screen's screentone, whose dots were erased as letters), so it's undone and the line left as it is.
+            rows, columns = numpy.nonzero((numpy.asarray(image) != before).any(axis=2))
+            reach = max(box[2] - box[0], box[3] - box[1]) // 2
+            if len(rows) and (
+                columns.min() < box[0] - reach
+                or columns.max() >= box[2] + reach
+                or rows.min() < box[1] - reach
+                or rows.max() >= box[3] + reach
+            ):
+                image.paste(Image.fromarray(before))
+                left += 1
+            continue
+        color = get_flat_color(numpy.asarray(image), box)
+        if color is None:
+            left += 1
+            continue
+        ImageDraw.Draw(image).rectangle(
+            (box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1), fill=color
+        )
+    return numpy.asarray(image), left
+
+
 def get_gap(box, other_box):
     """
     How far apart two boxes are (0 if they touch or overlap).
@@ -843,15 +990,17 @@ def show_lost_content(
     reading_direction="rtl",
     skip_side_text=False,
     full_characters=False,
+    bubbles_with_speaker=False,
 ):
     """
     The last step for a manga page: every dialogue line and every character in no panel image still gets shown, even if that shows something twice (the user's call, spec 49). Each line not whole in any image, and each character less than half shown by the images together (not specks: "LOST_CHARACTER_MIN_SIZE"), in turn:
     - The smallest box Magi barely saw as a panel ("maybe_panels", scoring at least "LOST_PANEL_MIN_SCORE") that holds it, cuts no line once widened to hold the lines it cuts, and is mostly in no image yet is added as an image.
     - Else an image grows to hold it (see "grow_an_image": the nearest one that can).
     - Else it gets its own image.
-    With "full_characters" ("Show full characters"), each character not whole in one image is then shown whole: the nearest image grows, or else it gets its own image.
     Then a title (text right above an image: "TITLE_MAX_GAP") is shown by growing that image.
     Then any drawing that no image shows ("get_drawing_in_no_image"), in a box Magi barely saw (like the bottom of a tall panel where the art fades) or in a character (any part of it, feet too), is shown the same way: an image grows to hold the missing part (by at most "LOST_DRAWING_MAX_GROWTH" of its size), or else the missing part is added (wide enough for any text it would cut), unless it would show a line again that's already shown.
+    With "bubbles_with_speaker" ("Keep speech bubbles with their speaker"), an image that shows a line's speaker but cuts the line grows to hold it.
+    Last, with "full_characters" ("Show full characters"), each character not whole in one image makes a panel grow to show it whole (one it's mostly in, or one its own image would mostly repeat or hold whole), or joins someone else's own image it would mostly repeat, or else gets an image of its own. Lines are still read where they were ("kept_lines").
     A page where Magi found no panel at all but has lines or characters (a cover, an afterword) is shown whole instead. A character drawn across panels (like someone standing across every row) is shown in pieces, so it isn't added again: showing it whole is what "Show full characters" is for. Boxes are counted only inside the page, as the images are cut. A new image goes in reading order, and the others keep theirs. Returns the page's result with the new panels, and how many lines, characters and drawings were shown.
     """
     from magi_model.utils import sort_panels
@@ -895,9 +1044,17 @@ def show_lost_content(
         after = order[order.index(len(panels)) + 1 :]
         panels.insert(after[0] if after else len(panels), new_panel)
 
-    def grow_an_image(item, margin=0, max_growth=None, only=None):
+    def grow_an_image(
+        item,
+        margin=0,
+        max_growth=None,
+        only=None,
+        moves_a_line=None,
+        may_cut=False,
+        may_take=PANEL_GROWTH_LIMIT,
+    ):
         """
-        Grows the nearest image that can hold "item" whole: the images are tried nearest first, and the first one whose growth takes at most "PANEL_GROWTH_LIMIT" of every other image and cuts no line it didn't already cut grows. With "max_growth", an image may also grow by at most that share of its own size; with "only", only those images are tried. False if none can.
+        Grows the nearest image that can hold "item" whole: the images are tried nearest first, and the first one whose growth takes at most "may_take" ("PANEL_GROWTH_LIMIT") of every other image and cuts no line it didn't already cut grows. With "max_growth", an image may also grow by at most that share of its own size; with "only", only those images are tried; with "moves_a_line", none may grow to "grown" when "moves_a_line(images, grown images)"; with "may_cut", it may cut another image's line. False if none can.
         """
         images = get_images()
         candidates = [
@@ -918,7 +1075,7 @@ def show_lost_content(
                     - get_overlap_area(images[nearest], image)
                 )
                 / get_box_area(image)
-                > PANEL_GROWTH_LIMIT
+                > may_take
                 for i, image in enumerate(images)
                 if i != nearest and get_box_area(image) > 0
             )
@@ -926,12 +1083,22 @@ def show_lost_content(
                 1 + max_growth
             ) * get_box_area(images[nearest])
             # A line the image already cut doesn't count: growing doesn't make it worse.
-            cuts_a_new_line = any(
+            cuts_a_new_line = not may_cut and any(
                 0.05 < get_share_inside(line, grown) < 0.95
                 and not 0.05 < get_share_inside(line, images[nearest]) < 0.95
                 for line in lines
             )
-            if not takes_too_much and not grows_too_much and not cuts_a_new_line:
+            if (
+                not takes_too_much
+                and not grows_too_much
+                and not cuts_a_new_line
+                and not (
+                    moves_a_line
+                    and moves_a_line(
+                        images, images[:nearest] + [grown] + images[nearest + 1 :]
+                    )
+                )
+            ):
                 panels[nearest] = grown
                 return True
         return False
@@ -994,31 +1161,6 @@ def show_lost_content(
         else:
             add(get_box_with_margin(item))
 
-    # "Show full characters": a character not whole in one image makes the nearest image grow to fit it, if that takes little of the others. Else it gets an image of its own, wide enough for any text it would cut, which replaces any image almost all inside it (Kamisama Hajimemashita ch. 2 page 18: growing the bottom image for the girl with the briefcase took in half the page).
-    if full_characters:
-        texts_on_page = get_boxes_on_page(page_result.get("texts") or [], page)
-        for character in characters:
-            images = get_images()
-            if any(get_share_inside(character, image) >= 0.99 for image in images):
-                continue
-            if grow_an_image(character):
-                continue
-            own = get_box_holding(get_box_with_margin(character), texts_on_page)
-            keep = texts_on_page + [c for c in characters if c is not character]
-            # An image almost all inside hers goes, if everything in it is whole in hers.
-            for index in reversed(range(len(panels))):
-                if get_share_inside(images[index], own) >= 0.9 and all(
-                    get_share_inside(box, own) >= 0.95
-                    for box in keep
-                    if get_share_inside(box, images[index]) > 0.05
-                ):
-                    del panels[index]
-            add(own)
-            # The images beside it are trimmed so they don't show her again (Kamisama page 18's bottom image stops past the kids), without cutting or leaving out a text or another character.
-            for index, panel in enumerate(panels):
-                if panel is not own:
-                    panels[index] = get_trimmed_off(panel, own, keep)
-
     # A title: text in no image (dialogue only with "Skip text outside panels", else already shown), right above an image (within "TITLE_MAX_GAP" of the page's height, over its width), like the strip titles of Tomo-chan wa Onnanoko or Death Fate's "page 2 Power". The image below grows to hold it. Side notes and page numbers aren't above an image, so they stay out.
     for text in page_result.get("texts") or []:
         text = get_panel_crop_box(text, page)
@@ -1063,7 +1205,140 @@ def show_lost_content(
             add(missing)
             shown[2] += 1
 
-    return {**page_result, "panels": panels}, shown
+    # Each line its speaker's panel grew to hold, and each line kept where it was read when another panel grew for a character, with its panel's box ("get_line_panels").
+    speaker_lines, kept_lines = [], []
+    full_character_images = []
+
+    def get_homes(images):
+        own = [panel in full_character_images for panel in panels]
+        return [
+            get_text_home(line, images, own, speaker_lines + kept_lines)
+            for line in lines
+        ]
+
+    def moves_another_line(images, grown, item=None):
+        """
+        Whether a line other than "item" would be read in another image ("get_text_home").
+        """
+        return any(
+            before != after and line != item
+            for line, before, after in zip(lines, get_homes(images), get_homes(grown))
+        )
+
+    def grow_for_character(character, **options):
+        """
+        "grow_an_image" for a character: every line is still read in the image it was read in before (the grown one only shows it again, and "Hide repeated text" blanks it there).
+        """
+        images = get_images()
+        homes = get_homes(images)
+        if not grow_an_image(character, may_cut=True, **options):
+            return False
+        grown = get_images()
+        for line, before, after in zip(lines, homes, get_homes(grown)):
+            if before is not None and after != before:
+                kept_lines.append((line, grown[before]))
+        return True
+
+    # "Keep speech bubbles with their speaker": a bubble cut by the panel of the one who says it (Magi's speaker and tail both in that panel) makes that panel grow to hold it whole, if it can as any image grows and no other line is then read in another image (Shachou ch. 19 page 5: the boss's "Oddly enough…" sits mostly over Ishizumi's panel). "Hide repeated text" then keeps it there.
+    if bubbles_with_speaker:
+        texts = page_result.get("texts") or []
+        for boxes in zip(
+            texts,
+            page_result.get("speakers") or [None] * len(texts),
+            page_result.get("tails") or [None] * len(texts),
+            flags,
+        ):
+            text, speaker, tail = (
+                box is not None and get_panel_crop_box(box, page) for box in boxes[:3]
+            )
+            if not (boxes[3] and text and speaker and tail):
+                continue
+            images = get_images()
+            own = [
+                i for i in range(len(images)) if is_speaker_in(speaker, tail, images[i])
+            ]
+            shares = [get_share_inside(text, images[i]) for i in own]
+            # Whole in an image with its speaker already: nothing to do, even if an earlier image cuts it (Sasayaku You ni Koi wo Utau ch. 57 page 1: "No, no!!" belongs to the last panel, not the tall first one beside it).
+            if not own or shares[0] == 0 or max(shares) >= 0.95:
+                continue
+            # With a little space around the words, or just the words if that's too much.
+            if any(
+                grow_an_image(
+                    text,
+                    margin,
+                    only=own[:1],
+                    moves_a_line=functools.partial(moves_another_line, item=text),
+                )
+                for margin in (TEXT_MARGIN, 0)
+            ):
+                speaker_lines.append((text, get_images()[own[0]]))
+
+    # "Show full characters": each character not whole in one image is shown whole, by a panel that grows or else in an image of its own (wide enough for any text it would cut). Done last, and every line is still read where it was ("kept_lines").
+    if full_characters:
+        texts_on_page = get_boxes_on_page(page_result.get("texts") or [], page)
+        # The biggest first: Magi can find someone twice, as a small box and a bigger one.
+        for character in sorted(characters, key=get_box_area, reverse=True):
+            images = get_images()
+            shares = [get_share_inside(character, image) for image in images]
+            if not shares or max(shares) >= 0.99:
+                continue
+            # The same character found twice (two boxes): one image of her own is enough.
+            if any(
+                get_share_inside(character, image) >= FULL_CHARACTER_MAX_SHOWN
+                for image in full_character_images
+            ):
+                continue
+            # Mostly in one panel, cut at its edge (Holyland ch. 2 page 18's girl: the top of her head): that panel grows to show her whole instead. It may show another panel's line, cut or whole (the user's call: her head whole matters more), which is still read where it was and blanked in it.
+            if max(shares) >= FULL_CHARACTER_MAX_SHOWN and grow_for_character(
+                character, only=[shares.index(max(shares))]
+            ):
+                continue
+            own_image = get_box_holding(get_box_with_margin(character), texts_on_page)
+            on_page = get_panel_crop_box(own_image, page) or own_image
+
+            def get_repeated(panel, image, on_page=on_page):
+                """
+                How much her own image would repeat this panel: 1 if it would hold all of it and a little more (Ouran ch. 2 page 50: the narrow panel of the man with glasses), else the share of her image in it, if most of it (Mieruko-chan ch. 39 page 34: all but the top of her head). 0 for someone's own image: those never grow to hold a panel.
+                """
+                if panel in full_character_images:
+                    return 0
+                if get_share_inside(image, on_page) >= FULL_CHARACTER_PANEL_INSIDE:
+                    return 1
+                share = get_share_inside(on_page, image)
+                return share if share >= FULL_CHARACTER_MAX_COPIED else 0
+
+            # Then that panel grows to show her whole instead.
+            copied = [
+                get_repeated(panel, image) for panel, image in zip(panels, images)
+            ]
+            if max(copied) > 0 and grow_for_character(
+                character, only=[copied.index(max(copied))], may_take=1
+            ):
+                continue
+            # Mostly in someone else's own image (two people side by side: Shachou ch. 1 page 5): that image grows to hold both.
+            for index, other in enumerate(full_character_images):
+                if get_share_inside(on_page, other) >= FULL_CHARACTER_MAX_COPIED:
+                    both = [
+                        min(other[0], own_image[0]),
+                        min(other[1], own_image[1]),
+                        max(other[2], own_image[2]),
+                        max(other[3], own_image[3]),
+                    ]
+                    panels[panels.index(other)] = both
+                    full_character_images[index] = both
+                    break
+            else:
+                add(own_image)
+                full_character_images.append(list(own_image))
+
+    return {
+        **page_result,
+        "panels": panels,
+        # Which images are a character's own.
+        "full_character_panels": [panel in full_character_images for panel in panels],
+        "speaker_lines": speaker_lines,
+        "kept_lines": kept_lines,
+    }, shown
 
 
 def get_gray_page(page):
@@ -1126,53 +1401,6 @@ def is_beside(box, panels, page_width):
     return inside < 0.5 * get_box_width(box)
 
 
-def get_trimmed_off(image, own, keep):
-    """
-    "image" with one edge moved in to the edge of "own" (a character's own image), so it doesn't show her again, then back out past anything in "keep" (texts, other characters) it would cut. The move that takes the most away, if it keeps at least half of "image" and what it takes away is mostly ("TRIM_MIN_INSIDE") inside "own", with everything of "keep" in it whole in "own", so nothing is lost. Else "image" as it is.
-    """
-    best = image
-    # Each side: which edge moves, where to, and whether it moves toward the start (left or up).
-    for edge, target, inward in (
-        (2, own[0], True),
-        (0, own[2], False),
-        (3, own[1], True),
-        (1, own[3], False),
-    ):
-        moved = list(image)
-        moved[edge] = min(image[edge], target) if inward else max(image[edge], target)
-        while True:
-            # An edge that cuts a kept box moves back out past it.
-            cut = [
-                box
-                for box in keep
-                if box[edge % 2] < moved[edge] < box[edge % 2 + 2]
-                and get_overlap_area(box, image) > 0
-            ]
-            if not cut:
-                break
-            far = [box[edge % 2 + 2] if inward else box[edge % 2] for box in cut]
-            moved[edge] = max(far) if inward else min(far)
-        taken = list(image)
-        if inward:
-            taken[edge - 2] = moved[edge]
-        else:
-            taken[edge + 2] = moved[edge]
-        if (
-            get_box_area(taken) > 0
-            and get_box_area(moved) >= get_box_area(image) / 2
-            and get_share_inside(taken, own) >= TRIM_MIN_INSIDE
-            # What it leaves out that isn't in hers can only be background.
-            and all(
-                get_share_inside(box, own) >= 0.95
-                for box in keep
-                if get_overlap_area(box, taken) > 0
-            )
-            and get_box_area(moved) < get_box_area(best)
-        ):
-            best = moved
-    return best
-
-
 def get_box_holding(box, texts):
     """
     "box" widened to hold whole every text it holds part of (more than 5%).
@@ -1201,7 +1429,7 @@ def get_boxes_on_page(boxes, page):
 
 def report_text_problems(per_page_results, chapter_pages, report_twice=True):
     """
-    Say in the Log which pages have dialogue in no panel image, cut, or shown twice apart, so it doesn't go unnoticed. "report_twice=False" with "Show full characters", which shows lines twice on purpose to show whole characters.
+    Say in the Log which pages have dialogue in no panel image, cut, or shown twice apart, so it doesn't go unnoticed. "report_twice=False" with "Show full characters", which shows lines twice on purpose to show whole characters, and with "Hide repeated text", which blanks them.
     """
     descriptions = {
         "lost": "in no panel",
@@ -1248,9 +1476,35 @@ def get_distance_between_centers(box, other_box):
     ) ** 0.5
 
 
-def get_dialogue_for_each_panel(page_result, panel_boxes):
+def get_crop_boxes_and_flags(page, page_result):
     """
-    The dialogue Magi read on a whole page, split up by the panel each line is in: the panel its text box overlaps the most, or the closest panel if it's in none (e.g. a bubble in the gutter between panels). The lines stay in the page's reading order.
+    The page's panel images as cut ("get_panel_crop_box", leaving out any that can't be), and for each whether "Show full characters" made it (see "show_lost_content").
+    """
+    flags = page_result.get("full_character_panels") or [False] * len(
+        page_result["panels"]
+    )
+    pairs = [
+        (box, flag)
+        for box, flag in (
+            (get_panel_crop_box(panel, page), flag)
+            for panel, flag in zip(page_result["panels"], flags)
+        )
+        if box is not None
+    ]
+    return [box for box, _ in pairs], [flag for _, flag in pairs]
+
+
+def get_dialogue_for_each_panel(
+    page_result,
+    panel_boxes,
+    hide_repeated_text=False,
+    is_full_character=None,
+    page=None,
+    line_panels=(),
+    panel_lines=(),
+):
+    """
+    The dialogue Magi read on a whole page, split up by the panel each line is in: the panel its text box overlaps the most, or the closest panel if it's in none (e.g. a bubble in the gutter between panels). With "hide_repeated_text", a line goes to the image it isn't hidden in ("get_text_home", with the same box it was hidden by: the one in "panel_lines", the panels' own dialogue boxes, that's most like it, else its own cut to the "page"). The lines stay in the page's reading order.
     """
     dialogue_for_each_panel = [[] for _ in panel_boxes]
 
@@ -1261,9 +1515,29 @@ def get_dialogue_for_each_panel(page_result, panel_boxes):
         page_result["texts"], page_result["ocr"], page_result["is_essential_text"]
     ):
         if is_dialogue:
-            dialogue_for_each_panel[
-                get_panel_index_of_text(text_box, panel_boxes)
-            ].append(text)
+            on_page = page is not None and get_panel_crop_box(text_box, page)
+            box = on_page or text_box
+            # Magi's full model boxes the text a little differently from the panels model: a line near an image's edge could be whole in it with one box and not the other.
+            alike = {
+                index: min(get_share_inside(box, line), get_share_inside(line, box))
+                for index, line in enumerate(panel_lines)
+            }
+            if alike and max(alike.values()) >= 0.5:
+                box = panel_lines[max(alike, key=lambda index: alike[index])]
+            home = (
+                get_text_home(
+                    box,
+                    panel_boxes,
+                    is_full_character,
+                    line_panels,
+                )
+                # The other two settings decide where a line is read too, even with "Hide repeated text" off.
+                if hide_repeated_text or line_panels or any(is_full_character or ())
+                else None
+            )
+            if home is None:
+                home = get_panel_index_of_text(text_box, panel_boxes)
+            dialogue_for_each_panel[home].append(text)
 
     return dialogue_for_each_panel
 
@@ -1934,12 +2208,16 @@ class Magi:
     split_tall_panels = True
     # Pages to Panels' "Skip text outside panels" setting (see "show_lost_content").
     skip_side_text = False
+    # Pages to Panels' "Hide repeated text" setting (see "get_hidden_texts").
+    hide_repeated_text = False
+    # Pages to Panels' "Keep speech bubbles with their speaker" setting (see "show_lost_content").
+    bubbles_with_speaker = False
 
     def __init__(self):
         # Each model is only loaded the first time it's needed.
         self._panels_model = None
         self._full_model = None
-        # Pages to Panels' "Show full characters" setting: panels grow to fit the whole character, even if that takes a lot of another panel.
+        # Pages to Panels' "Show full characters" setting (see "show_lost_content").
         self.show_full_characters = False
 
     @property
@@ -2381,6 +2659,9 @@ class Magi:
             os.makedirs(output_folder)  # Create the directory if it doesn't exist
 
         bboxes = predictions["panels"]
+        hidden = self.get_hidden_texts_for_page(image_as_np_array, predictions)
+        # One blanked copy of the page for each set of lines hidden (images next to each other often hide the same ones).
+        blanked_pages = {}
 
         for i, bbox in enumerate(bboxes):
             crop_box = get_panel_crop_box(bbox, image_as_np_array)
@@ -2391,8 +2672,21 @@ class Magi:
 
             x_min, y_min, x_max, y_max = crop_box
 
+            page = image_as_np_array
+            if hidden[i]:
+                key = tuple(map(tuple, hidden[i]))
+                if key not in blanked_pages:
+                    blanked_pages[key] = get_page_with_texts_blanked(
+                        image_as_np_array,
+                        hidden[i],
+                        get_boxes_on_page(
+                            predictions.get("texts") or [], image_as_np_array
+                        ),
+                    )[0]
+                page = blanked_pages[key]
+
             # Crop the image
-            cropped_image = image_as_np_array[y_min:y_max, x_min:x_max]
+            cropped_image = page[y_min:y_max, x_min:x_max]
 
             # Save the cropped image
             output_path = os.path.join(output_folder, f"panel_{i + 1}.png")
@@ -2404,6 +2698,29 @@ class Magi:
                 output_path, pnginfo=get_page_height_info(image_as_np_array.shape[0])
             )
             print(f"Saved: {output_path}")
+
+    def get_hidden_texts_for_page(self, page, page_result):
+        """
+        For each of the page's panels (as in "page_result"), the dialogue to blank out in it with "Hide repeated text" ("get_hidden_texts"). Nothing when the setting is off, or when Magi didn't say which text is dialogue.
+        """
+        panels = page_result["panels"]
+        flags = page_result.get("is_essential_text")
+        if not self.hide_repeated_text or flags is None:
+            return [[] for _ in panels]
+        crop_boxes = [get_panel_crop_box(panel, page) for panel in panels]
+        dialogue = get_boxes_on_page(
+            [text for text, flag in zip(page_result["texts"], flags) if flag], page
+        )
+        boxes, is_full_character = get_crop_boxes_and_flags(page, page_result)
+        hidden = iter(
+            get_hidden_texts(
+                boxes,
+                dialogue,
+                is_full_character,
+                get_line_panels(page_result),
+            )
+        )
+        return [next(hidden) if box is not None else [] for box in crop_boxes]
 
     def get_data_from_images(self, input_directory, reading_direction="rtl"):
         """
@@ -2560,6 +2877,7 @@ class Magi:
                         reading_direction,
                         skip_side_text=self.skip_side_text,
                         full_characters=self.show_full_characters,
+                        bubbles_with_speaker=self.bubbles_with_speaker,
                     )
                 )
                 if lines or characters or drawings:
@@ -2569,7 +2887,8 @@ class Magi:
         report_text_problems(
             per_page_results,
             chapter_pages_image_numpy_array,
-            report_twice=not self.show_full_characters,
+            # Lines shown twice are hidden with "Hide repeated text", or shown twice on purpose with "Show full characters".
+            report_twice=not (self.show_full_characters or self.hide_repeated_text),
         )
 
         # Remove this chapter's panels from any previous run first. Otherwise, if this run finds fewer panels or pages, the old leftover panels would get mixed in with the new ones. (It's never the folder being split: see the check at the top.)
@@ -2645,14 +2964,26 @@ class Magi:
             chapter_pages, per_page_panels, per_page_text
         ):
             # The same panels "save_cropped_panels" saves, in the same order, so line "n" belongs to "panel_n".
-            panel_boxes = [
-                crop_box
-                for crop_box in (
-                    get_panel_crop_box(bbox, page) for bbox in page_panels["panels"]
-                )
-                if crop_box is not None
-            ]
-            panel_text += get_dialogue_for_each_panel(page_text, panel_boxes)
+            panel_boxes, is_full_character = get_crop_boxes_and_flags(page, page_panels)
+            panel_text += get_dialogue_for_each_panel(
+                page_text,
+                panel_boxes,
+                self.hide_repeated_text,
+                is_full_character,
+                page,
+                get_line_panels(page_panels),
+                get_boxes_on_page(
+                    [
+                        text
+                        for text, is_dialogue in zip(
+                            page_panels.get("texts") or [],
+                            page_panels.get("is_essential_text") or [],
+                        )
+                        if is_dialogue
+                    ],
+                    page,
+                ),
+            )
 
         with open(
             os.path.join(panels_output_dir, PANEL_TEXT_FILE_NAME), "w", encoding="utf-8"
