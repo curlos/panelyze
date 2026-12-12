@@ -67,8 +67,10 @@ Which specs are done and which are left. The plans are in [README.md](README.md)
 | [ ] | 60 | [Better defaults, the full log in one click, and visible caching](60-better-defaults-and-full-log.md) | ⬜ | |
 | [ ] | 62 | [Signed apps (Mac and Windows)](62-signed-apps.md) | ⬜ | |
 | [ ] | 63 | [Group chapters by volume (an option)](63-group-by-volume.md) | ⬜ | |
-| [ ] | 64 | [Show a full character once, and hide repeated text](64-full-characters-once-and-no-repeated-text.md) | ⬜ | |
+| [x] | 64 | [Hide repeated text, show characters whole, keep bubbles with their speaker](64-full-characters-once-and-no-repeated-text.md) | ✅ | 2026-12-12 |
 | [ ] | 65 | [Check the downloaded waifu2x program](65-check-downloaded-waifu2x.md) | ⬜ | |
 | [ ] | 66 | [A chapter kept only as a comic file counts as done](66-comic-files-count-as-done.md) | ⬜ | |
+| [ ] | 67 | [Show only this panel](67-show-only-this-panel.md) | ⬜ | |
+| [ ] | 68 | [Redraw the art under empty bubbles (experimental)](68-redraw-under-empty-bubbles.md) | ⬜ | |
 
 Number 34 isn't used yet.
