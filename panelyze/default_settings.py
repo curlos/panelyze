@@ -169,7 +169,12 @@ DEFAULT_SETTINGS = {
     "reading_direction": "auto",
     # Pages to Panels
     "group_panels_by_page": False,
-    "show_full_characters": False,
+    # Off, a character drawn across panels is only seen in pieces; on, a panel grows or they get an image of their own, so they're shown whole (see "show_lost_content").
+    "show_full_characters": True,
+    # Dialogue shown whole in another image is blanked out where it shows up again, cut off at an image's edge or whole (see "get_hidden_texts").
+    "hide_repeated_text": True,
+    # A speech bubble cut by the panel of the one who says it (Magi's guess) makes that panel grow to hold it, so the line is read with its speaker (see "show_lost_content").
+    "bubbles_with_speaker": True,
     # On for series with notes and blurbs in the side margins (Tonikaku Kawaii, Yotsuba to!): Magi's narrow images of them are dropped, and lost lines, characters and drawing there aren't shown (see "show_lost_content").
     "skip_side_text": False,
     "split_tall_panels": True,

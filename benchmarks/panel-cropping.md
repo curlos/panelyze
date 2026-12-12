@@ -274,6 +274,177 @@ Panels Magi saw but dropped (a box drawn across other panels) are brought back, 
 
 ![Tonikaku Kawaii ch. 2 page 2, setting off and on](images/lost-panels/7-tonikaku-ch2-page2-margin-note-skipped.webp)
 
+## Repeated text, whole characters and speakers (spec 64)
+
+A panel image is a rectangle, so it can show a bubble of the next panel, cut at its edge or whole. See [spec 64](../specs/64-full-characters-once-and-no-repeated-text.md) for the rules of its three settings:
+- **Hide repeated text** (on by default): each line is read in the first image that shows it whole, and its letters are erased in the others.
+- **Keep speech bubbles with their speaker** (on by default, manga and comics): the speaker's panel grows to hold a bubble it cuts, and the line is read there.
+- **Show full characters** (on by default): a character cut across panels is shown whole, by growing a panel when it would otherwise repeat one, or else in an image of their own. Lines stay where they're read.
+
+One Piece ch. 225 page 8: Nami's line is read once, with her.
+
+![One Piece ch. 225 page 8 before and after](images/hidden-text/5-one-piece-ch225-page8-line-with-its-speaker.webp)
+
+Kamisama ch. 2 page 19, "Show full characters" off and on: her head's panel grows to show all of her.
+
+![Kamisama ch. 2 page 19, setting off and on](images/hidden-text/6-kamisama-ch2-page19-panel-grows.webp)
+
+Shachou Vol. 3 Ch. 17 page 00, image 2: the lines of images 1, 3 and 4 are emptied in the woman's image.
+
+![Shachou Vol. 3 Ch. 17 page 00, image 2 before and after](images/hidden-text/1-shachou-ch17-page00-full-character.webp)
+
+Shachou Vol. 3 Ch. 17 page 13, image 2: her captions stay in their own panels, not in her image.
+
+![Shachou Vol. 3 Ch. 17 page 13, image 2 before and after](images/hidden-text/2-shachou-ch17-page13-own-panel-keeps-its-lines.webp)
+
+Shachou Vol. 3 Ch. 17 page 14, image 2: the next panel's bubble cut at the edge is emptied.
+
+![Shachou Vol. 3 Ch. 17 page 14, image 2 before and after](images/hidden-text/3-shachou-ch17-page14-cut-bubble.webp)
+
+Fruits Basket ch. 2 page 15: a bubble cut at the bottom edge is gone.
+
+![Fruits Basket ch. 2 page 15 before and after](images/hidden-text/4-fruits-basket-page15-cut-bubble.webp)
+
+`python benchmarks/scripts/panels_check.py settings <label>`, on the 60 chapters of the first round and 63 new ones (30 manga series not tested before, and 3 Western comics):
+
+| | Pages | Lines | Missing lines | Repeats erased | Repeats left | Lines moved to their speaker | Characters given an image | Panels grown for a character |
+|---|---|---|---|---|---|---|---|---|
+| First 60 | 1,514 | 11,697 | 0 | 558 | 103 | 20 | 34 | 75 |
+| New 63 | 1,949 | 13,084 | 0 | 676 | 144 | 25 | 31 | 91 |
+
+With the three settings off, every panel is cut as before.
+
+<details>
+<summary>Per chapter (2026-12-12, all three settings on except where a column says otherwise: "Repeats" and "Moved" with "Show full characters" off)</summary>
+
+| Chapter | Pages | Lines | Missing | Repeats erased | Repeats left | Moved to their speaker | Characters given an image | Panels grown for a character |
+|---|---|---|---|---|---|---|---|---|
+| Akarui Kioku Soushitsu - Vol. 1 Ch. 5 | 17 | 193 | 0 | 2 | 4 | 0 | 0 | 0 |
+| Akarui Kioku Soushitsu - Vol. 2 Ch. 16 | 15 | 143 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Akatsuki no Yona - Vol. 1 Ch. 2 | 41 | 279 | 0 | 20 | 1 | 0 | 0 | 4 |
+| Akatsuki no Yona - Vol. 19 Ch. 110 | 30 | 215 | 0 | 2 | 0 | 0 | 0 | 0 |
+| Ao Haru Ride - Vol. 1 Ch. 2 | 47 | 386 | 0 | 15 | 4 | 1 | 1 | 4 |
+| Ashita no Joe - Vol. 1 Ch. 2 | 21 | 230 | 0 | 4 | 0 | 0 | 0 | 0 |
+| Berserk - Vol. 23 Ch. 187 | 26 | 106 | 0 | 1 | 2 | 0 | 0 | 0 |
+| Berserk - Vol. 3 Ch. 0.06 | 58 | 212 | 0 | 43 | 2 | 0 | 0 | 1 |
+| Black Jack - Ch. 28 | 22 | 141 | 0 | 12 | 0 | 0 | 0 | 1 |
+| Black Jack - Ch. 58 | 23 | 107 | 0 | 6 | 1 | 0 | 0 | 1 |
+| Blaze - Ch. 2 | 38 | webtoon: left as it is | | | | | | |
+| Bocchi the Rock! - Vol. 1 Ch. 2 | 10 | 149 | 0 | 0 | 0 | 0 | 0 | 1 |
+| Boku no Kokoro no Yabai Yatsu - Vol. 1 Ch. 2 | 10 | 85 | 0 | 9 | 2 | 0 | 1 | 0 |
+| Boushoku no Berserk ~Ore dake Level to Iu Gainen wo Toppa S… - Vol. 1  | 23 | 107 | 0 | 4 | 0 | 0 | 1 | 1 |
+| Boys Over Flowers - Vol. 1 Ch. 2 | 42 | 286 | 0 | 34 | 7 | 0 | 6 | 0 |
+| Boys Over Flowers - Vol. 20 Ch. 127 | 27 | 123 | 0 | 10 | 1 | 0 | 4 | 1 |
+| CITY HUNTER - Vol. 1 Ch. 3 | 21 | 186 | 0 | 6 | 0 | 0 | 0 | 1 |
+| CITY HUNTER - Vol. 19 Ch. 91 | 21 | 193 | 0 | 1 | 0 | 0 | 1 | 0 |
+| Chainsaw Man - Vol. 1 Ch. 3 | 24 | 111 | 0 | 1 | 1 | 0 | 0 | 1 |
+| Darwin's Game - Vol. 1 Ch. 2 | 47 | 209 | 0 | 15 | 0 | 1 | 0 | 1 |
+| Darwin's Game - Vol. 15 Ch. 58 | 45 | 276 | 0 | 16 | 0 | 0 | 0 | 0 |
+| Death Note & Fatestay night - DEATH FATE (Doujinshi) - Vol. 1 Ch. 2 | 25 | 275 | 0 | 6 | 0 | 0 | 0 | 0 |
+| Dorohedoro - Vol. 1 Ch. 2 | 26 | 141 | 0 | 4 | 0 | 0 | 0 | 0 |
+| Dragon Ball (Official Colored) - Vol. 8 Ch. 93 | 16 | 112 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Fruits Basket - Vol. 1 Ch. 2 | 30 | 332 | 0 | 39 | 4 | 0 | 0 | 3 |
+| Fullmetal Alchemist - Vol. 1 Ch. 2 | 39 | 220 | 0 | 8 | 0 | 0 | 0 | 0 |
+| Fuufu Ijou, Koibito Miman - Vol. 1 Ch. 2 | 31 | 255 | 0 | 31 | 5 | 3 | 1 | 3 |
+| Fuufu Ijou, Koibito Miman - Vol. 7 Ch. 41 | 37 | 270 | 0 | 20 | 4 | 0 | 2 | 5 |
+| Gachiakuta - Vol. 19 Ch. 174 | 21 | 73 | 0 | 5 | 3 | 1 | 0 | 0 |
+| Gintama - Vol. 1 Ch. 2 | 26 | 213 | 0 | 17 | 4 | 0 | 0 | 3 |
+| Gintama - Vol. 27 Ch. 236 | 20 | 279 | 0 | 9 | 1 | 0 | 0 | 1 |
+| Girls' Last Tour - Shoujo Shuumatsu Ryokou ~IF~ Saijou-sou… - Ch. 2 | 35 | 229 | 0 | 27 | 7 | 0 | 2 | 2 |
+| Gokushufudou - Vol. 16 Ch. 137 | 16 | 63 | 0 | 4 | 0 | 1 | 0 | 0 |
+| Gokushufudou - Vol. 16 Ch. 144.5 | 18 | 69 | 0 | 4 | 0 | 0 | 0 | 0 |
+| Golden Kamuy (Official Colored) - Vol. 1 Ch. 2 | 31 | 146 | 0 | 2 | 2 | 0 | 0 | 3 |
+| Hellsing - Vol. 1 Ch. 2 | 30 | 146 | 0 | 5 | 0 | 0 | 0 | 2 |
+| Hinamatsuri - Vol. 1 Ch. 2 | 38 | 241 | 0 | 1 | 0 | 0 | 0 | 1 |
+| Holyland - Vol. 1 Ch. 2 | 21 | 164 | 0 | 13 | 2 | 0 | 0 | 5 |
+| Horimiya - Vol. 1 Ch. 2 | 28 | 281 | 0 | 15 | 4 | 0 | 0 | 2 |
+| Hunter x Hunter - Vol. 1 Ch. 3 | 20 | 213 | 0 | 7 | 0 | 0 | 1 | 1 |
+| Isekai Ojisan - Vol. 1 Ch. 2 | 22 | 115 | 0 | 4 | 0 | 0 | 1 | 1 |
+| Isekai Ojisan - Vol. 8 Ch. 41 | 25 | 193 | 0 | 10 | 2 | 2 | 0 | 1 |
+| JoJo no Kimyou na Bouken Part 7 - Steel Ball Run Color-ban - Vol. 1 Ch | 29 | 164 | 0 | 6 | 2 | 0 | 0 | 3 |
+| JoJo no Kimyou na Bouken Part 7 - Steel Ball Run Color-ban - Vol. 12 C | 55 | 342 | 0 | 10 | 1 | 0 | 1 | 1 |
+| Jujutsu Kaisen - Vol. 17 Ch. 143 | 20 | 119 | 0 | 1 | 1 | 1 | 2 | 1 |
+| Jujutsu Kaisen - Vol. 17 Ch. 144 | 21 | 132 | 0 | 6 | 0 | 1 | 1 | 2 |
+| Kage no Jitsuryokusha ni Naritakute! - Vol. 1 Ch. 2 | 38 | 242 | 0 | 21 | 3 | 2 | 0 | 2 |
+| Kage no Jitsuryokusha ni Naritakute! - Vol. 12 Ch. 47 | 32 | 191 | 0 | 5 | 0 | 1 | 0 | 0 |
+| Kaguya-sama wa Kokurasetai Doujin-ban - Vol. 1 Ch. 2 | 20 | 118 | 0 | 11 | 2 | 0 | 0 | 2 |
+| Kamisama Hajimemashita - Vol. 1 Ch. 2 | 31 | 268 | 0 | 18 | 7 | 2 | 0 | 4 |
+| Kimi ni Todoke - Vol. 1 Ch. 2 | 51 | 635 | 0 | 55 | 10 | 1 | 0 | 4 |
+| Kingdom - Ch. 827 | 20 | 241 | 0 | 9 | 0 | 0 | 0 | 2 |
+| Kobayashi-san Chi no Maid Dragon Koushiki Anthology - Vol. 1 Ch. 5 | 13 | 111 | 0 | 2 | 0 | 0 | 1 | 3 |
+| Koko and Kola #1 (Magazine Enterprises, 1946) - Issue | 52 | 526 | 0 | 3 | 0 | 0 | 0 | 0 |
+| Kokou no Hito - Vol. 1 Ch. 2 | 29 | 157 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Kokou no Hito - Vol. 9 Ch. 86 | 16 | 25 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Komi-san wa Komyushou Desu. - Komyushou wa, Nayami Desu. (D… - Ch. 2 | 23 | 71 | 0 | 7 | 0 | 0 | 1 | 0 |
+| Lucky☆Star - Hagan Isshou (Doujinshi) - Ch. 2 | 26 | 236 | 0 | 4 | 1 | 0 | 0 | 0 |
+| March Comes in Like a Lion - Vol. 1 Ch. 2 | 18 | 262 | 0 | 16 | 8 | 0 | 0 | 3 |
+| March Comes in Like a Lion - Vol. 8 Ch. 80 | 18 | 127 | 0 | 8 | 1 | 0 | 0 | 1 |
+| Mezametara Saikyou Soubi to Uchuusen-mochi datta node, Ikko… - Vol. 1  | 37 | 234 | 0 | 10 | 0 | 3 | 1 | 2 |
+| Mezametara Saikyou Soubi to Uchuusen-mochi datta node, Ikko… - Vol. 7  | 19 | 160 | 0 | 9 | 0 | 0 | 0 | 1 |
+| Mieruko-chan - Vol. 1 Ch. 2 | 15 | 89 | 0 | 7 | 0 | 0 | 1 | 2 |
+| Mieruko-chan - Vol. 7 Ch. 39 | 35 | 204 | 0 | 3 | 4 | 0 | 0 | 1 |
+| My Secret Marriage 008 1954-07.Superior (Darwin-IA) - Issue | 36 | 349 | 0 | 0 | 35 | 0 | 1 | 0 |
+| Nodame Cantabile - Vol. 24 Ch. 138 | 33 | 255 | 0 | 39 | 10 | 1 | 0 | 5 |
+| Nodame Cantabile - Vol. 25 Ch. 143 | 32 | 293 | 0 | 34 | 4 | 0 | 1 | 5 |
+| One Piece (Official Colored) - Vol. 24 Ch. 225 | 19 | 174 | 0 | 3 | 0 | 1 | 0 | 0 |
+| One Piece (Official Colored) - Vol. 58 Ch. 567 | 17 | 112 | 0 | 7 | 0 | 1 | 0 | 1 |
+| Otoyomegatari - Vol. 1 Ch. 2 | 40 | 268 | 0 | 5 | 0 | 1 | 1 | 1 |
+| Otoyomegatari - Vol. 8 Ch. 48 | 23 | 223 | 0 | 5 | 4 | 0 | 0 | 0 |
+| Ouran High School Host Club - Vol. 1 Ch. 2 | 51 | 573 | 0 | 38 | 18 | 1 | 1 | 9 |
+| Phoenix - Vol. 12 Ch. 3.1 | 14 | 168 | 0 | 3 | 0 | 0 | 0 | 0 |
+| Phoenix - Vol. 5 Ch. 6.4 | 58 | 236 | 0 | 12 | 0 | 0 | 0 | 4 |
+| Reincarnation no Kaben - Vol. 1 Ch. 2 | 41 | 252 | 0 | 28 | 1 | 0 | 0 | 1 |
+| Reincarnation no Kaben - Vol. 12 Ch. 62 | 20 | 230 | 0 | 18 | 4 | 0 | 0 | 5 |
+| Rurouni Kenshin - Tokuhitsuban - Vol. 1 Ch. 2 | 32 | 225 | 0 | 17 | 1 | 0 | 1 | 3 |
+| Saotome Senshu, Hitakakusu - Vol. 1 Ch. 4 | 16 | 83 | 0 | 3 | 0 | 1 | 0 | 0 |
+| Saotome Senshu, Hitakakusu - Vol. 5 Ch. 52 | 14 | 58 | 0 | 0 | 0 | 0 | 1 | 0 |
+| Sasayaku You ni Koi wo Utau - Vol. 12 Ch. 57 | 26 | 234 | 0 | 9 | 5 | 0 | 0 | 1 |
+| Sasayaku You ni Koi wo Utau - Vol. 12 Ch. 62 | 52 | 386 | 0 | 9 | 0 | 0 | 0 | 3 |
+| Satou-kun no Juunan Seikatsu - Vol. 1 Ch. 2 | 28 | 275 | 0 | 16 | 0 | 1 | 0 | 3 |
+| Shachou to Sake to Hoshi - Vol. 1 Ch. 1 | 25 | 151 | 0 | 10 | 0 | 0 | 1 | 2 |
+| Shachou to Sake to Hoshi - Vol. 1 Ch. 2 | 25 | 197 | 0 | 5 | 0 | 1 | 2 | 1 |
+| Shachou to Sake to Hoshi - Vol. 1 Ch. 3 | 27 | 220 | 0 | 9 | 1 | 0 | 3 | 0 |
+| Shachou to Sake to Hoshi - Vol. 1 Ch. 4 | 25 | 187 | 0 | 5 | 3 | 0 | 2 | 2 |
+| Shachou to Sake to Hoshi - Vol. 1 Ch. 5 | 26 | 179 | 0 | 11 | 0 | 1 | 2 | 0 |
+| Shachou to Sake to Hoshi - Vol. 1 Ch. 6 | 22 | 200 | 0 | 10 | 1 | 0 | 2 | 0 |
+| Shachou to Sake to Hoshi - Vol. 1 Ch. 7 | 25 | 215 | 0 | 6 | 2 | 0 | 3 | 4 |
+| Shachou to Sake to Hoshi - Vol. 2 Ch. 8 | 25 | 176 | 0 | 8 | 0 | 0 | 0 | 0 |
+| Shachou to Sake to Hoshi - Vol. 3 Ch. 17 - Boss and The Boss | 22 | 184 | 0 | 13 | 1 | 2 | 2 | 1 |
+| Shachou to Sake to Hoshi - Vol. 3 Ch. 18 - Boss and The Pride | 22 | 129 | 0 | 7 | 0 | 2 | 0 | 0 |
+| Shachou to Sake to Hoshi - Vol. 3 Ch. 19 - Boss and The Sleeping Face | 24 | 132 | 0 | 5 | 0 | 1 | 1 | 1 |
+| Shachou to Sake to Hoshi - Vol. 4 Ch. 27 - Boss and The Gossip | 21 | 168 | 0 | 3 | 0 | 0 | 1 | 0 |
+| Shachou to Sake to Hoshi - Vol. 6 Ch. 40 | 21 | 153 | 0 | 4 | 0 | 1 | 2 | 1 |
+| Shachou to Sake to Hoshi - Vol. 6 Ch. 41 | 21 | 137 | 0 | 6 | 0 | 0 | 0 | 0 |
+| Shimeji Simulation - Vol. 1 Ch. 2 | 11 | 151 | 0 | 4 | 0 | 0 | 0 | 0 |
+| Shuumatsu no Valkyrie - Vol. 1 Ch. 2.5 | 28 | 133 | 0 | 12 | 1 | 0 | 0 | 3 |
+| Shuumatsu no Valkyrie - Vol. 16 Ch. 65 | 43 | 315 | 0 | 13 | 6 | 0 | 1 | 4 |
+| Skip Beat! - Vol. 1 Ch. 2 | 31 | 509 | 0 | 38 | 14 | 1 | 1 | 2 |
+| Slam Dunk! - Vol. 1 Ch. 3 | 20 | 137 | 0 | 13 | 3 | 0 | 0 | 1 |
+| Superworld Comics #1 (Komos Publications, 1940) - Issue | 68 | 390 | 0 | 21 | 13 | 0 | 0 | 0 |
+| Tate no Yuusha no Nariagari - Vol. 1 Ch. 2 | 41 | 284 | 0 | 4 | 1 | 0 | 2 | 3 |
+| Tate no Yuusha no Nariagari - Vol. 16 Ch. 65 | 33 | 139 | 0 | 5 | 0 | 0 | 1 | 1 |
+| The Ancient Magus' Bride - Vol. 1 Ch. 2 | 37 | 295 | 0 | 35 | 0 | 2 | 1 | 7 |
+| The Ancient Magus' Bride - Vol. 11 Ch. 55.5 | 34 | 190 | 0 | 22 | 0 | 3 | 1 | 2 |
+| Tomie - Vol. 1 Ch. 4 | 34 | 211 | 0 | 4 | 3 | 0 | 0 | 1 |
+| Tomie - Vol. 2 Ch. 12 | 49 | 318 | 0 | 9 | 0 | 0 | 0 | 1 |
+| Tomo-Chan Wa Onnanoko (Fan Colored) - Vol. 1 Ch. 2 | 14 | 181 | 0 | 0 | 1 | 0 | 0 | 0 |
+| Tondemo Skill de Isekai Hourou Meshi - Vol. 1 Ch. 2 | 28 | 187 | 0 | 5 | 1 | 1 | 0 | 1 |
+| Tondemo Skill de Isekai Hourou Meshi - Vol. 6 Ch. 32 | 28 | 170 | 0 | 6 | 2 | 1 | 0 | 0 |
+| Tonikaku Kawaii - Vol. 1 Ch. 2 | 35 | 227 | 0 | 3 | 0 | 0 | 0 | 0 |
+| Trigun - Vol. 1 Ch. 2 | 28 | 159 | 0 | 16 | 2 | 0 | 0 | 1 |
+| Tsuredure Children (Official Colored) - Vol. 1 Ch. 2 | 10 | webtoon: left as it is | | | | | | |
+| Uzaki-chan wa Asobitai! - Vol. 1 Ch. 4 | 9 | 159 | 0 | 1 | 1 | 0 | 0 | 0 |
+| Uzumaki  Illegitimate - Vol. 3 Ch. 2 | 29 | 159 | 0 | 1 | 0 | 0 | 1 | 1 |
+| Vagabond (Hong Kong Colored Version) - Vol. 1 Ch. 2 | 26 | 99 | 0 | 1 | 0 | 1 | 0 | 0 |
+| Wotaku ni Koi wa Muzukashii - Vol. 1 Ch. 2 | 18 | 166 | 0 | 17 | 3 | 1 | 0 | 1 |
+| Yankee JK Kuzuhana-chan - Vol. 1 Ch. 2 | 36 | 202 | 0 | 1 | 0 | 0 | 0 | 0 |
+| Yankee JK Kuzuhana-chan - Vol. 18 Ch. 154 | 21 | 115 | 0 | 2 | 0 | 0 | 0 | 0 |
+| Yotsuba to! - Vol. 1 Ch. 2 | 36 | 222 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Yuru Camp△ - Vol. 1 Ch. 2 | 29 | 207 | 0 | 2 | 2 | 0 | 0 | 0 |
+| 【Oshi no Ko】 - Vol. 1 Ch. 3 | 23 | 213 | 0 | 8 | 1 | 0 | 1 | 0 |
+
+</details>
+
 ## Test scale
 
 | | |

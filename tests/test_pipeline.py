@@ -553,6 +553,17 @@ def test_the_review_says_when_panel_by_panel_reads_the_text():
     assert review["Pages to Panels"].endswith(", also reads the text for the video")
 
 
+def test_the_review_lists_the_spec_64_settings_that_are_on():
+    on = {"hide_repeated_text": True, "bubbles_with_speaker": True}
+
+    review = dict(get_settings_review(on, ["Pages to Panels"]))
+    off = dict(get_settings_review({}, ["Pages to Panels"]))
+
+    assert "hides repeated text" in review["Pages to Panels"]
+    assert "keeps bubbles with their speaker" in review["Pages to Panels"]
+    assert "hides repeated text" not in off["Pages to Panels"]
+
+
 def test_upscaling_keeps_the_text_panel_by_panel_read_with_the_images(
     make_gui, tmp_path, monkeypatch
 ):

@@ -9,6 +9,8 @@ Specs 49, 28 and 35 C: run Pages to Panels on test chapters and check every line
       A table of lost / cut / repeated text per chapter, and before | after sheets of every changed page in <checks>/49/<before> vs <after>/.
   python benchmarks/scripts/panels_check.py compare-order <before> <after>
       Sheets of every panel whose text order changed, in <checks>/35c/.
+  python benchmarks/scripts/panels_check.py settings <label> [chapter folders...]
+      Spec 64: "Show full characters", "Hide repeated text" and "Keep speech bubbles with their speaker" (all off, the speaker setting on, and all on), against "main"'s panels. A table of lines missing, erased and moved per chapter, in <checks>/64/<label>/.
   python benchmarks/scripts/panels_check.py lost <before> <after> [off|on]
       A table of what's lost per chapter (lines in no image or cut, characters mostly in no image), and a sheet of every page where something is still lost, in <checks>/lost/.
 
@@ -37,6 +39,10 @@ from panelyze.magi import (
 from panelyze.utils import list_images
 
 CHECKS = os.path.join(DEV_OUTPUT_FOLDER, "checks")
+# Spec 64: the lines "Keep speech bubbles with their speaker" moved, and whether it was right.
+SPEAKER_MOVES = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "speaker-moves.json"
+)
 DOWNLOADS = os.path.join(DEV_OUTPUT_FOLDER, "Downloads")
 SETTINGS = {"off": False, "on": True}
 COLORS = [
@@ -660,6 +666,220 @@ def lost(before_label, after_label, setting="off"):
         file.write(table + "\n")
 
 
+def get_main_magi_module():
+    """
+    "main"'s own magi.py (from git, not this worktree's), so the panels can be compared with how they are today. Its "__file__" is this worktree's magi.py, so it finds the same model folder.
+    """
+    import subprocess
+    import types
+
+    import panelyze.magi
+
+    source = subprocess.run(
+        ["git", "show", "main:panelyze/magi.py"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__))) or ".",
+    ).stdout
+    module = types.ModuleType("magi_main")
+    module.__file__ = panelyze.magi.__file__
+    sys.modules["magi_main"] = module
+    exec(compile(source, "magi_main.py", "exec"), module.__dict__)
+    return module
+
+
+def settings(label, folders):
+    """
+    Spec 64: "Show full characters", "Hide repeated text" and "Keep speech bubbles with their speaker" on each chapter: all off, the speaker setting on (the repeats are counted there), and all on. Magi looks at each chapter once for "main"'s code and once for this one's, and no panel is saved. Counts per chapter, in <checks>/64/<label>/counts.json and counts.md; the pages to look at are in "notes". The lines moved to their speaker are compared with the ones checked by eye ("benchmarks/speaker-moves.json": "right" is whether Magi had the right speaker, null if not checked yet).
+    """
+    import copy
+
+    from panelyze.magi import (
+        get_boxes_on_page,
+        get_crop_boxes_and_flags,
+        get_hidden_texts,
+        get_line_panels,
+        get_page_with_texts_blanked,
+        get_text_home,
+    )
+
+    def find_once(magi):
+        find, found = magi.predict_panels, {}
+
+        def predict_panels(pages, direction="rtl"):
+            # A webtoon's panels depend on "Show full characters".
+            key = (direction, direction == "webtoon" and magi.show_full_characters)
+            if key not in found:
+                found[key] = find(pages, direction)
+            return copy.deepcopy(found[key])
+
+        magi.predict_panels = predict_panels
+        magi.save_cropped_panels = lambda *args, **kwargs: None
+        return found
+
+    magi = Magi()
+    main_magi = get_main_magi_module().Magi()
+    main_magi._panels_model = magi.panels_model
+    found, main_found = find_once(magi), find_once(main_magi)
+    magi.hide_repeated_text = True
+    rows, moves = [], []
+    for folder in get_chapter_folders(folders):
+        pages = magi.get_chapter_pages_image_numpy_array(folder)
+        found.clear()
+        main_found.clear()
+
+        def run_with(
+            runner,
+            full_characters=False,
+            with_speaker=False,
+            pages=pages,
+            folder=folder,
+        ):
+            runner.show_full_characters = full_characters
+            runner.bubbles_with_speaker = with_speaker
+            return runner.get_panels_using_local_cpu(
+                pages,
+                label,
+                os.path.join(CHECKS, "panels"),
+                chapter_input_directory=folder,
+                reading_direction="auto",
+                group_by_page=True,
+            )
+
+        before = run_with(main_magi)
+        results = {
+            "off": run_with(magi),
+            "speaker": run_with(magi, with_speaker=True),
+            "all": run_with(magi, full_characters=True, with_speaker=True),
+        }
+        row = dict.fromkeys(
+            (
+                "pages",
+                "lines",
+                "pages that differ from main with everything off",
+                "lines missing",
+                "kept lines touched",
+                "other lines moved",
+                "repeats erased",
+                "repeats left on the art",
+                "lines moved to their speaker",
+                "characters given an image",
+                "panels grown for a character",
+            ),
+            0,
+        )
+        row = {"chapter": get_chapter_name(folder), **row, "notes": []}
+        row["pages"] = len(pages)
+        row["pages that differ from main with everything off"] = sum(
+            to_list(a["panels"]) != to_list(b["panels"])
+            for a, b in zip(before, results["off"])
+        )
+        for number, page in enumerate(pages if len(before) == len(pages) else []):
+            off = results["off"][number]
+            if off.get("is_essential_text") is None:
+                continue
+            lines = get_boxes_on_page(
+                [t for t, f in zip(off["texts"], off["is_essential_text"]) if f], page
+            )
+            row["lines"] += len(lines)
+            off_boxes, _ = get_crop_boxes_and_flags(page, off)
+            for setting in ("speaker", "all"):
+                result = results[setting][number]
+                boxes, own = get_crop_boxes_and_flags(page, result)
+                moved = [line for line, _ in result["speaker_lines"]]
+                # One list per image that can be cut, like "boxes".
+                hidden_lines = get_hidden_texts(
+                    boxes,
+                    get_boxes_on_page(
+                        [
+                            t
+                            for t, f in zip(
+                                result["texts"], result["is_essential_text"]
+                            )
+                            if f
+                        ],
+                        page,
+                    ),
+                    own,
+                    get_line_panels(result),
+                )
+                # The panels that aren't a character's own, as with the settings off.
+                panels = [i for i, is_own in enumerate(own) if not is_own]
+                if setting == "speaker":
+                    row["lines moved to their speaker"] += len(moved)
+                    row["notes"] += [f"p{number + 1}: {line} moved" for line in moved]
+                    moves += [(row["chapter"], number + 1, tuple(m)) for m in moved]
+                else:
+                    speaker_boxes, _ = get_crop_boxes_and_flags(
+                        page, results["speaker"][number]
+                    )
+                    row["characters given an image"] += sum(own)
+                    row["panels grown for a character"] += sum(
+                        boxes[i] != box for i, box in zip(panels, speaker_boxes)
+                    )
+                blanked = []
+                for hidden_here in hidden_lines:
+                    image, left = page, 0
+                    if hidden_here:
+                        image, left = get_page_with_texts_blanked(
+                            page, hidden_here, get_boxes_on_page(result["texts"], page)
+                        )
+                    blanked.append(image)
+                    if setting == "speaker":
+                        row["repeats erased"] += len(hidden_here) - left
+                        row["repeats left on the art"] += left
+                for line in lines:
+                    home = get_text_home(line, boxes, own, get_line_panels(result))
+                    home_before = get_text_home(line, off_boxes)
+                    if home is None:
+                        row["lines missing"] += home_before is not None
+                        continue
+                    x0, y0, x1, y1 = line
+                    # A few specks of paper next to the letters may turn pure white.
+                    change = numpy.abs(
+                        blanked[home][y0:y1, x0:x1].astype(int) - page[y0:y1, x0:x1]
+                    )
+                    if change.max(initial=0) > 8:
+                        row["kept lines touched"] += 1
+                        row["notes"].append(f"p{number + 1}: {line} touched")
+                    if line not in moved and (
+                        home not in panels or panels.index(home) != home_before
+                    ):
+                        row["other lines moved"] += 1
+                        row["notes"].append(f"p{number + 1}: {line} in another panel")
+        rows.append(row)
+        print(row, flush=True)
+        save_json(os.path.join(CHECKS, "64", label, "counts.json"), rows)
+    chapters = {row["chapter"] for row in rows}
+    checked = {
+        (move["chapter"], move["page"], tuple(move["line"])): move["right"]
+        for move in load_json(SPEAKER_MOVES)
+        if move["chapter"] in chapters
+    }
+    print("Lines moved that weren't before:", sorted(set(moves) - set(checked)))
+    print("Lines that don't move anymore:", sorted(set(checked) - set(moves)))
+    answers = [checked.get(move) for move in moves]
+    print(f"Right speaker: {answers.count(True)}, wrong: {answers.count(False)}")
+    columns = [name for name in rows[0] if name != "notes"]
+    table = "\n".join(
+        [
+            "| " + " | ".join(columns) + " |",
+            "|" + "---|" * len(columns),
+            *(
+                "| " + " | ".join(str(row[name]) for name in columns) + " |"
+                for row in rows
+            ),
+        ]
+    )
+    print(table)
+    with open(
+        os.path.join(CHECKS, "64", label, "counts.md"), "w", encoding="utf-8"
+    ) as file:
+        file.write(table + "\n")
+
+
 if __name__ == "__main__":
     command, *arguments = sys.argv[1:]
     if command == "run":
@@ -674,5 +894,7 @@ if __name__ == "__main__":
         compare_order(*arguments)
     elif command == "lost":
         lost(*arguments)
+    elif command == "settings":
+        settings(arguments[0], arguments[1:])
     else:
         sys.exit(__doc__)

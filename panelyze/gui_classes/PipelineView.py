@@ -351,6 +351,10 @@ def get_settings_review(storage, selected_steps, url=""):
         details = f"Magi AI Model, {get_reading_direction_review(storage, selected_steps)}, panels saved together (not grouped by page)"
         if get("show_full_characters"):
             details += ", shows full characters"
+        if get("hide_repeated_text"):
+            details += ", hides repeated text"
+        if get("bubbles_with_speaker"):
+            details += ", keeps bubbles with their speaker"
         if get("skip_side_text"):
             details += ", skips text outside panels"
         if get("split_tall_panels"):
