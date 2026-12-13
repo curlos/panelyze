@@ -556,7 +556,12 @@ def test_the_upscaled_chapter_is_also_saved_as_a_comic_file_when_turned_on(
     output = run_upscale(gui, tmp_path, [(100, 80), (60, 90)])
 
     with zipfile.ZipFile(f"{output}.cbz") as cbz:
-        assert cbz.namelist() == ["0001.webp", "0002.webp", "ComicInfo.xml"]
+        assert cbz.namelist() == [
+            "0001.webp",
+            "0002.webp",
+            "ComicInfo.xml",
+            "panelyze.json",
+        ]
         # They're panels, so they're shown one at a time like Pages to Panels' comic files.
         assert cbz.read("ComicInfo.xml").decode().count('DoublePage="true"') == 2
 
@@ -582,7 +587,7 @@ def test_upscaled_pages_are_not_marked_as_one_image_at_a_time(
 
     with zipfile.ZipFile(tmp_path / "upscaled" / "pages" / "Ch 1.cbz") as cbz:
         # Pages can still be shown two at a time, like a book. Nothing else to say, so no ComicInfo.xml.
-        assert cbz.namelist() == ["0001.webp"]
+        assert cbz.namelist() == ["0001.webp", "panelyze.json"]
 
 
 def test_an_image_is_copied_when_a_hard_link_cant_be_made(tmp_path, monkeypatch):

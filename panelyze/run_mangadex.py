@@ -57,6 +57,11 @@ def is_a_number(text):
         return False
 
 
+# Panelyze's own option (taken out before the downloader reads its options): with a range of volumes, only the chapters in those volumes, not also every chapter with no volume (which the downloader always adds). Used by "Group chapters by volume" (see "get_volume_runs" in download_from_mangadex.py).
+ONLY_CHAPTERS_IN_THE_VOLUMES = "--only-chapters-in-the-volumes"
+only_chapters_in_the_volumes = False
+
+
 def is_in_range_at_0(number, start, end):
     """
     False only for a 0 ("0", "0.0") that a range leaves out (e.g. "1 to 5", or "from 2"). Any other number, or no range, is left to the downloader.
@@ -103,6 +108,14 @@ def use_ranges_that_start_or_end_at_0():
         if not is_in_range_at_0(chapter.chapter, self.start_chapter, self.end_chapter):
             return False
         if not is_in_range_at_0(chapter.volume, self.start_volume, self.end_volume):
+            return False
+        if only_chapters_in_the_volumes and not (
+            is_a_number(chapter.volume)
+            and (
+                self.start_volume is None or float(chapter.volume) >= self.start_volume
+            )
+            and (self.end_volume is None or float(chapter.volume) <= self.end_volume)
+        ):
             return False
         return check(self, chapter)
 
@@ -176,12 +189,26 @@ def use_other_uploads_for_chapters_the_group_skipped():
     setattr(IteratorChapter, "_fill_data", fill_data_with_other_uploads)
 
 
+def skip_the_update_check():
+    """
+    After every download, the downloader asks GitHub whether there's a newer version of it, and exits with an error when GitHub doesn't answer (`mangadex_downloader/cli/update.py`). GitHub answers a computer only 60 times an hour, and "Group chapters by volume" runs the downloader once per volume, so a download that went fine was shown as failed. Panelyze picks the downloader's version itself, so the check is left out.
+    """
+    import mangadex_downloader.cli as cli
+
+    setattr(cli, "check_update", lambda: None)
+
+
 def run_mangadex(args):
     from mangadex_downloader.cli import main
+
+    global only_chapters_in_the_volumes
+    only_chapters_in_the_volumes = ONLY_CHAPTERS_IN_THE_VOLUMES in args
+    args = [arg for arg in args if arg != ONLY_CHAPTERS_IN_THE_VOLUMES]
 
     use_chapter_titles_without_a_lone_dash()
     use_ranges_that_start_or_end_at_0()
     use_other_uploads_for_chapters_the_group_skipped()
+    skip_the_update_check()
     main(args)
 
 

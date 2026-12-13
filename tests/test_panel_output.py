@@ -219,7 +219,13 @@ def test_panel_by_panel_also_saves_a_comic_file_when_turned_on(
 
     cbz_path = tmp_path / "out" / "Manga" / "Ch 1.cbz"
     with zipfile.ZipFile(cbz_path) as cbz:
-        assert cbz.namelist() == ["0001.png", "0002.png", "0003.png", "ComicInfo.xml"]
+        assert cbz.namelist() == [
+            "0001.png",
+            "0002.png",
+            "0003.png",
+            "ComicInfo.xml",
+            "panelyze.json",
+        ]
         # One panel at a time, even in an app's two-page view.
         comic_info = cbz.read("ComicInfo.xml").decode()
     assert comic_info.count('DoublePage="true"') == 3

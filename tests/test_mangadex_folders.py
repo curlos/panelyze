@@ -1,6 +1,10 @@
+import ast
 import os
+import re
 import sys
+from pathlib import Path
 import time
+import zipfile
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +23,7 @@ from panelyze.download_from_mangadex import (
     get_reading_direction_from_mangadex,
     get_tidy_chapter_folder_name,
     save_reading_direction,
+    ONLY_CHAPTERS_IN_THE_VOLUMES,
 )
 from panelyze.utils import READING_DIRECTION_FILE_NAME, DownloadSummary
 from tests.fake_gui import FakeClientStorage
@@ -1071,3 +1076,459 @@ def test_the_group_fallback_is_used_by_the_downloader():
 
     use_other_uploads_for_chapters_the_group_skipped()
     assert IteratorChapter._fill_data.__name__ == "fill_data_with_other_uploads"
+
+
+def test_a_finished_download_is_not_failed_by_the_update_check(monkeypatch):
+    import mangadex_downloader.cli as cli
+    import mangadex_downloader.cli.update as update
+
+    from panelyze.run_mangadex import skip_the_update_check
+
+    def github_said_no():
+        raise RuntimeError("403: rate limit")
+
+    monkeypatch.setattr(update, "check_version", github_said_no)
+    monkeypatch.setattr(cli, "check_update", update.check_update)
+    skip_the_update_check()
+    # The downloader's own check would exit with an error here.
+    cli.check_update()
+
+
+KEEP_ONLY_COMIC_FILES = {"save_as_cbz": "full", "keep_only_comic_files": True}
+
+
+def run_mangadex_with_kept_chapters(
+    tmp_path, monkeypatch, storage, runs, comic_files_output_folder=None
+):
+    """
+    A fake MangaDex download of Slam Dunk where the downloader prints "runs" (one list of lines for each time it's run, the first one for the download itself) and makes the folder of each chapter it says it ignored, like the real one (it makes it before it finds the images gone). Returns the summary and the commands it was run with.
+    """
+    series = tmp_path / "Slam Dunk"
+    commands = []
+
+    class FakeProcessManager:
+        process = None
+        cancelled = False
+
+        def monitor_terminal_output(self, command, *args, on_line=None, **kwargs):
+            commands.append(command)
+            assert on_line is not None
+            nonlocal series
+            for line in runs[len(commands) - 1]:
+                # A function makes what the downloader saves at that moment, and gives its line.
+                line = str(line() if callable(line) else line)
+                # Where this run saves (a volume's folder when grouped by volume).
+                folder = re.search(r'Download directory is set to "(.+)"', line)
+                if folder:
+                    series = Path(folder.group(1))
+                ignored = download_from_mangadex.IGNORED_CHAPTER_LINE.search(line)
+                if ignored:
+                    name = ast.literal_eval(ignored.group(1))
+                    (series / name).mkdir(parents=True, exist_ok=True)
+                on_line(line)
+            self.process = SimpleNamespace(returncode=0)
+
+    fake_mangadex_api(monkeypatch, get_manga_attributes("ja"))
+    monkeypatch.setattr(download_from_mangadex, "ProcessManager", FakeProcessManager)
+    summary = download_from_mangadex.download_from_mangadex(
+        f"https://mangadex.org/title/{MANGA_ID}",
+        str(tmp_path),
+        flet_page_client_storage={**DEFAULT_SETTINGS, **storage},
+        comic_files_output_folder=comic_files_output_folder,
+    )
+    return summary, commands
+
+
+def series_line(tmp_path):
+    return f'[INFO] Download directory is set to "{tmp_path / "Slam Dunk"}"'
+
+
+def ignored_line(name):
+    # Quoted as the downloader does ("{name!r}"): in double quotes when the name has an apostrophe.
+    return f"[INFO] {name!r} is missing but got ignored, since --ignore-missing-chapters is set"
+
+
+def make_comic_file(output_folder, name):
+    comic_file = output_folder / "Comic Files" / "Slam Dunk" / f"{name}.cbz"
+    comic_file.parent.mkdir(parents=True, exist_ok=True)
+    # A real zip with a page: an empty or broken file doesn't count as a kept chapter.
+    with zipfile.ZipFile(comic_file, "w") as cbz:
+        cbz.writestr("001.png", b"page")
+    return str(comic_file)
+
+
+def test_a_chapter_kept_only_as_a_comic_file_is_not_downloaded_again(
+    tmp_path, monkeypatch
+):
+    comic_file = make_comic_file(tmp_path, "Vol. 1 Ch. 3")
+
+    summary, commands = run_mangadex_with_kept_chapters(
+        tmp_path,
+        monkeypatch,
+        KEEP_ONLY_COMIC_FILES,
+        [[series_line(tmp_path), ignored_line("Vol. 1 Ch. 3")]],
+    )
+
+    assert "--ignore-missing-chapters" in commands[0] and len(commands) == 1
+    assert summary == "Already done (kept as comic files): 1 chapter"
+    assert isinstance(summary, DownloadSummary)
+    assert summary.kept_comic_files == [comic_file] and summary.folders == []
+    # The empty folder the downloader made for it is gone.
+    assert not (tmp_path / "Slam Dunk" / "Vol. 1 Ch. 3").exists()
+
+
+def test_new_chapters_and_kept_ones_are_summed_up_together(tmp_path, monkeypatch):
+    make_comic_file(tmp_path, "Vol. 1 Ch. 3")
+
+    def new_chapter_line():
+        make_chapter(tmp_path, "Slam Dunk", "Vol. 1 Ch. 4", 5)
+        return "[INFO] downloading Vol. 1 Ch. 4"
+
+    summary, _ = run_mangadex_with_kept_chapters(
+        tmp_path,
+        monkeypatch,
+        KEEP_ONLY_COMIC_FILES,
+        [[series_line(tmp_path), ignored_line("Vol. 1 Ch. 3"), new_chapter_line]],
+    )
+
+    assert summary == (
+        "Downloaded Slam Dunk Vol. 1 Ch. 4 · 5 pages · Already done (kept as comic files): 1 chapter"
+    )
+    assert isinstance(summary, DownloadSummary)
+    assert summary.folders == [str(tmp_path / "Slam Dunk" / "Vol. 1 Ch. 4")]
+
+
+def test_a_chapter_whose_comic_file_is_gone_too_is_downloaded_again_on_its_own(
+    tmp_path, monkeypatch
+):
+    summary, commands = run_mangadex_with_kept_chapters(
+        tmp_path,
+        monkeypatch,
+        KEEP_ONLY_COMIC_FILES,
+        [[series_line(tmp_path), ignored_line("Vol. 1 Ch. 3 - Goku's Charge")], []],
+    )
+
+    assert len(commands) == 2
+    again = commands[1]
+    assert "--ignore-missing-chapters" not in again
+    # Only Vol. 1's chapter 3: a series whose numbers start again in each volume has others.
+    assert again[-9:] == [
+        "--start-chapter",
+        "3",
+        "--end-chapter",
+        "3",
+        "--start-volume",
+        "1",
+        "--end-volume",
+        "1",
+        ONLY_CHAPTERS_IN_THE_VOLUMES,
+    ]
+
+
+@pytest.mark.parametrize(
+    "name, number",
+    [
+        ("Vol. 1 Ch. 3 - Title", "3"),
+        ("Ch. 15", "15"),
+        ("Vol. 2 Ch. 10.5", "10.5"),
+        # No number: it can't be asked for on its own.
+        ("Vol. 1 Ch. None", None),
+        ("Oneshot", None),
+    ],
+)
+def test_the_chapter_number_in_a_folder_name(name, number):
+    match = download_from_mangadex.CHAPTER_NUMBER_IN_FOLDER_NAME.search(name)
+    assert (match.group(1) if match else None) == number
+
+
+def test_a_pipeline_counts_the_comic_file_its_last_step_made(tmp_path, monkeypatch):
+    upscaled = tmp_path / "4-upscaled-images"
+    downloads = tmp_path / "1-downloads"
+    downloads.mkdir()
+    make_comic_file(upscaled, "Vol. 1 Ch. 3")
+
+    summary, commands = run_mangadex_with_kept_chapters(
+        downloads,
+        monkeypatch,
+        KEEP_ONLY_COMIC_FILES,
+        [[series_line(downloads), ignored_line("Vol. 1 Ch. 3")]],
+        comic_files_output_folder=str(upscaled),
+    )
+
+    assert summary.startswith("Already done (kept as comic files)")
+    assert len(commands) == 1
+
+
+@pytest.mark.parametrize(
+    "storage",
+    [
+        {"save_as_cbz": "full"},
+        {"save_as_cbz": "", "keep_only_comic_files": True},
+        {**KEEP_ONLY_COMIC_FILES, "replace_existing_manga": True},
+    ],
+)
+def test_missing_chapters_are_downloaded_again_without_keep_only_comic_files(
+    tmp_path, monkeypatch, storage
+):
+    _, commands = run_mangadex_with_kept_chapters(
+        tmp_path, monkeypatch, storage, [[series_line(tmp_path)]]
+    )
+
+    assert "--ignore-missing-chapters" not in commands[0]
+
+
+# MangaDex's chapters of Shachou by volume ("/manga/{id}/aggregate", cut down): ch. 7.5 is an extra with no volume between Vol. 1 and Vol. 2, ch. 70 the newest, not in a volume yet.
+SHACHOU_VOLUMES = {
+    "none": {"chapters": {"7.5": {}, "70": {}}},
+    "1": {"chapters": {"1": {}, "1.5": {}, "7": {}}},
+    "2": {"chapters": {"8": {}, "14": {}}},
+}
+ONLY_VOLUME = ["--only-chapters-in-the-volumes"]
+
+
+def test_each_volume_is_downloaded_into_its_own_folder():
+    from panelyze.download_from_mangadex import get_volume_runs
+
+    assert get_volume_runs(SHACHOU_VOLUMES) == [
+        ("Vol. 1", ["--start-volume", "1", "--end-volume", "1"] + ONLY_VOLUME),
+        ("Vol. 2", ["--start-volume", "2", "--end-volume", "2"] + ONLY_VOLUME),
+        # Every chapter with no volume (ch. 7.5 between two volumes too), and only those (a volume no chapter has).
+        ("Without Volume", ["--start-volume", "1000000", "--end-volume", "1000000"]),
+    ]
+
+
+def test_only_the_volumes_with_chapters_in_the_picked_ranges_are_downloaded():
+    from panelyze.download_from_mangadex import get_volume_runs
+
+    def names(**ranges):
+        runs = get_volume_runs(SHACHOU_VOLUMES, **ranges)
+        return runs and [name for name, _ in runs]
+
+    # Chapters 7 to 9: the end of Vol. 1, ch. 7.5 (no volume) and the start of Vol. 2.
+    assert names(start_chapter="7", end_chapter="9") == [
+        "Vol. 1",
+        "Vol. 2",
+        "Without Volume",
+    ]
+    assert names(start_chapter="8", end_chapter="14") == ["Vol. 2"]
+    # Only some volumes: those, and not the chapters with no volume.
+    assert names(start_volume="2", end_volume="2") == ["Vol. 2"]
+    # Nothing in the ranges: not grouped (downloaded as without it, which finds nothing).
+    assert names(start_chapter="100", end_chapter="200") is None
+    assert names(start_volume="5", end_volume="6") is None
+
+
+def test_a_series_with_no_volumes_is_not_grouped():
+    from panelyze.download_from_mangadex import get_volume_runs
+
+    assert get_volume_runs({"none": {"chapters": {"1": {}, "2": {}}}}) is None
+
+
+@pytest.mark.parametrize(
+    "numbers, expected",
+    [
+        # Volume 2's run: only its chapter, not also those with no volume.
+        ({"start_volume": 2.0, "end_volume": 2.0}, ["ch 5"]),
+        # Volume 0's (in a range that has 0).
+        ({"start_volume": 0.0, "end_volume": 0.0}, ["oneshot"]),
+    ],
+)
+def test_a_volume_run_downloads_only_the_chapters_in_that_volume(
+    monkeypatch, numbers, expected
+):
+    from mangadex_downloader.chapter import IteratorChapter
+
+    from panelyze import run_mangadex
+
+    run_mangadex.use_ranges_that_start_or_end_at_0()
+    monkeypatch.setattr(run_mangadex, "only_chapters_in_the_volumes", True)
+    chapters = [
+        SimpleNamespace(
+            chapter=chapter, volume=volume, oneshot=name.startswith("oneshot")
+        )
+        for name, (chapter, volume) in CHAPTERS_FOR_RANGES.items()
+    ]
+    iterator = IteratorChapter(chapters, None, "en", **numbers)
+
+    assert [
+        name
+        for name, chapter in zip(CHAPTERS_FOR_RANGES, chapters)
+        if iterator._check_range_chapter(chapter)
+    ] == expected
+
+
+def test_panelyze_s_own_downloader_option_is_taken_out_before_the_downloader_reads_them(
+    monkeypatch,
+):
+    from panelyze import run_mangadex
+
+    given = []
+    monkeypatch.setattr("mangadex_downloader.cli.main", lambda args: given.append(args))
+    run_mangadex.run_mangadex(["https://mangadex.org/title/x", *ONLY_VOLUME])
+    assert given == [["https://mangadex.org/title/x"]]
+    assert run_mangadex.only_chapters_in_the_volumes
+    run_mangadex.run_mangadex(["https://mangadex.org/title/x"])
+    assert not run_mangadex.only_chapters_in_the_volumes
+
+
+def run_grouped_mangadex_download(tmp_path, monkeypatch, storage, volumes):
+    """
+    A fake MangaDex download with "Group chapters by volume" (MangaDex's chapters by volume: "volumes", None for no internet). Returns the downloader's commands.
+    """
+    commands = []
+
+    class FakeProcessManager:
+        process = None
+        cancelled = False
+
+        def monitor_terminal_output(self, command, *args, on_line=None, **kwargs):
+            commands.append(command)
+            self.process = SimpleNamespace(returncode=0)
+
+    def get(url, params=None, timeout=None):
+        if volumes is None:
+            raise requests.ConnectionError("No internet")
+        return FakeResponse({"volumes": volumes})
+
+    monkeypatch.setattr(download_from_mangadex.requests, "get", get)
+    monkeypatch.setattr(download_from_mangadex, "ProcessManager", FakeProcessManager)
+    monkeypatch.setattr(
+        download_from_mangadex, "get_series_info_from_mangadex", lambda url: None
+    )
+    download_from_mangadex.download_from_mangadex(
+        f"https://mangadex.org/title/{MANGA_ID}",
+        str(tmp_path),
+        flet_page_client_storage={**DEFAULT_SETTINGS, **storage},
+    )
+    return commands
+
+
+def get_download_folder_of(command):
+    return command[command.index("-d") + 1]
+
+
+def test_grouped_by_volume_the_downloader_runs_once_for_each_volume(
+    tmp_path, monkeypatch
+):
+    commands = run_grouped_mangadex_download(
+        tmp_path, monkeypatch, {"group_by_volume": True}, SHACHOU_VOLUMES
+    )
+
+    series = os.path.join(str(tmp_path), "{manga.title}")
+    assert [get_download_folder_of(command) for command in commands] == [
+        os.path.join(series, "Vol. 1"),
+        os.path.join(series, "Vol. 2"),
+        os.path.join(series, "Without Volume"),
+    ]
+    # The volume's range comes last, so it's the one the downloader uses.
+    assert (
+        commands[1][-5:] == ["--start-volume", "2", "--end-volume", "2"] + ONLY_VOLUME
+    )
+
+
+@pytest.mark.parametrize(
+    "storage, volumes",
+    [
+        # Off by default.
+        ({}, SHACHOU_VOLUMES),
+        # MangaDex can't say which volume a chapter is in: one folder, as without it.
+        ({"group_by_volume": True}, None),
+    ],
+)
+def test_otherwise_the_chapters_are_downloaded_into_the_series_folder(
+    tmp_path, monkeypatch, storage, volumes
+):
+    commands = run_grouped_mangadex_download(tmp_path, monkeypatch, storage, volumes)
+
+    assert [get_download_folder_of(command) for command in commands] == [
+        os.path.join(str(tmp_path), "{manga.title}")
+    ]
+
+
+def test_the_chapters_of_a_download_grouped_by_volume_are_found(tmp_path):
+    from panelyze.download_from_mangadex import (
+        get_chapter_folders,
+        get_download_summary,
+    )
+
+    before = get_chapter_folders(str(tmp_path))
+    make_chapter(tmp_path, "Slam Dunk", os.path.join("Vol. 1", "Vol. 1 Ch. 3"), 2)
+    make_chapter(tmp_path, "Slam Dunk", os.path.join("Without Volume", "Ch. 70"), 3)
+
+    assert sorted(get_chapter_folders(str(tmp_path))) == [
+        str(tmp_path / "Slam Dunk" / "Vol. 1" / "Vol. 1 Ch. 3"),
+        str(tmp_path / "Slam Dunk" / "Without Volume" / "Ch. 70"),
+    ]
+    # The series, not "Vol. 1".
+    assert (
+        get_download_summary(str(tmp_path), before)
+        == "Downloaded Slam Dunk: 2 chapters · 5 pages"
+    )
+
+
+def test_a_kept_chapter_grouped_by_volume_is_found_in_its_volume(tmp_path, monkeypatch):
+    volume = tmp_path / "Slam Dunk" / "Vol. 1"
+    volume_run = ["--start-volume", "1", "--end-volume", "1"]
+    monkeypatch.setattr(
+        download_from_mangadex,
+        "get_volume_runs_for",
+        lambda url, storage: [("Vol. 1", volume_run)],
+    )
+    comic_file = make_comic_file(
+        tmp_path, os.path.join("Vol. 1", "Vol. 1 Ch. 3 - Don't Cry")
+    )
+    volume_line = f'[INFO] Download directory is set to "{volume}"'
+
+    summary, commands = run_mangadex_with_kept_chapters(
+        tmp_path,
+        monkeypatch,
+        {**KEEP_ONLY_COMIC_FILES, "group_by_volume": True},
+        [
+            [
+                volume_line,
+                ignored_line("Vol. 1 Ch. 3 - Don't Cry"),
+                ignored_line("Vol. 1 Ch. 4"),
+            ],
+            [volume_line],
+        ],
+    )
+
+    assert isinstance(summary, DownloadSummary)
+    assert summary.kept_comic_files == [comic_file]
+    assert not (volume / "Vol. 1 Ch. 3 - Don't Cry").exists()
+    # Ch. 4 has no comic file: downloaded again by its volume's run, into its volume's folder.
+    again = commands[1]
+    assert again[again.index("-d") + 1].endswith("Vol. 1")
+    assert again[-13:-5] == volume_run + ["--start-chapter", "4", "--end-chapter", "4"]
+    assert again[-5:] == volume_run + [ONLY_CHAPTERS_IN_THE_VOLUMES]
+
+
+@pytest.mark.parametrize(
+    "url, chapter_volume, expected",
+    [
+        (f"https://mangadex.org/chapter/{CHAPTER_ID}", "3", [("Vol. 3", [])]),
+        # No volume yet, in a series that has volumes.
+        (f"https://mangadex.org/chapter/{CHAPTER_ID}", None, [("Without Volume", [])]),
+        # A list of several series.
+        ("https://mangadex.org/list/0b2b5c3a-1111-4222-8333-944455556666", "3", None),
+    ],
+)
+def test_a_chapter_link_goes_into_its_volume_s_folder(
+    monkeypatch, url, chapter_volume, expected
+):
+    from panelyze.download_from_mangadex import get_volume_runs_for
+
+    def get(url, params=None, timeout=None):
+        if "/aggregate" in url:
+            return FakeResponse({"volumes": SHACHOU_VOLUMES})
+        return FakeResponse(
+            {
+                "data": {
+                    "attributes": {"volume": chapter_volume},
+                    "relationships": [{"type": "manga", "id": MANGA_ID}],
+                }
+            }
+        )
+
+    monkeypatch.setattr(download_from_mangadex.requests, "get", get)
+    assert get_volume_runs_for(url, DEFAULT_SETTINGS) == expected

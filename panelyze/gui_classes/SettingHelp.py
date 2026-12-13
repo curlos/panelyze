@@ -240,6 +240,8 @@ SETTING_HELP = {
             "On: a chapter's images are deleted as soon as its .cbz is made, so only the .cbz is left. In a Pipeline, the last step's images go the same way, and the earlier steps' images (downloaded pages, panels) are deleted when the whole run finishes: the next step still needs them, and a stopped run can carry on from them.",
             "Note: only the tab's own output is deleted, never the images you picked as input. A chapter that failed keeps its images, so running it again redoes just that chapter.",
             'Note: a chapter with an up-to-date .cbz counts as done and is skipped next time. To redo it with new settings (e.g. another Sharpness), tick "... again" in that tab.',
+            "Note: a MangaDex or Comix chapter kept only as its .cbz isn't downloaded again either, in the Download tab or a Pipeline (whose last step's .cbz counts). Tick \"Download again even if already downloaded\" to get its images back.",
+            "Note: a Pipeline that makes a video uses the images in those .cbz files, so nothing before the video is done again. With other steps picked (e.g. Pages to Panels off), the .cbz isn't used and the chapter is done again.",
             "In the picture: one chapter of Eyeshield 21. In the Upscale Images tab, 304 MB with it off and 155 MB with it on. Through the Pipeline (Download, Pages to Panels, Upscale), 358 MB off and 155 MB on.",
         ],
     },
@@ -320,6 +322,19 @@ SETTING_HELP = {
             "Off: only the chapters' own pages.",
             "Note: some groups already start a volume's first chapter with its cover, so it can show twice there.",
             "In the picture: Vol. 7's first chapter gets its cover before its pages; the next chapter stays as it was.",
+        ],
+    },
+    "group_by_volume": {
+        "title": "Group chapters by volume",
+        "image": "group-chapters-by-volume.webp",
+        "source": "Shachou to Sake to Hoshi Vol. 1 Ch. 1 and 1.5, Vol. 2 Ch. 8 and 9, Vol. 9 Ch. 56 and 57, and Ch. 70",
+        "text": [
+            "Puts each volume's chapters in a folder of their own (MangaDex downloads only: Comix doesn't say which volume a chapter is in).",
+            "Off: every chapter goes right in the series' folder.",
+            "On: Shachou/Vol. 1/Vol. 1 Ch. 1, Shachou/Vol. 2/Vol. 2 Ch. 8, and so on. The chapters that aren't in a volume (the newest ones, extras, oneshots) go in Shachou/Without Volume. A series with no volumes on MangaDex isn't grouped.",
+            "Every tab and the Pipeline keep the volume folders, and so do the .cbz files (one for each chapter, in Comic Files/Shachou/Vol. 1/...).",
+            "Note: it downloads each volume on its own, so a long series takes a little longer to start. A series you already downloaded without it is downloaded again into the volume folders, and so is a newest chapter once MangaDex puts it in a volume (the copy in Without Volume stays).",
+            'In the picture: the same chapters with it off and on. Only the first two of each volume are shown, and "…" stands for the rest.',
         ],
     },
     "use_web_page_min_size": {

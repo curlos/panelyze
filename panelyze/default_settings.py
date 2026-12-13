@@ -142,6 +142,8 @@ DEFAULT_SETTINGS = {
     "no_oneshot_chapters": False,
     # MangaDex: each volume's cover is added as the first page of the volume's first chapter (see "add_volume_covers"), in any language (it's the art that matters).
     "use_volume_cover": True,
+    # MangaDex: each volume's chapters in a folder of their own ("Shachou/Vol. 1/..."), see "get_volume_runs".
+    "group_by_volume": False,
     "start_page": "",
     "end_page": "",
     "start_chapter": "",

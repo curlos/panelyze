@@ -1,5 +1,6 @@
 import os
 import shutil
+import zipfile
 
 import pytest
 from types import SimpleNamespace
@@ -1470,3 +1471,98 @@ def test_a_chapter_is_read_in_a_new_browser_and_tried_again_once(
     # A new browser for each try.
     assert len(set(map(id, tries))) == expected_browsers
     assert reading == ["272"]
+
+
+KEEP_ONLY_COMIC_FILES = {"save_as_cbz": "full", "keep_only_comic_files": True}
+
+
+def keep_only_the_comic_file(tmp_path, comic_files_output_folder=None):
+    """
+    What "Keep only the comic files" leaves of Slam Dunk chapter 1: its comic file, and no images.
+    """
+    shutil.rmtree(tmp_path / "Slam Dunk" / "Chapter_1")
+    comic_file = (
+        (comic_files_output_folder or tmp_path)
+        / "Comic Files"
+        / "Slam Dunk"
+        / "Chapter_1.cbz"
+    )
+    comic_file.parent.mkdir(parents=True, exist_ok=True)
+    # A real zip with a page: an empty or broken file doesn't count as a kept chapter.
+    with zipfile.ZipFile(comic_file, "w") as cbz:
+        cbz.writestr("001.png", b"page")
+    return comic_file
+
+
+def test_a_chapter_kept_only_as_a_comic_file_is_not_downloaded_again(
+    monkeypatch, tmp_path
+):
+    asked = watch_comix(monkeypatch, tmp_path, [3])
+    download_from_comix(CHAPTER_LINK, str(tmp_path), None, KEEP_ONLY_COMIC_FILES)
+    comic_file = keep_only_the_comic_file(tmp_path)
+
+    summary = download_from_comix(
+        CHAPTER_LINK, str(tmp_path), None, KEEP_ONLY_COMIC_FILES
+    )
+
+    assert summary == "Already done (kept as comic files): 1 chapter"
+    assert isinstance(summary, DownloadSummary)
+    assert summary.kept_comic_files == [str(comic_file)]
+    # Nothing for the later tabs to do: no chapter folders, and the series' folder to open.
+    assert summary.folders == [] and summary.folder == str(tmp_path / "Slam Dunk")
+    assert asked["downloaded"] == [10]
+
+
+def test_a_pipeline_counts_the_comic_file_its_last_step_made(monkeypatch, tmp_path):
+    asked = watch_comix(monkeypatch, tmp_path, [3])
+    download_from_comix(CHAPTER_LINK, str(tmp_path), None, KEEP_ONLY_COMIC_FILES)
+    upscaled = tmp_path / "4-upscaled-images"
+    keep_only_the_comic_file(tmp_path, upscaled)
+
+    summary = download_from_comix(
+        CHAPTER_LINK,
+        str(tmp_path),
+        None,
+        KEEP_ONLY_COMIC_FILES,
+        comic_files_output_folder=str(upscaled),
+    )
+
+    assert summary.startswith("Already done (kept as comic files)")
+    assert asked["downloaded"] == [10]
+
+
+@pytest.mark.parametrize(
+    "storage",
+    [
+        # The comic file only counts with "Keep only the comic files".
+        {"save_as_cbz": "full"},
+        # "Download again".
+        {**KEEP_ONLY_COMIC_FILES, "replace_existing_manga": True},
+    ],
+)
+def test_a_chapter_with_only_its_comic_file_is_downloaded_again_otherwise(
+    monkeypatch, tmp_path, storage
+):
+    asked = watch_comix(monkeypatch, tmp_path, [3])
+    download_from_comix(CHAPTER_LINK, str(tmp_path), None, storage)
+    keep_only_the_comic_file(tmp_path)
+
+    summary = download_from_comix(CHAPTER_LINK, str(tmp_path), None, storage)
+
+    assert summary == "Downloaded Slam Dunk chapter 1 · 3 pages"
+    assert asked["downloaded"] == [10, 10]
+
+
+def test_a_chapter_whose_comic_file_is_gone_too_is_downloaded_again(
+    monkeypatch, tmp_path
+):
+    asked = watch_comix(monkeypatch, tmp_path, [3])
+    download_from_comix(CHAPTER_LINK, str(tmp_path), None, KEEP_ONLY_COMIC_FILES)
+    keep_only_the_comic_file(tmp_path).unlink()
+
+    summary = download_from_comix(
+        CHAPTER_LINK, str(tmp_path), None, KEEP_ONLY_COMIC_FILES
+    )
+
+    assert summary == "Downloaded Slam Dunk chapter 1 · 3 pages"
+    assert asked["downloaded"] == [10, 10]

@@ -1,3 +1,5 @@
+from typing import Any
+
 import os
 import shutil
 import time
@@ -50,6 +52,8 @@ from panelyze.translate import (
 )
 from panelyze.utils import (
     pluralize,
+    get_naming_folder,
+    skips_chapters_kept_as_comic_files,
     CANCEL_TEXT,
     SMOOTHING_LEVELS,
     SHARPNESS_LEVELS,
@@ -59,6 +63,8 @@ from panelyze.utils import (
     DownloadCancelled,
     COMIC_FILES_FOLDER_NAME,
     delete_images_kept_in_comic_file,
+    extract_comic_file,
+    get_chapter_folder_of_comic_file,
     get_comic_files_folder,
     reset_cancel_button,
     set_cancel_click,
@@ -194,10 +200,12 @@ def get_downloaded_input(step_output_directory, summary):
         for folder in getattr(summary, "folders", None) or ()
         if os.path.isdir(folder) and is_same_or_inside(folder, step_output_directory)
     ]
-    series_folders = {os.path.dirname(os.path.normpath(folder)) for folder in chapters}
+    # Grouped by volume: a chapter's series is the folder above its volume's ("Shachou/Vol. 1/Vol. 1 Ch. 3"), so the next steps name their folders after the series.
+    chapters = [(get_naming_folder(folder), folder) for folder in chapters]
+    series_folders = {series for series, _ in chapters}
     if len(series_folders) == 1:
         series_folder = series_folders.pop()
-        names = {os.path.basename(os.path.normpath(folder)) for folder in chapters}
+        names = {os.path.relpath(folder, series_folder) for _, folder in chapters}
         return series_folder, sorted(names, key=natural_sort_key)
     if series_folders:
         input_directory = os.path.commonpath(sorted(series_folders))
@@ -397,6 +405,12 @@ class PipelineView(ft.Container):
     def __init__(self, parent_gui):
         super().__init__()
         self.parent_gui = parent_gui
+        # The image steps of the run (see "run_pipeline"), said in the comic files they make.
+        self.comic_file_steps = None
+        # The step that makes the comic files to read (see "run_pipeline").
+        self.comic_file_step = "Download"
+        # The chapters whose images were taken back out of their comic files for Images to Video: (folder, comic file), see "unpack_kept_chapters".
+        self.unpacked_chapters = []
         # Use "self.parent_gui.page", not "self.page": Flet sets "self.page" to None when this view is not on screen.
         self.bgcolor = Nord.BACKGROUND
         self.expand = True
@@ -922,20 +936,28 @@ class PipelineView(ft.Container):
         finished_steps = []
         # The chapters of this run (see "get_run_chapter_names"), from the first step that reads images.
         run_chapter_names = None
+        # Set when the download found every chapter already kept as a comic file, so no later step ran.
+        every_chapter_kept = False
         # What the Download step's downloader returned (see "get_downloaded_input").
         self.download_summary = None
         # The comic files the Download step made (when no later step makes them), named in the finished line.
         self.download_comic_files = []
         # The step that makes the comic files to read: the last image step, or the Download step when there's none.
-        comic_file_step = next(
+        comic_file_step = self.comic_file_step = next(
             (s for s in reversed(selected_steps) if s in IMAGE_STEPS), "Download"
         )
+        # A comic file an earlier run kept only counts when it was made with the same steps (see "is_kept_comic_file").
+        self.comic_file_steps = [s for s in selected_steps if s in IMAGE_STEPS]
+        self.unpacked_chapters = []
         # Images to Video after the Download step needs the downloaded images, so "Keep only the comic files" can't delete them then.
         self.download_is_last_step = selected_steps[-1] == "Download"
         for step_number, step in enumerate(selected_steps, start=1):
             if self.cancelled:
                 self.show_pipeline_cancelled(step_statuses, step)
                 return
+            # Only the video is left to make, from the comic files.
+            if every_chapter_kept and step != "Images to Video":
+                continue
             step_started_at = time.monotonic()
             step_statuses[step] = ("running", "")
             self.show_step_statuses(step_statuses)
@@ -967,15 +989,24 @@ class PipelineView(ft.Container):
 
                 if step != "Download" and run_chapter_names is None:
                     run_chapter_names = get_run_chapter_names(step_input_directory)
+                only_folders = [
+                    os.path.join(step_input_directory, name)
+                    for name in run_chapter_names or ()
+                ]
+                if step == "Images to Video":
+                    self.unpacked_chapters = self.unpack_kept_chapters()
+                    # Not twice when its whole series is already there (a MangaDex list).
+                    only_folders += [
+                        folder
+                        for folder, _ in self.unpacked_chapters
+                        if not any(is_same_or_inside(folder, f) for f in only_folders)
+                    ]
                 self.run_step(
                     step,
                     step_input_directory,
                     step_output_directory,
                     makes_comic_files=step == comic_file_step,
-                    only_folders=[
-                        os.path.join(step_input_directory, name)
-                        for name in run_chapter_names or ()
-                    ],
+                    only_folders=only_folders,
                 )
                 finished_steps.append(
                     (step, step_input_directory, step_output_directory)
@@ -983,6 +1014,7 @@ class PipelineView(ft.Container):
                 step_time = format_duration(time.monotonic() - step_started_at)
                 step_durations.append(f"{step} {step_time}")
             except Exception as error:
+                self.delete_unpacked_chapters()
                 if self.cancelled or isinstance(error, DownloadCancelled):
                     self.show_pipeline_cancelled(step_statuses, step)
                     return
@@ -1008,6 +1040,25 @@ class PipelineView(ft.Container):
             if step == "Images to Video":
                 break
 
+            # Every chapter the link asked for is only kept as its comic file ("Keep only the comic files"): already done, so the next steps have nothing to do, except a video, made from the comic files' images.
+            if (
+                step == "Download"
+                and getattr(self.download_summary, "kept_comic_files", None)
+                and not getattr(self.download_summary, "folders", None)
+            ):
+                for later_step in selected_steps[step_number:]:
+                    if later_step != "Images to Video":
+                        step_statuses[later_step] = ("done", "already done (kept)")
+                self.show_step_statuses(step_statuses)
+                every_chapter_kept = True
+                if "Images to Video" not in selected_steps:
+                    break
+                step_input_directory = get_step_output_directory(
+                    self.output_directory, comic_file_step
+                )
+                run_chapter_names = []
+                continue
+
             # A step can finish without saving anything (e.g. a MangaDex download that found no pages), so check before running the next step.
             if step == "Download":
                 step_input_directory, run_chapter_names = get_downloaded_input(
@@ -1027,17 +1078,26 @@ class PipelineView(ft.Container):
 
         if storage_keeps_only_comic_files(self.parent_gui.page.client_storage):
             self.delete_images_kept_in_comic_files(finished_steps)
+            self.delete_unpacked_chapters()
 
         total_time = format_duration(time.monotonic() - pipeline_started_at)
-        comic_files = (
-            self.download_comic_files
-            if comic_file_step == "Download"
-            else getattr(
+        if comic_file_step == "Download":
+            comic_files = self.download_comic_files
+        elif every_chapter_kept:
+            # The step didn't run this time (it still has its last run's).
+            comic_files = []
+        else:
+            comic_files = getattr(
                 getattr(self.parent_gui, STEP_VIEW_NAMES[comic_file_step], None),
                 "run_comic_files",
                 [],
             )
-        )
+        # The chapters only kept as comic files, which weren't downloaded or run again, are this run's too.
+        comic_files = comic_files + [
+            comic_file
+            for comic_file in getattr(self.download_summary, "kept_comic_files", ())
+            if comic_file not in comic_files
+        ]
         self.show_progress_message(
             f"Time: {' · '.join(step_durations)} · total {total_time}"
         )
@@ -1057,7 +1117,7 @@ class PipelineView(ft.Container):
 
     def delete_images_kept_in_comic_files(self, finished_steps):
         """
-        With "Keep only the comic files", once the whole Pipeline finished: every chapter in the step folders that has its comic file (this run's, and an earlier run's still there, since the setting is about the whole folder) in the last image step loses its images in every step (downloaded pages, translated pages, panels, upscaled images), so only the comic files are left. A chapter that failed in any step keeps them (even with a comic file left from an earlier run). Running the Pipeline again does every chapter again, since the finished ones have no images left to tell they're done: it's for carrying on after a stop, which deletes nothing. Never the images picked as the input: the first step's input only when the Pipeline downloaded it.
+        With "Keep only the comic files", once the whole Pipeline finished: every chapter in the step folders that has its comic file (this run's, and an earlier run's still there, since the setting is about the whole folder) in the last image step loses its images in every step (downloaded pages, translated pages, panels, upscaled images), so only the comic files are left. A chapter that failed in any step keeps them (even with a comic file left from an earlier run). Running the Pipeline again doesn't do them again: their comic files tell the download they're done (MangaDex and comix.to, see "get_kept_comic_file"), so they aren't downloaded, and the next steps only get chapters with images. Never the images picked as the input: the first step's input only when the Pipeline downloaded it.
         """
         image_steps = [entry for entry in finished_steps if entry[0] in IMAGE_STEPS]
         if not image_steps:
@@ -1094,12 +1154,8 @@ class PipelineView(ft.Container):
         downloaded = finished_steps[0][0] == "Download"
         for comic_file in comic_files:
             # The chapter it was made from: the same path in the last step's folder as in its Comic Files folder.
-            chapter_folder = os.path.join(
-                last_output_directory,
-                os.path.relpath(
-                    comic_file[: -len(".cbz")],
-                    os.path.join(last_output_directory, COMIC_FILES_FOLDER_NAME),
-                ),
+            chapter_folder = get_chapter_folder_of_comic_file(
+                comic_file, last_output_directory
             )
             # From the last step back to the downloaded pages: each step saved a chapter at the same path inside its folder as the chapter it read (see "get_relative_output_path").
             for _, step_input_directory, step_output_directory in reversed(image_steps):
@@ -1191,6 +1247,58 @@ class PipelineView(ft.Container):
             color=Nord.GREEN,
         )
 
+    def get_kept_chapter_options(self, source) -> dict[str, Any]:
+        """
+        What the Download step tells a MangaDex or Comix download about chapters only kept as comic files ("Keep only the comic files"): they count as done when the step that makes this run's comic files has one, made with the same steps (see "is_kept_comic_file"). A video is then made from the comic files' images (see "unpack_kept_chapters").
+        """
+        if source not in (
+            "MangaDex",
+            "Comix",
+        ) or not skips_chapters_kept_as_comic_files(
+            self.parent_gui.page.client_storage
+        ):
+            return {}
+        return {
+            "comic_files_output_folder": get_step_output_directory(
+                self.output_directory, self.comic_file_step
+            ),
+            "comic_file_steps": self.comic_file_steps,
+        }
+
+    def unpack_kept_chapters(self):
+        """
+        For Images to Video: the images of this run's chapters that are only kept as comic files go back where the last image step saved them, as they were (see "extract_comic_file"), instead of downloading and making them again. They're deleted again when the Pipeline finishes. Returns each one's (folder, comic file).
+        """
+        kept_comic_files = getattr(self.download_summary, "kept_comic_files", None)
+        if not kept_comic_files:
+            return []
+        self.show_progress_message(
+            f"Using the images in {pluralize(len(kept_comic_files), 'comic file')} for the video."
+        )
+        unpacked_chapters = []
+        for comic_file in kept_comic_files:
+            if self.cancelled:
+                raise DownloadCancelled()
+            folder = get_chapter_folder_of_comic_file(
+                comic_file,
+                get_step_output_directory(self.output_directory, self.comic_file_step),
+            )
+            # What a stopped run left there.
+            delete_images_kept_in_comic_file(folder, comic_file)
+            os.makedirs(folder, exist_ok=True)
+            extract_comic_file(comic_file, folder)
+            unpacked_chapters.append((folder, comic_file))
+        return unpacked_chapters
+
+    def delete_unpacked_chapters(self):
+        """
+        With "Keep only the comic files": the images taken back out of the comic files for the video go again (also when the video failed or was stopped), so only the comic files are left, as before.
+        """
+        if storage_keeps_only_comic_files(self.parent_gui.page.client_storage):
+            for folder, comic_file in self.unpacked_chapters:
+                delete_images_kept_in_comic_file(folder, comic_file)
+        self.unpacked_chapters = []
+
     def run_step(
         self,
         step,
@@ -1218,6 +1326,7 @@ class PipelineView(ft.Container):
                     terminal_output.terminal_output_list_view,
                     self.parent_gui.page.client_storage,
                     self.cancel_button,
+                    **self.get_kept_chapter_options(source),
                 )
             except DownloadCancelled as cancelled:
                 terminal_output.hide_loading_text(
@@ -1282,6 +1391,7 @@ class PipelineView(ft.Container):
         # Only the last image step makes comic files (the ones to read), and no step deletes its images: the next steps need them, and they're deleted when the whole Pipeline finished (see "delete_images_kept_in_comic_files").
         step_view.skip_comic_file = not makes_comic_files
         step_view.keep_images = True
+        step_view.comic_file_steps = self.comic_file_steps
         if step == "Pages to Panels":
             step_view.ignore_group_by_page = True
             step_view.read_text_for_video = self.read_text_for_video
@@ -1304,6 +1414,7 @@ class PipelineView(ft.Container):
         finally:
             step_view.skip_comic_file = False
             step_view.keep_images = False
+            step_view.comic_file_steps = None
             if step == "Pages to Panels":
                 step_view.ignore_group_by_page = False
                 step_view.read_text_for_video = False
