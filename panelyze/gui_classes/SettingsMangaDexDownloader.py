@@ -246,6 +246,11 @@ class SettingsMangaDexDownloader(SettingsBase):
                     "Add volume covers", "use_volume_cover", help_key="use_volume_cover"
                 ),
                 self.get_checkbox(
+                    "Group chapters by volume",
+                    "group_by_volume",
+                    help_key="group_by_volume",
+                ),
+                self.get_checkbox(
                     "Include Chapter Title in Folder Names",
                     "use_chapter_title",
                     help_key="use_chapter_title",

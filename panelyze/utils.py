@@ -865,6 +865,7 @@ def extract_comic_file(comic_path, folder):
     elif comic_path.lower().endswith(".cbr"):
         save_rar_pages(comic_path, folder)
     else:
+        info = read_panelyze_info(comic_path)
         with zipfile.ZipFile(comic_path) as comic_file:
             save_pages_in_order(
                 [
@@ -873,20 +874,85 @@ def extract_comic_file(comic_path, folder):
                     if not entry.is_dir()
                 ],
                 folder,
+                info.get("images"),
             )
+        # What Panelyze saved next to the images, for Images to Video.
+        saved_files = info.get("files")
+        for name in FILES_KEPT_IN_COMIC_FILES:
+            text = saved_files.get(name) if isinstance(saved_files, dict) else None
+            if isinstance(text, str):
+                with open(os.path.join(folder, name), "wb") as file:
+                    file.write(text.encode("utf-8", errors="replace"))
 
 
-def save_pages_in_order(entries, folder):
+def get_panelyze_info(folder, image_paths, steps=None):
     """
-    Save the images among "entries" ((path inside the comic file, function that reads it)) into "folder" as 001.jpg, 002.png, ... in natural order of their paths.
+    What a comic file's "panelyze.json" says: the names its images had ("images"), the text of "FILES_KEPT_IN_COMIC_FILES", and in a Pipeline, the steps that made the images ("steps", e.g. ["Pages to Panels", "Upscale Images"]), since pages and panels that were upscaled go to the same Comic Files folder.
+    """
+    files = {}
+    for name in FILES_KEPT_IN_COMIC_FILES:
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as file:
+                files[name] = file.read().decode("utf-8", errors="replace")
+    return {
+        "steps": steps,
+        "images": [
+            os.path.relpath(path, folder).replace(os.sep, "/") for path in image_paths
+        ],
+        "files": files,
+    }
+
+
+def read_panelyze_info(comic_file):
+    """
+    The "panelyze.json" in a comic file (see "get_panelyze_info"), or {} when it has none (made by something else or by an older version) or can't be read.
+    """
+    try:
+        with zipfile.ZipFile(comic_file) as cbz:
+            # Panelyze's is small: a much bigger one isn't Panelyze's.
+            if cbz.getinfo(PANELYZE_INFO_FILE_NAME).file_size > 20_000_000:
+                return {}
+            info = json.loads(cbz.read(PANELYZE_INFO_FILE_NAME))
+    # Anything a damaged zip can raise (e.g. NotImplementedError for a compression it doesn't know, zlib.error).
+    except Exception:
+        return {}
+    return info if isinstance(info, dict) else {}
+
+
+def get_saved_page_names(names, page_count):
+    """
+    The names (without extension) to save a comic file's pages as: the ones its images had ("names", see "get_panelyze_info"), or 001, 002, ... when it doesn't say, or they can't all be file names next to each other (a comic file can come from anywhere, so never a path).
+    """
+    if isinstance(names, list) and len(names) == page_count:
+        stems = [
+            os.path.splitext(name)[0] if isinstance(name, str) else "" for name in names
+        ]
+        if all(
+            stem
+            and stem == stem.strip(" .")
+            and len(stem) <= 150
+            and not re.search(r'[<>:"/\\|?*\x00-\x1f]', stem)
+            # Windows' device names ("NUL.png" isn't a file there).
+            and not re.match(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\.|$)", stem)
+            for stem in stems
+        ) and len({stem.casefold() for stem in stems}) == len(stems):
+            return stems
+    return [f"{number:03d}" for number in range(1, page_count + 1)]
+
+
+def save_pages_in_order(entries, folder, names=None):
+    """
+    Save the images among "entries" ((path inside the comic file, function that reads it)) into "folder" as 001.jpg, 002.png, ... in natural order of their paths (or with the "names" they had, see "get_saved_page_names").
     """
     image_entries = sorted(
         ((name, read) for name, read in entries if is_comic_page_entry(name)),
         key=lambda entry: get_comic_page_order(entry[0]),
     )
 
-    # Only the page number and the extension are used as the file name, never the path inside the file, so a file can't write outside "folder" (e.g. an entry named "../../page.png").
-    for number, (name, read) in enumerate(image_entries, start=1):
+    # Only the page's number (or checked name) and the extension are used as the file name, never the path inside the file, so a file can't write outside "folder" (e.g. an entry named "../../page.png").
+    page_names = get_saved_page_names(names, len(image_entries))
+    for page_name, (name, read) in zip(page_names, image_entries):
         extension = os.path.splitext(name)[1].lower()
         if extension in CONVERTED_PAGE_EXTENSIONS:
             from PIL import Image
@@ -896,10 +962,10 @@ def save_pages_in_order(entries, folder):
             # The first frame of a GIF. 16-bit scans keep their grays and see-through parts turn white, like for upscaling.
             with Image.open(io.BytesIO(read())) as image:
                 get_8_bit_rgb_image(image).save(
-                    os.path.join(folder, f"{number:03d}.png")
+                    os.path.join(folder, f"{page_name}.png")
                 )
             continue
-        with open(os.path.join(folder, f"{number:03d}{extension}"), "wb") as page_file:
+        with open(os.path.join(folder, f"{page_name}{extension}"), "wb") as page_file:
             page_file.write(read())
 
 
@@ -1005,6 +1071,18 @@ SERIES_COVER_NAME = "cover.jpg"
 MIHON_DETAILS_FILE_NAME = "details.json"
 # Each tab saves its comic files in this folder inside its output folder, laid out like the images ("Comic Files/Shachou/Vol. 1 Ch. 1 - ....cbz"), so a series is one folder to drag to a reader app (see "get_comic_file_path").
 COMIC_FILES_FOLDER_NAME = "Comic Files"
+# Inside a comic file Panelyze makes: what its images alone don't say, so they can be used again without the folder they came from (see "get_panelyze_info"). Reader apps skip it.
+PANELYZE_INFO_FILE_NAME = "panelyze.json"
+# The files next to a chapter's images that go in there too: the dialogue Pages to Panels read for a video, and the reading direction.
+FILES_KEPT_IN_COMIC_FILES = (PANEL_TEXT_FILE_NAME, READING_DIRECTION_FILE_NAME)
+
+# "Group chapters by volume" (MangaDex): a series' chapters are in a folder for each volume ("Shachou/Vol. 1/Vol. 1 Ch. 1 - …"), and the ones with no volume in "Without Volume" (it sorts after every "Vol. N", in plain alphabetical order too: they're mostly the newest chapters).
+NO_VOLUME_FOLDER_NAME = "Without Volume"
+VOLUME_FOLDER_NAME = re.compile(rf"^(Vol\. \S+|{re.escape(NO_VOLUME_FOLDER_NAME)})$")
+
+
+def is_volume_folder_name(name):
+    return bool(VOLUME_FOLDER_NAME.match(name))
 
 
 def is_image_file(file_name):
@@ -1195,12 +1273,83 @@ class DownloadSummary(str):
 
     folder: str | None
     folders: list[str]
+    # The comic files of the chapters that weren't downloaded because only their comic file is kept (see "with_kept_comic_files").
+    kept_comic_files: list[str]
 
-    def __new__(cls, text, folder=None, folders=()):
+    def __new__(cls, text, folder=None, folders=(), kept_comic_files=()):
         summary = super().__new__(cls, text)
         summary.folder = folder
         summary.folders = list(folders)
+        summary.kept_comic_files = list(kept_comic_files)
         return summary
+
+
+def skips_chapters_kept_as_comic_files(storage):
+    """
+    With "Keep only the comic files" (and comic files on), a chapter whose images were deleted but whose comic file is there counts as downloaded, unless "Download again" is on (see "get_kept_comic_file").
+    """
+    return bool(
+        storage
+        and storage.get("save_as_cbz")
+        and storage.get("keep_only_comic_files")
+        and not storage.get("replace_existing_manga")
+    )
+
+
+def get_kept_comic_file(
+    chapter_folder, output_directory, comic_files_output_folder=None
+):
+    """
+    The comic file that stands for a downloaded chapter ("chapter_folder", inside "output_directory") once its images are deleted: in the Comic Files folder of "comic_files_output_folder" (a Pipeline's last image step, which made it from the chapter at the same path), or of "output_directory" itself (the Download tab), as "get_comic_file_path" names it.
+    """
+    relative_path = os.path.relpath(
+        os.path.normpath(chapter_folder), os.path.normpath(output_directory)
+    )
+    return f"{os.path.join(comic_files_output_folder or output_directory, COMIC_FILES_FOLDER_NAME, relative_path)}.cbz"
+
+
+def is_kept_comic_file(comic_file, steps=None):
+    """
+    True if "comic_file" is there with at least one page and, for a Pipeline with "steps" (the ones that make its images), was made with the same ones: upscaled pages don't stand for upscaled panels. One that doesn't say (made by a tab, or before spec 66) counts.
+    Only the zip's list of files is read, not the images: an empty or broken file (e.g. stopped while it was saved) doesn't count, so its chapter is made again.
+    """
+    try:
+        with zipfile.ZipFile(comic_file) as cbz:
+            if not any(is_comic_page_entry(name) for name in cbz.namelist()):
+                return False
+    except Exception:
+        return False
+    return not steps or (read_panelyze_info(comic_file).get("steps") or steps) == steps
+
+
+def get_chapter_folder_of_comic_file(comic_file, output_folder):
+    """
+    The folder a comic file in "<output_folder>/Comic Files" was made from: the same path in "output_folder" (the opposite of "get_comic_file_path").
+    """
+    return os.path.join(
+        output_folder,
+        os.path.relpath(
+            os.path.splitext(comic_file)[0],
+            os.path.join(output_folder, COMIC_FILES_FOLDER_NAME),
+        ),
+    )
+
+
+def with_kept_comic_files(
+    summary: "DownloadSummary | None", kept_comic_files, folder=None
+) -> "DownloadSummary":
+    """
+    A download's summary ("summary", or None when nothing else was downloaded or already there) with the chapters that only have their comic file left added: "… · Already done (kept as comic files): 2 chapters". "folder" is opened when "summary" has none.
+    """
+    if summary is not None and not kept_comic_files:
+        return summary
+    kept_text = f"Already done (kept as comic files): {pluralize(len(kept_comic_files), 'chapter')}"
+    return DownloadSummary(
+        f"{summary} · {kept_text}" if summary else kept_text,
+        getattr(summary, "folder", None) or folder,
+        getattr(summary, "folders", ()),
+        kept_comic_files,
+    )
 
 
 class DownloadCancelled(Exception):
@@ -1692,11 +1841,21 @@ def get_named_image_folders(input_directory, only_folders=()):
             for folder, images in get_image_folders(input_directory)
         ]
     return [
-        (folder, images, os.path.dirname(os.path.normpath(picked_folder)))
+        (folder, images, get_naming_folder(picked_folder))
         for picked_folder in only_folders
         if os.path.isdir(picked_folder)
         for folder, images in get_image_folders(picked_folder)
     ]
+
+
+def get_naming_folder(picked_folder):
+    """
+    The folder a picked chapter's results are named from (see "get_named_image_folders"): the one it's in, or the series' folder above it when that's a volume's folder ("Shachou/Vol. 1/Ch 3" gives "Shachou/Vol. 1/Ch 3", not "Vol. 1/Ch 3", see "VOLUME_FOLDER_NAME").
+    """
+    folder = os.path.dirname(os.path.normpath(picked_folder))
+    if is_volume_folder_name(os.path.basename(folder)):
+        folder = os.path.dirname(folder)
+    return folder
 
 
 def output_dir_would_overwrite_input(
@@ -1708,7 +1867,7 @@ def output_dir_would_overwrite_input(
     output = get_comparable_path(output_directory)
     # The folder each one's results are named from (see "get_named_image_folders"): a folder's results would land on it if the output is that folder's parent.
     naming_folders = (
-        [os.path.dirname(os.path.normpath(folder)) for folder in only_folders]
+        [get_naming_folder(folder) for folder in only_folders]
         if only_folders
         else [input_directory]
     )
@@ -1872,12 +2031,23 @@ def move_old_comic_file(chapter_folder, comic_file):
 
 def get_series_name(comic_file):
     """
-    The series of a comic file in a Comic Files folder: the folder it's in ("Comic Files/Shachou/Vol. 1 Ch. 1.cbz" gives "Shachou", and so does "Comic Files/1-downloads/Shachou/..." from a folder of several series). None for a chapter with no series folder ("Comic Files/Ch 1.cbz", e.g. a web page) or a comic file outside a Comic Files folder.
+    The series of a comic file in a Comic Files folder: the folder it's in ("Comic Files/Shachou/Vol. 1 Ch. 1.cbz" gives "Shachou", and so does "Comic Files/1-downloads/Shachou/..." from a folder of several series), or the one above it when that's a volume's folder ("Comic Files/Shachou/Vol. 1/Vol. 1 Ch. 1.cbz", see "VOLUME_FOLDER_NAME"). None for a chapter with no series folder ("Comic Files/Ch 1.cbz", e.g. a web page) or a comic file outside a Comic Files folder.
+    """
+    series_folder = get_series_folder_of_comic_file(comic_file)
+    return os.path.basename(series_folder) if series_folder else None
+
+
+def get_series_folder_of_comic_file(comic_file):
+    """
+    The series' folder of a comic file in a Comic Files folder (see "get_series_name"), where the series' cover and Mihon's "details.json" go. None when it has none.
     """
     parts = os.path.normpath(comic_file).split(os.sep)
+    if len(parts) > 3 and is_volume_folder_name(parts[-2]):
+        # The volume's folder isn't the series.
+        parts = parts[:-2] + parts[-1:]
     if COMIC_FILES_FOLDER_NAME not in parts[:-2]:
         return None
-    return parts[-2]
+    return os.sep.join(parts[:-1])
 
 
 def save_folder_as_cbz(
@@ -1886,13 +2056,14 @@ def save_folder_as_cbz(
     reading_direction=None,
     one_image_at_a_time=False,
     comic_file=None,
+    steps=None,
 ):
     """
     Save the images of the chapter in "folder" (its own and its pages' folders, see "get_chapter_image_paths") as a comic file, "comic_file" (see "get_comic_file_path"; "<folder>.cbz" next to it when not given), in reading order. Comic reader apps (e.g. Panels on iPhone and iPad, Mihon on Android) open it like a book. Returns its path, or None if there were no images.
 
     "size" is "full" (the images as they are) or "small" (WebP 85 sized for phones and tablets, and grayscale for black and white pages; a page that would come out bigger is kept as it is. Measured 2026-12-04: Shachou ch. 3's PNG pages went from 27.4 MB to 8.8 MB, upscaled WebP panels only from 44.8 to 37.7 MB, and small JPG pages from 3.3 to 3.2 MB, where WebP alone would have made them 4.1 MB).
 
-    A "ComicInfo.xml" inside tells reader apps that read it what the chapter is and how to show the images (see "get_comic_info"). "reading_direction" is the one picked in the app, or for "auto" (or None), the one saved next to the images. In a Comic Files series folder, the series' cover and Mihon's "details.json" are saved next to it (see "save_series_extras").
+    A "ComicInfo.xml" inside tells reader apps that read it what the chapter is and how to show the images (see "get_comic_info"). "reading_direction" is the one picked in the app, or for "auto" (or None), the one saved next to the images. In a Comic Files series folder, the series' cover and Mihon's "details.json" are saved next to it (see "save_series_extras"). A "panelyze.json" says what the images alone don't ("steps": see "get_panelyze_info").
     """
     image_paths = sorted(
         get_chapter_image_paths(folder),
@@ -1934,13 +2105,21 @@ def save_folder_as_cbz(
             )
             if comic_info:
                 cbz.writestr("ComicInfo.xml", comic_info)
+            cbz.writestr(
+                PANELYZE_INFO_FILE_NAME,
+                json.dumps(
+                    get_panelyze_info(folder, image_paths, steps), ensure_ascii=False
+                ),
+            )
     except BaseException:
         if os.path.exists(f"{cbz_path}.tmp"):
             os.remove(f"{cbz_path}.tmp")
         raise
     os.replace(f"{cbz_path}.tmp", cbz_path)
     if get_series_name(cbz_path):
-        save_series_extras(os.path.dirname(cbz_path), folder, series_info)
+        save_series_extras(
+            get_series_folder_of_comic_file(cbz_path), folder, series_info
+        )
 
     print(f"Saved a comic file to read in comic reader apps: {cbz_path}")
     return cbz_path

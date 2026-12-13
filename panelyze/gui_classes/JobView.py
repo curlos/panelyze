@@ -110,6 +110,8 @@ class JobView(ft.Container):
         # Set by the Pipeline: no comic file in this step (a later step makes the one to read), and no images deleted after it (the later steps need them; the Pipeline cleans up when it finishes).
         self.skip_comic_file = False
         self.keep_images = False
+        # Also set by the Pipeline: the steps that make this run's comic files, said in each one (see "get_panelyze_info").
+        self.comic_file_steps = None
 
     def uses_pytorch(self) -> bool:
         """
@@ -142,7 +144,13 @@ class JobView(ft.Container):
         comic_file = get_comic_file_path(folder, self.output_directory)
         move_old_comic_file(folder, comic_file)
         if not is_comic_file_up_to_date(folder, comic_file):
-            save_folder_as_cbz(folder, size=size, comic_file=comic_file, **options)
+            save_folder_as_cbz(
+                folder,
+                size=size,
+                comic_file=comic_file,
+                steps=self.comic_file_steps,
+                **options,
+            )
             self.comic_files_made += 1
         if os.path.isfile(comic_file):
             self.run_comic_files.append(comic_file)

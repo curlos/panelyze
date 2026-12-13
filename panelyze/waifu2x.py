@@ -1,3 +1,4 @@
+import hashlib
 import os
 import shutil
 import stat
@@ -18,6 +19,19 @@ from panelyze.utils import (
 
 WAIFU2X_VERSION = "20250915"
 
+# The SHA-256 of each program file in WAIFU2X_VERSION's zips (the rest are models and text, which aren't run). A release's files can be swapped on GitHub under the same name, so only these exact ones are used (see "check_waifu2x_files"). Changing WAIFU2X_VERSION needs new ones.
+WAIFU2X_FINGERPRINTS = {
+    "windows": {
+        "waifu2x-ncnn-vulkan.exe": "7ef2efc4c54e1a963046b3a9b0aee6bca5b1487a7c907373035a10f4187a733d",
+        "vcomp140.dll": "55aba23cdcd6484fbb06f4155b8ca75adfce7a881f10afd0c49457165e677164",
+    },
+    "macos": {
+        "waifu2x-ncnn-vulkan": "1be8cd5976ac5fbda399b1b87a9f711e430689936bdd9d6514c49fca47507005",
+    },
+}
+# The rest of what's next to the program in the zips (not run).
+WAIFU2X_TEXT_FILES = ("LICENSE", "README.md")
+
 # The waifu2x models (in folders next to the program). "fast" is the "Standard" upscale model. "better" (cunet, about 2x slower) is only used for images that aren't made bigger, only cleaned up, which "fast" can't do.
 WAIFU2X_MODELS = {
     "fast": "models-upconv_7_anime_style_art_rgb",
@@ -29,8 +43,44 @@ WAIFU2X_MODELS = {
 UNUSED_MODELS_FOLDER = "models-upconv_7_photo"
 
 
+def get_system():
+    return {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+
+
+def get_sha256(path):
+    sha256 = hashlib.sha256()
+    with open(path, "rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            sha256.update(block)
+    return sha256.hexdigest()
+
+
+def check_waifu2x_files(folder, system=None):
+    """
+    Raise an error if a program file in "folder" (a downloaded waifu2x) isn't the one Panelyze was tested with (see "WAIFU2X_FINGERPRINTS"), or if anything else is next to it but the models' folders and the text files: an added library (e.g. "vulkan-1.dll") would be loaded by the program from its own folder. Linux (only run from source) has none, so it isn't checked.
+    """
+    fingerprints = WAIFU2X_FINGERPRINTS.get(system or get_system(), {})
+    if not fingerprints:
+        return
+    unexpected = [
+        name
+        for name in os.listdir(folder)
+        if name not in fingerprints
+        and name not in WAIFU2X_TEXT_FILES
+        and not (
+            name.startswith("models-") and os.path.isdir(os.path.join(folder, name))
+        )
+    ]
+    for name, fingerprint in fingerprints.items():
+        path = os.path.join(folder, name)
+        if unexpected or not os.path.isfile(path) or get_sha256(path) != fingerprint:
+            raise RuntimeError(
+                "The downloaded waifu2x isn't the one Panelyze was tested with, so it wasn't used. Update Panelyze, or pick Best."
+            )
+
+
 def get_waifu2x_zip_url():
-    system = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+    system = get_system()
     return f"https://github.com/nihui/waifu2x-ncnn-vulkan/releases/download/{WAIFU2X_VERSION}/waifu2x-ncnn-vulkan-{WAIFU2X_VERSION}-{system}.zip"
 
 
@@ -94,6 +144,8 @@ def download_missing_waifu2x(report=print):
                 | stat.S_IXGRP
                 | stat.S_IXOTH,
             )
+        # Before it's moved into place: a refused one is deleted with the ".tmp" folder (below), so it's never run.
+        check_waifu2x_files(extracted_folder)
         os.replace(extracted_folder, DOWNLOADED_WAIFU2X_FOLDER)
     finally:
         shutil.rmtree(unzipped_folder, ignore_errors=True)

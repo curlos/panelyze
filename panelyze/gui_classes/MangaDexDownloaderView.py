@@ -583,6 +583,12 @@ class MangaDexDownloaderView(ft.Container):
                 except Exception as error:
                     # The download itself worked, so it's still shown as a success.
                     print(f"Couldn't save the comic files: {error}")
+            # The chapters only kept as comic files, which weren't downloaded again, are this download's too.
+            comic_files += [
+                comic_file
+                for comic_file in getattr(summary, "kept_comic_files", ())
+                if comic_file not in comic_files
+            ]
             # What was downloaded, e.g. "Downloaded Slam Dunk: 3 chapters · 77 pages". The counts of what was looked at on the way ("20 of 20 images") would only confuse next to it.
             report_progress(
                 chapter=None,

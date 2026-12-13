@@ -15,12 +15,16 @@ from panelyze.utils import (
     count_images,
     find_downloaded_folder,
     get_cancel_event,
+    get_kept_comic_file,
+    is_kept_comic_file,
     set_cancel_click,
     get_library_directory,
     is_download_intact,
     natural_sort_key,
     pluralize,
     read_download_info,
+    skips_chapters_kept_as_comic_files,
+    with_kept_comic_files,
     write_download_info,
 )
 
@@ -410,9 +414,11 @@ def download_from_comix(
     terminal_output_list_view=None,
     flet_page_client_storage=None,
     cancel_button=None,
+    comic_files_output_folder=None,
+    comic_file_steps=None,
 ) -> str:
     """
-    Download a comix.to series (or one chapter) into "output_directory/<Title>/Chapter_<number>_<title>/001.webp". Uses the Downloader's "Start and End Chapters" settings, and only the best upload of each chapter (see "pick_best_upload"). Like a MangaDex download, it saves the reading direction next to each chapter (see "get_reading_direction_from_comix"). Returns what was downloaded in one line. Clicking "cancel_button" stops it once the chapter being loaded in the browser is done (raising "DownloadCancelled"); chapters that were already downloaded are kept.
+    Download a comix.to series (or one chapter) into "output_directory/<Title>/Chapter_<number>_<title>/001.webp". Uses the Downloader's "Start and End Chapters" settings, and only the best upload of each chapter (see "pick_best_upload"). Like a MangaDex download, it saves the reading direction next to each chapter (see "get_reading_direction_from_comix"). Returns what was downloaded in one line. Clicking "cancel_button" stops it once the chapter being loaded in the browser is done (raising "DownloadCancelled"); chapters that were already downloaded are kept. With "Keep only the comic files", a chapter whose images are gone but whose comic file is there isn't downloaded again (see "get_kept_comic_file": the Comic Files folder of "comic_files_output_folder", or of "output_directory") ("comic_file_steps": only one made with these Pipeline steps, see "is_kept_comic_file").
     """
     from src.api import comix
     from src.api.comix import ComixAPI
@@ -529,14 +535,28 @@ def download_from_comix(
 
     # Chapters that are already downloaded (and still have all their pages) aren't downloaded again, unless "Replace What's Already Downloaded" is on.
     already_there = []
+    # The comic files of the chapters kept only as comic files, which aren't downloaded again either.
+    kept_comic_files = []
     if not replace_existing:
+        skips_kept_chapters = skips_chapters_kept_as_comic_files(
+            flet_page_client_storage
+        )
         chapters_to_download = []
         for chapter in chapters:
             earlier_download = get_earlier_download(
                 output_directory, manga, chapter, library_directory
             )
+            kept_comic_file = get_kept_comic_file(
+                get_chapter_folder(output_directory, manga, chapter),
+                output_directory,
+                comic_files_output_folder,
+            )
             if earlier_download:
                 already_there.append((chapter, earlier_download["pages"]))
+            elif skips_kept_chapters and is_kept_comic_file(
+                kept_comic_file, comic_file_steps
+            ):
+                kept_comic_files.append(kept_comic_file)
             else:
                 chapters_to_download.append(chapter)
         if already_there:
@@ -552,15 +572,21 @@ def download_from_comix(
         for chapter, _ in already_there
     ]
     if not chapters:
+        if not already_there:
+            # Every chapter is only kept as its comic file.
+            return with_kept_comic_files(None, kept_comic_files, series_folder)
         only_folder = (
             get_chapter_folder(output_directory, manga, already_there[0][0])
             if len(already_there) == 1
             else series_folder
         )
-        return DownloadSummary(
-            get_comix_summary(manga, [], 0, already_there),
-            only_folder,
-            [folder for folder in already_there_folders if os.path.isdir(folder)],
+        return with_kept_comic_files(
+            DownloadSummary(
+                get_comix_summary(manga, [], 0, already_there),
+                only_folder,
+                [folder for folder in already_there_folders if os.path.isdir(folder)],
+            ),
+            kept_comic_files,
         )
 
     print(f"Downloading {len(chapters)} chapter(s) of {manga.title}:")
@@ -671,17 +697,20 @@ def download_from_comix(
     page_count = sum(
         count_images(folder) for folder in chapter_folders if os.path.isdir(folder)
     )
-    return DownloadSummary(
-        get_comix_summary(
-            manga, downloaded_chapters, page_count, already_there, failed
+    return with_kept_comic_files(
+        DownloadSummary(
+            get_comix_summary(
+                manga, downloaded_chapters, page_count, already_there, failed
+            ),
+            downloaded_folder,
+            sorted(
+                {
+                    folder
+                    for folder in chapter_folders + already_there_folders
+                    if os.path.isdir(folder)
+                },
+                key=natural_sort_key,
+            ),
         ),
-        downloaded_folder,
-        sorted(
-            {
-                folder
-                for folder in chapter_folders + already_there_folders
-                if os.path.isdir(folder)
-            },
-            key=natural_sort_key,
-        ),
+        kept_comic_files,
     )

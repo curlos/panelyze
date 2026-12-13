@@ -1,3 +1,4 @@
+import shutil
 import threading
 import os
 from types import SimpleNamespace
@@ -710,6 +711,7 @@ def test_the_download_step_uses_the_site_the_link_is_from(
             terminal_output_list_view,
             storage,
             cancel_button=None,
+            comic_files_output_folder=None,
         ):
             used.append((name, url))
             save_image(
@@ -1164,7 +1166,13 @@ def test_keep_only_comic_files_keeps_the_downloads_a_later_step_needs(
         save_image(str(series / chapter / "001.png"))
 
     def download(
-        url, output_directory, terminal_output_list_view, storage, cancel_button=None
+        url,
+        output_directory,
+        terminal_output_list_view,
+        storage,
+        cancel_button=None,
+        comic_files_output_folder=None,
+        comic_file_steps=None,
     ):
         return DownloadSummary("Downloaded Shachou", str(series))
 
@@ -1265,3 +1273,211 @@ def test_the_step_list_says_how_many_chapters_were_already_done(make_gui):
     # Nothing to say for a step that kept nothing, or the Download step.
     assert gui.PipelineView.get_kept_note("Pages to Panels") == ""
     assert gui.PipelineView.get_kept_note("Download") == ""
+
+
+def test_a_pipeline_whose_chapters_are_all_kept_as_comic_files_does_nothing_again(
+    make_gui, tmp_path, monkeypatch
+):
+    from panelyze.gui_classes import MangaDexDownloaderView
+    from panelyze.utils import with_kept_comic_files
+    from tests.fake_gui import fake_event
+
+    output = tmp_path / "out"
+    series = output / "1-downloads" / "Shachou"
+    series.mkdir(parents=True)
+    comic_file = output / "3-panels" / "Comic Files" / "Shachou" / "Ch 3.cbz"
+    comic_file.parent.mkdir(parents=True)
+    comic_file.write_bytes(b"cbz")
+    asked_for = []
+
+    def download(
+        url,
+        output_directory,
+        terminal_output_list_view,
+        storage,
+        cancel_button=None,
+        comic_files_output_folder=None,
+        comic_file_steps=None,
+    ):
+        # The downloader is told where the comic files it should look for are: the last image step's.
+        asked_for.append(comic_files_output_folder)
+        return with_kept_comic_files(None, [str(comic_file)], str(series))
+
+    monkeypatch.setattr(MangaDexDownloaderView, "download_from_mangadex", download)
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "full")
+    gui.page.client_storage.set("keep_only_comic_files", True)
+    pipeline = gui.PipelineView
+    pipeline.step_checkboxes["Download"].value = True
+    pipeline.step_checkboxes["Pages to Panels"].value = True
+    pipeline.mangadex_url_text_field.value = "https://mangadex.org/title/abc"
+    pipeline.output_directory = str(output)
+    monkeypatch.setattr(
+        gui.MagiPanelByPanelView,
+        "start_job",
+        lambda *args: pytest.fail("Pages to Panels has nothing to do"),
+    )
+    messages = []
+    monkeypatch.setattr(pipeline, "show_progress_message", messages.append)
+
+    pipeline.handle_run_pipeline(fake_event())
+
+    assert asked_for == [str(output / "3-panels")]
+    assert get_step_statuses(pipeline) == [
+        ("Download", "check_circle"),
+        ("Pages to Panels", "check_circle"),
+    ]
+    [finished] = [m for m in messages if m.startswith("Pipeline finished")]
+    # The kept chapter's comic file is this run's.
+    assert "1 comic file in 3-panels" in finished.replace(os.sep, "/")
+
+
+def run_video_pipeline_with_a_kept_chapter(
+    make_gui, tmp_path, monkeypatch, new=(), video_fails=False
+):
+    """
+    Download, Pages to Panels and Images to Video with "Keep only the comic files", where Ch 3 is only kept as a comic file and "new" are downloaded now. Returns (the pipeline, [each step that ran, its chapters with their files]).
+    """
+    from panelyze.gui_classes import MangaDexDownloaderView
+    from panelyze.utils import (
+        DownloadSummary,
+        save_folder_as_cbz,
+        with_kept_comic_files,
+    )
+    from tests.fake_gui import fake_event
+
+    output = tmp_path / "out"
+    series = output / "1-downloads" / "Shachou"
+    panels = output / "3-panels" / "Shachou"
+    comic_file = output / "3-panels" / "Comic Files" / "Shachou" / "Ch 3.cbz"
+    (panels / "Ch 3").mkdir(parents=True)
+    (panels / "Ch 3" / "panel_1.png").write_bytes(b"kept panel")
+    (panels / "Ch 3" / "panel-text.json").write_text("[[]]")
+    save_folder_as_cbz(
+        str(panels / "Ch 3"), comic_file=str(comic_file), steps=["Pages to Panels"]
+    )
+    shutil.rmtree(panels / "Ch 3")
+    series.mkdir(parents=True)
+
+    def download(*args, comic_files_output_folder=None, comic_file_steps=None):
+        assert comic_files_output_folder == str(output / "3-panels")
+        assert comic_file_steps == ["Pages to Panels"]
+        for name in new:
+            (series / name).mkdir()
+            (series / name / "001.png").write_bytes(b"page")
+        folders = [str(series / name) for name in new]
+        summary = DownloadSummary("Downloaded", str(series), folders) if new else None
+        return with_kept_comic_files(summary, [str(comic_file)], str(series))
+
+    monkeypatch.setattr(MangaDexDownloaderView, "download_from_mangadex", download)
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "full")
+    gui.page.client_storage.set("keep_only_comic_files", True)
+    ran = []
+
+    def start_job(step):
+        def start(input_directory, output_directory, only_folders=()):
+            assert os.path.isdir(input_directory)
+            ran.append(
+                (
+                    step,
+                    {
+                        os.path.basename(folder): sorted(os.listdir(folder))
+                        for folder in only_folders
+                    },
+                )
+            )
+            if step == "Pages to Panels":
+                for folder in only_folders:
+                    chapter = panels / os.path.basename(folder)
+                    chapter.mkdir(parents=True)
+                    (chapter / "panel_1.png").write_bytes(b"new panel")
+            return not (video_fails and step == "Images to Video")
+
+        return start
+
+    for view, step in (
+        (gui.MagiPanelByPanelView, "Pages to Panels"),
+        (gui.ImagesToVideoView, "Images to Video"),
+    ):
+        monkeypatch.setattr(view, "start_job", start_job(step))
+    pipeline = gui.PipelineView
+    for step in ("Download", "Pages to Panels", "Images to Video"):
+        pipeline.step_checkboxes[step].value = True
+    pipeline.mangadex_url_text_field.value = "https://mangadex.org/title/abc"
+    pipeline.output_directory = str(output)
+
+    pipeline.handle_run_pipeline(fake_event())
+
+    assert [status for _, status in get_step_statuses(pipeline)] == [
+        "check_circle",
+        "check_circle",
+        "cancel" if video_fails else "check_circle",
+    ]
+    # Only its comic file is left again.
+    assert comic_file.is_file() and not (panels / "Ch 3").exists()
+    return ran
+
+
+def test_a_video_is_made_from_the_comic_files_of_kept_chapters(
+    make_gui, tmp_path, monkeypatch
+):
+    assert run_video_pipeline_with_a_kept_chapter(make_gui, tmp_path, monkeypatch) == [
+        ("Images to Video", {"Ch 3": ["panel-text.json", "panel_1.png"]})
+    ]
+
+
+def test_a_video_run_makes_only_the_new_chapters_panels(
+    make_gui, tmp_path, monkeypatch
+):
+    ran = run_video_pipeline_with_a_kept_chapter(
+        make_gui, tmp_path, monkeypatch, new=["Ch 4"]
+    )
+
+    assert ran == [
+        ("Pages to Panels", {"Ch 4": ["001.png"]}),
+        (
+            "Images to Video",
+            {"Ch 4": ["panel_1.png"], "Ch 3": ["panel-text.json", "panel_1.png"]},
+        ),
+    ]
+
+
+def test_a_failed_video_leaves_only_the_comic_file_too(make_gui, tmp_path, monkeypatch):
+    run_video_pipeline_with_a_kept_chapter(
+        make_gui, tmp_path, monkeypatch, video_fails=True
+    )
+
+
+def test_other_sites_are_not_told_about_kept_chapters(make_gui):
+    gui = make_gui()
+    gui.page.client_storage.set("save_as_cbz", "full")
+    gui.page.client_storage.set("keep_only_comic_files", True)
+    gui.PipelineView.output_directory = "out"
+
+    assert gui.PipelineView.get_kept_chapter_options("the web page") == {}
+    assert gui.PipelineView.get_kept_chapter_options("Comix") != {}
+
+
+def test_the_steps_after_a_download_grouped_by_volume_get_the_series(tmp_path):
+    from panelyze.utils import DownloadSummary
+
+    downloads = tmp_path / "1-downloads"
+    shachou = downloads / "Shachou"
+    for chapter in ("Vol. 1/Vol. 1 Ch. 7.5", "Vol. 2/Vol. 2 Ch. 8"):
+        save_image(str(shachou / chapter / "001.png"))
+
+    for chapters in (
+        ["Vol. 1/Vol. 1 Ch. 7.5"],
+        ["Vol. 1/Vol. 1 Ch. 7.5", "Vol. 2/Vol. 2 Ch. 8"],
+    ):
+        summary = DownloadSummary(
+            "Downloaded",
+            str(shachou),
+            [os.path.join(shachou, chapter) for chapter in chapters],
+        )
+        # The series, so the next steps' folders are named after it ("3-panels/Shachou/Vol. 1/..."), even with one volume.
+        assert pipeline_module.get_downloaded_input(str(downloads), summary) == (
+            str(shachou),
+            [os.path.normpath(chapter) for chapter in chapters],
+        )

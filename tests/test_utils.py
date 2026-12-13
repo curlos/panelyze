@@ -1,9 +1,11 @@
+import hashlib
 import pytest
 from types import SimpleNamespace
 import io
 import os
 import shutil
 import sys
+import zipfile
 from typing import Any, cast
 
 from tests.fake_pages import TINY_IMAGE
@@ -351,6 +353,12 @@ def fake_waifu2x_download(tmp_path, monkeypatch, fail=False, extra_files=None):
     monkeypatch.setattr(utils, "DOWNLOADED_WAIFU2X_FOLDER", folder)
     monkeypatch.setattr(waifu2x, "DOWNLOADED_WAIFU2X_FOLDER", folder)
     monkeypatch.setattr(waifu2x, "download_file", fake_download_file)
+    # This made-up program is the one "tested" (see "check_waifu2x_files").
+    monkeypatch.setattr(
+        waifu2x,
+        "WAIFU2X_FINGERPRINTS",
+        {waifu2x.get_system(): {program_name: hashlib.sha256(b"program").hexdigest()}},
+    )
     return downloaded
 
 
@@ -525,9 +533,11 @@ def test_a_folder_is_saved_as_a_comic_file_in_reading_order(tmp_path):
 
     assert cbz_path is not None and cbz_path == str(tmp_path / "Ch 1.cbz")
     with zipfile.ZipFile(cbz_path) as cbz:
-        assert cbz.namelist() == ["0001.png", "0002.png", "0003.png", "0004.png"]
+        *images, info = cbz.namelist()
+        assert images == ["0001.png", "0002.png", "0003.png", "0004.png"]
+        assert info == "panelyze.json"
         # Pages in order (2 before 10), then panels in order inside each page. Only images.
-        assert [cbz.read(name).decode() for name in cbz.namelist()] == [
+        assert [cbz.read(name).decode() for name in images] == [
             "page_2/panel_1.png",
             "page_2/panel_2.png",
             "page_2/panel_10.png",
@@ -547,7 +557,9 @@ def test_a_series_folder_s_comic_file_has_only_its_own_images(tmp_path):
     (series / "Ch 1" / "01.png").write_bytes(b"page")
 
     with zipfile.ZipFile(save_folder_as_cbz(str(series)) or "") as cbz:
-        assert [cbz.read(name) for name in cbz.namelist()] == [b"cover"]
+        assert [
+            cbz.read(name) for name in cbz.namelist() if name != "panelyze.json"
+        ] == [b"cover"]
 
 
 def test_a_panel_comic_file_shows_one_panel_at_a_time_and_reads_right_to_left(tmp_path):
@@ -565,7 +577,12 @@ def test_a_panel_comic_file_shows_one_panel_at_a_time_and_reads_right_to_left(tm
     )
     assert cbz_path is not None
     with zipfile.ZipFile(cbz_path) as cbz:
-        assert cbz.namelist() == ["0001.png", "0002.png", "ComicInfo.xml"]
+        assert cbz.namelist() == [
+            "0001.png",
+            "0002.png",
+            "ComicInfo.xml",
+            "panelyze.json",
+        ]
         comic_info = cbz.read("ComicInfo.xml").decode()
 
     # Every panel is marked as a two-page spread, so apps in two-page view never put two side by side.
@@ -603,7 +620,7 @@ def test_a_comic_file_reads_right_to_left_from_the_saved_reading_direction(tmp_p
     cbz_path = save_folder_as_cbz(str(comic))
     assert cbz_path is not None
     with zipfile.ZipFile(cbz_path) as cbz:
-        assert cbz.namelist() == ["0001.jpg"]
+        assert cbz.namelist() == ["0001.jpg", "panelyze.json"]
 
 
 def test_a_folder_without_images_makes_no_comic_file(tmp_path):
@@ -631,7 +648,7 @@ def test_a_small_comic_file_has_webp_images_sized_for_tablets_and_grayscale_for_
     cbz_path = save_folder_as_cbz(str(chapter), size="small")
     assert cbz_path is not None
     with zipfile.ZipFile(cbz_path) as cbz:
-        assert cbz.namelist() == ["0001.webp", "0002.webp"]
+        assert cbz.namelist() == ["0001.webp", "0002.webp", "panelyze.json"]
         black_and_white = Image.open(io.BytesIO(cbz.read("0001.webp")))
         color = Image.open(io.BytesIO(cbz.read("0002.webp")))
 
@@ -662,7 +679,7 @@ def test_a_small_comic_file_keeps_a_page_as_it_is_when_its_webp_would_be_bigger(
     cbz_path = save_folder_as_cbz(str(chapter), size="small")
     assert cbz_path is not None
     with zipfile.ZipFile(cbz_path) as cbz:
-        assert cbz.namelist() == ["0001.jpg"]
+        assert cbz.namelist() == ["0001.jpg", "panelyze.json"]
         assert cbz.read("0001.jpg") == (chapter / "01.jpg").read_bytes()
 
 
@@ -1927,3 +1944,121 @@ def test_the_series_of_a_comic_file_is_the_folder_it_is_in(tmp_path):
     # A web page's chapter, or a comic file outside a Comic Files folder: none.
     assert utils.get_series_name(os.path.join(comic_files, "Page.cbz")) is None
     assert utils.get_series_name(os.path.join("Shachou", "Ch 1.cbz")) is None
+
+
+def test_a_volume_folder_is_not_the_series_of_a_comic_file():
+    comic_files = os.path.join("out", "Comic Files")
+    in_a_volume = os.path.join(comic_files, "Shachou", "Vol. 1", "Vol. 1 Ch. 1.cbz")
+    assert utils.get_series_name(in_a_volume) == "Shachou"
+    # Its cover and "details.json" go next to the series' volumes, not in each one.
+    assert utils.get_series_folder_of_comic_file(in_a_volume) == os.path.join(
+        comic_files, "Shachou"
+    )
+    assert (
+        utils.get_series_name(
+            os.path.join(comic_files, "Shachou", "Without Volume", "Ch. 70.cbz")
+        )
+        == "Shachou"
+    )
+
+
+def test_a_chapter_in_a_volume_folder_is_named_after_its_series(tmp_path):
+    chapter = tmp_path / "Shachou" / "Vol. 1" / "Vol. 1 Ch. 3"
+    write_image(str(chapter / "001.png"))
+
+    assert utils.get_naming_folder(str(chapter)) == str(tmp_path / "Shachou")
+    [(_, _, naming_folder)] = utils.get_named_image_folders(
+        str(tmp_path), [str(chapter)]
+    )
+    assert utils.get_relative_output_path(str(chapter), naming_folder) == os.path.join(
+        "Shachou", "Vol. 1", "Vol. 1 Ch. 3"
+    )
+    # A folder that isn't a volume's is still the one the chapter is named from.
+    assert utils.get_naming_folder(str(tmp_path / "Shachou" / "Ch 3")) == str(
+        tmp_path / "Shachou"
+    )
+
+
+def test_a_comic_file_gives_back_its_chapter_as_it_was(tmp_path):
+    from panelyze.utils import extract_comic_file, save_folder_as_cbz
+
+    chapter, unpacked = tmp_path / "Ch 1", tmp_path / "unpacked"
+    chapter.mkdir()
+    unpacked.mkdir()
+    for number in (1, 2, 10):
+        (chapter / f"panel_{number}.png").write_bytes(f"panel {number}".encode())
+    (chapter / "panel-text.json").write_bytes('[["「はい」"],\r\n [], []]'.encode())
+    (chapter / "reading-direction.txt").write_text("ltr")
+    files = {path.name: path.read_bytes() for path in chapter.iterdir()}
+
+    extract_comic_file(save_folder_as_cbz(str(chapter)), str(unpacked))
+
+    # The same names and bytes, so a video made from them before is still up to date.
+    assert {path.name: path.read_bytes() for path in unpacked.iterdir()} == files
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        None,
+        "ab",
+        ["panel_1.png"],
+        ["../../evil.png", "b.png"],
+        ["C:evil.png", "b.png"],
+        ["a\\b.png", "b.png"],
+        ["page_1/panel_1.png", "page_2/panel_1.png"],
+        ["a.png", "A.jpg"],
+        ["a.png", 2],
+        [" ", "b.png"],
+        ["NUL.png", "b.png"],
+        ["com1.png", "b.png"],
+        ["a" * 200 + ".png", "b.png"],
+    ],
+)
+def test_names_in_a_comic_file_that_are_not_safe_are_not_used(names):
+    assert utils.get_saved_page_names(names, 2) == ["001", "002"]
+
+
+def test_only_a_comic_file_made_with_the_same_steps_counts(tmp_path):
+    from panelyze.utils import is_kept_comic_file, save_folder_as_cbz
+
+    chapter = tmp_path / "Ch 1"
+    write_image(str(chapter / "001.png"))
+    upscaled_panels = ["Pages to Panels", "Upscale Images"]
+    comic_file = save_folder_as_cbz(str(chapter), steps=upscaled_panels)
+
+    assert is_kept_comic_file(comic_file, upscaled_panels)
+    # Upscaled pages go to the same folder, but they aren't the panels.
+    assert not is_kept_comic_file(comic_file, ["Upscale Images"])
+    # The Download tab has no steps.
+    assert is_kept_comic_file(comic_file)
+    # One that doesn't say counts, and one that's gone never does.
+    old_comic_file = save_folder_as_cbz(str(chapter))
+    assert is_kept_comic_file(old_comic_file, ["Upscale Images"])
+    os.remove(str(old_comic_file))
+    assert not is_kept_comic_file(old_comic_file)
+    # An empty or broken file, or a zip with no pages, never does either.
+    old_comic_file = str(old_comic_file)
+    with open(old_comic_file, "wb"):
+        pass
+    assert not is_kept_comic_file(old_comic_file)
+    with open(old_comic_file, "wb") as broken:
+        broken.write(b"PK not really a zip")
+    assert not is_kept_comic_file(old_comic_file)
+    with zipfile.ZipFile(old_comic_file, "w") as no_pages:
+        no_pages.writestr("ComicInfo.xml", "<ComicInfo/>")
+    assert not is_kept_comic_file(old_comic_file)
+
+
+def test_chapters_without_a_volume_come_after_every_volume():
+    names = [utils.NO_VOLUME_FOLDER_NAME, "Vol. 10", "Vol. 2", "Vol. 1.5", "Vol. 0"]
+
+    assert sorted(names, key=utils.natural_sort_key) == [
+        "Vol. 0",
+        "Vol. 1.5",
+        "Vol. 2",
+        "Vol. 10",
+        "Without Volume",
+    ]
+    # In a program that sorts by letters only, too.
+    assert sorted(names)[-1] == "Without Volume"
