@@ -165,7 +165,7 @@ Webtoons put speech bubbles in the white space between panels, and Magi boxed ea
 | Nán Hào Shàng Fēng ch. 3 | 41 | **41** | 0 | 0 |
 | Their Story ch. 3 | 8 | **8** | 0 | 0 |
 
-Lookism 202–204 (the case that started spec 28): "YOUR LITTLE BROTHER'S HERE" is now in the same image as the man in the green jacket, and "YOUR REACTION IS MAKING ME SAD.." with "THIS IS BAD" joined the panel above. Eleceed's "EXCUSE ME... MR. CAT?" is with the boy calling the cat (and his earlier shout, "MR. CAT!", is with the cat, below). A chapter's title card stays its own image (too far from the next panel). Every before/after is in the spec's output folder (`checks/28/`), made with `benchmarks/scripts/panels_check.py`.
+Lookism 202–204 (the case that started spec 28): "YOUR LITTLE BROTHER'S HERE" is now in the same image as the man in the green jacket, and "YOUR REACTION IS MAKING ME SAD.." with "THIS IS BAD" joined the panel above. Eleceed's "EXCUSE ME... MR. CAT?" is with the boy calling the cat (and his earlier shout, "MR. CAT!", is with the cat, below). A chapter's title card stays its own image (too far from the next panel). The before/after pictures were made with `benchmarks/scripts/panels_check.py`.
 
 **Eleceed ch. 2:** "MR. CAT!" was an image of its own, before the cat. Now it's in the cat's image.
 

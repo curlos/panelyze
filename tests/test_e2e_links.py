@@ -1,5 +1,5 @@
 """
-Every kind of link, downloaded for real (slow, and needs the internet): "pytest -m e2e tests/test_e2e_links.py". The same list is in "tests/manual-test-links.md" to try by hand in the app. The tests without the internet are in "test_every_input.py".
+Every kind of link, downloaded for real (slow, and needs the internet): "pytest -m e2e tests/test_e2e_links.py". The tests without the internet are in "test_every_input.py".
 """
 
 import os

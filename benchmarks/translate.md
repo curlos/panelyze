@@ -1,6 +1,6 @@
 # Translate: which local model, and what the lettering gets wrong
 
-How the **Translate** tab ([spec 01](../specs/01-translate-japanese-pages.md)) was tested, November 22–23, 2026: every local (Ollama) model that fits a 16 GB Mac, against the official English (or Spanish), on three chapters and four language pairs. Every number in the sections before "Windows PC (RX 6700 XT) vs. the M1" comes from a real run on the 16 GB M1, one run each, so a difference of one or two mistakes is noise. Times are the translator only; the Shachou runs were the slowest (the Mac was under memory pressure), so each time is a range.
+How the **Translate** tab (spec 01) was tested, November 22–23, 2026: every local (Ollama) model that fits a 16 GB Mac, against the official English (or Spanish), on three chapters and four language pairs. Every number in the sections before "Windows PC (RX 6700 XT) vs. the M1" comes from a real run on the 16 GB M1, one run each, so a difference of one or two mistakes is noise. Times are the translator only; the Shachou runs were the slowest (the Mac was under memory pressure), so each time is a range.
 
 A **mistake** is a wrong meaning, wrong person or broken name, counted by Claude against the official version. **Junk** is lettering put on something that isn't dialogue (a stray mark, a sound effect).
 
@@ -67,7 +67,7 @@ Soul Anomaly was written in English; the publisher's own group also posted it in
 
 ## Windows PC (RX 6700 XT) vs. the M1
 
-Every suggested model (the 9 the app offers), on 2026-11-23, on the Windows PC, on both **whole** chapters (Shachou ch. 3, 22 pages; Dragon Tofu ch. 24, 21 pages), Japanese to English. One run each. All the raw results (every mistake, every line of every model, logs, comparison images for each tier, every lettered page) are on the PC, outside the repo, in `~/Documents/Panelyze-archive/01-translate-japanese-pages-pc-2026-11-23/` (start with its `README.md`).
+Every suggested model (the 9 the app offers), on 2026-11-23, on the Windows PC, on both **whole** chapters (Shachou ch. 3, 22 pages; Dragon Tofu ch. 24, 21 pages), Japanese to English. One run each.
 
 | | M1 Mac | Windows PC |
 |---|---|---|
@@ -307,7 +307,7 @@ Koharu's detector is [RF-DETR Seg](https://github.com/roboflow/rf-detr) (Roboflo
 | Emotion of a line (voices) | [multilingual-emotions-small](https://huggingface.co/Horizon-Labs/multilingual-emotions-small) (Apache-2.0, 141M, 36 languages incl. Japanese and Spanish, 28 emotions) | The current English-only model has no stated licence; this one is the candidate if the voices read translations |
 | Voices | Chatterbox (MIT, 23 languages, emotion control), IndexTTS-2.5 (Japanese, Spanish, emotion; licence limits commercial use), Kokoro (small, no emotion) | Free and on the computer, unlike Edge and Azure; for a later spec |
 
-Scripts and data: the runs are in `~/Documents/Panelyze/01-translate-japanese-pages/benchmarks/new-translators/`; the detector comparison pictures were made with a throwaway script (Magi left, Koharu's detector right).
+The detector comparison pictures were made with a throwaway script (Magi left, Koharu's detector right).
 
 ## Gemini, ChatGPT and Claude with real API keys (2026-11-30)
 
@@ -327,7 +327,7 @@ The first real runs of ChatGPT and Claude through the app's code (`translate_cha
 - **Speed:** Sonnet and GPT-6 Sol are as fast as PLaMo 8B on the RX 6700 XT, and far faster than the local models that see the page. Gemini 3.8 Flash thinks at length on some pages (up to ~7,000 output tokens, 60–74 s). With `reasoning_effort: "low"` it used about a seventh of the output tokens, was about twice as fast and made no more mistakes (it fixed its "quiet down" line), so the app now asks Gemini for low thinking. It's still slower than Sonnet and GPT-6 Sol.
 - **The app's defaults now:** Claude Sonnet 5.5 (not Opus: as good and as fast here, under half the price), GPT-6 Sol, Gemini 3.8 Flash with low thinking (the cheapest, with a free tier).
 - **Cost:** Opus came in below the earlier estimate ($0.47, not $1.10 a chapter) because it barely thinks at the default effort; the others are $0.20–0.37 a chapter. A page's request came to about 4,400 input tokens on Claude, 3,200 on GPT and 1,900 on Gemini (the same text, so the difference is how each counts the image), so on a whole chapter (and a growing glossary) GPT and Sonnet cost more than on the short test.
-- **English into Spanish** (Soul Anomaly p. 2–5, for a Spanish reader to check): all four read naturally, in Spain's Spanish ("mona", "guapa", "coño"); the app has one "Spanish".
+- **English into Spanish** (Soul Anomaly p. 2–5, for a Spanish reader to check): all four read naturally, in Spain's Spanish ("mona", "guapa"); the app has one "Spanish".
 - **The glossary was shared between these runs**, since every run's output folder was in the same folder (the glossary is kept next to the chapter's folder): the GPT and Claude runs started with names Gemini's runs had added (e.g. Kenichi Ishizumi). In the app each series has its own folder, so this only affects these test runs.
 - **Total spent:** about $2.00 (Anthropic $0.97, OpenAI $0.58, Google $0.45).
 
@@ -336,7 +336,7 @@ The first real runs of ChatGPT and Claude through the app's code (`translate_cha
 ![Dragon Tofu ch. 24 page 02: the official English, the four cloud models and PLaMo 8B](images/translate/20-cloud-dragon-tofu-page-02.jpg)
 ![Soul Anomaly ch. 1 page 03 from Japanese: the official English, the four cloud models and Index-Translate 9B](images/translate/21-cloud-soul-anomaly-page-03.jpg)
 
-Script: [run_cloud.py](scripts/translate/run_cloud.py) (like run_pair.py, adding up each answer's tokens and the cost; `REASONING_EFFORT=low` tries a lower thinking effort). Runs in `~/Documents/Panelyze/01-translate-japanese-pages/benchmarks/cloud/` and `cloud-gemini-low/`.
+Script: [run_cloud.py](scripts/translate/run_cloud.py) (like run_pair.py, adding up each answer's tokens and the cost; `REASONING_EFFORT=low` tries a lower thinking effort).
 
 ## How it was tested
 

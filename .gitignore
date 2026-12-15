@@ -20,5 +20,12 @@ magi_model/*.safetensors
 
 node_modules/
 
-# The log of downloaded test chapters is private: it is kept in ~/Documents/Panelyze-private/
-benchmarks/test-chapters.md
+# Local-only files, kept out of this repo
+/specs
+/ROADMAP.md
+/CLAUDE.md
+/HANDOFF.md
+/experiments/
+/tests/manual-test-links.md
+/benchmarks/test-chapters.md
+/benchmarks/scripts/translate/save-canvas-pages.js

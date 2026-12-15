@@ -112,7 +112,7 @@ class SettingsMangaDexDownloader(SettingsBase):
 
         when_comix_has_a_problem(hide_comix_row)
 
-        # Languages only works for a whole manga - not individual chapters. If I pass in the URL for the One Piece Manga with all of the chapters, it will download it in the specified language. But if I pass in a specific URL of Chapter. 567 in English, it will download in English and not the passed in language.
+        # The language only applies to a whole manga's link (every chapter in that language). A single chapter's link downloads that chapter as it is, in its own language.
         self.language_dropdown = DropdownTextOptions(
             label="Language",
             options=[

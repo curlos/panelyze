@@ -2,6 +2,8 @@
 
 Everything the [README](../README.md) leaves out: what each tab can do in detail, how long jobs work, GPUs, what's downloaded, and where things are saved.
 
+<sub>Manga in the pictures © their authors and publishers (Spy x Family © Tatsuya Endo / Shueisha, Dragon Ball © Akira Toriyama / Shueisha, and the others named in the captions), shown only to demonstrate the tool.</sub>
+
 - [The tabs in detail](#the-tabs-in-detail)
 - [Where things are saved](#where-things-are-saved)
 - [Long jobs: Stop, resume and skipping what's done](#long-jobs-stop-resume-and-skipping-whats-done)
@@ -29,9 +31,9 @@ It works with:
 Comix needs Google Chrome or Microsoft Edge installed, and picks the official upload of each chapter when there is one. The reading direction is saved with each manga or webtoon chapter.
 
 ### Translate
-Turns raw Japanese pages (or pages in English, Spanish, French, German and 26 other languages written in Latin letters) into English, Spanish or any of those languages, lettered into the speech bubbles like a scanlation.
+Turns raw Japanese pages (or pages in English, Spanish, French, German and 26 other languages written in Latin letters) into English, Spanish or any of those languages, lettered into the speech bubbles like a printed translation.
 
-**Do this:** add a folder of pages, pick the language and press **Translate**. (This run used Gemini; Ollama is free and needs no key.)
+**Do this:** add a folder of pages, pick the language and a translator (Ollama is free and needs no key; this run used Gemini), and press **Translate**.
 
 <img src="../assets/readme/translate-app.webp" width="700" alt="The Translate tab after a run: 3 Japanese pages, into English, and the Activity panel saying the translation is finished">
 
@@ -43,10 +45,13 @@ Turns raw Japanese pages (or pages in English, Spanish, French, German and 26 ot
 - **Pick the translator:**
   - **Ollama**: free and private, runs on your computer. It's a free app from [ollama.com](https://ollama.com). If it isn't installed, Panelyze offers to download and install it for you (one click); if it's installed but closed, Panelyze starts it.
     - The model is downloaded the first time you press Translate, or ahead of time under **Manage Ollama models** in the Translate settings, where models are grouped by RAM (8, 16 and 32 GB) and can be uninstalled again. They're also listed in **Settings → Storage**, with their sizes.
-    - The default, **Automatic (best quality)**, picks a model for each page by the page's language and your computer's memory, e.g. into English PLaMo 8B for Japanese pages and TranslateGemma 12B for the rest. **Automatic (fast)** uses smaller models, with a smaller download and a few more mistakes.
-  - **Gemini**, **ChatGPT** or **Claude** with your own API key. Paid per use (a chat subscription like Claude Pro doesn't include it; Gemini has a free tier). While it runs, the status line shows the tokens used so far and about what they cost, and the finished message the totals (an estimate: your account's usage page has the exact amount).
+    - The default, **Automatic (best quality)**, picks a model for each page by the page's language and your computer's memory, e.g. for English, PLaMo 8B on Japanese pages and TranslateGemma 12B on the rest. **Automatic (fast)** uses smaller models, with a smaller download and a few more mistakes.
+  - **Gemini**, **ChatGPT** or **Claude** with your own API key. Paid per use (a chat subscription like Claude Pro doesn't include it; Gemini has a free tier). While it runs, the status line shows the tokens used so far and about what they cost, and the finished message the totals (an estimate: your account's usage page has the exact amount). Where to get a key:
+    - **Gemini:** from Google, in [Google AI Studio](https://aistudio.google.com/apikey)
+    - **ChatGPT:** from OpenAI, on [platform.openai.com](https://platform.openai.com/api-keys)
+    - **Claude:** from Anthropic, in the [Claude Console](https://console.anthropic.com/settings/keys)
 - **Free or paid?** In our [tests](../benchmarks/translate.md#gemini-chatgpt-and-claude-with-real-api-keys-2026-11-30), Gemini, ChatGPT and Claude translated better than every Ollama model Panelyze offers. From Japanese into English, they made 0–1 mistakes on each set of 3–5 test pages, against 2–4 for PLaMo 8B, the default.
-  - **Speed:** they're also faster than most Ollama models, above all on a slower computer, since the translating is done online. The exception is PLaMo, which is about as fast on a good graphics card.
+  - **Speed:** they're also faster than most Ollama models, especially on a slower computer, since the translating is done online. The exception is PLaMo, which is about as fast on a good graphics card.
   - **Cost:** from a few cents to about $0.40 for a 20-page chapter. Ollama is always free, and your pages never leave your computer.
 - **Most translators see the whole page**, so they can tell who's speaking. PLaMo, the fastest for Japanese pages into English, translates line by line without the page. Each model offers only the languages it knows.
 - **Pages in languages other than Japanese and English** are read less reliably, and models that see the page (with **Send the page image** on) fix most of the mistakes.
@@ -55,7 +60,7 @@ Turns raw Japanese pages (or pages in English, Spanish, French, German and 26 ot
 - The first time, it downloads the AI models it needs, about 3 GB plus the Ollama translator if you use one ([what and how big](#downloads-on-first-use)).
 
 ### Pages to Panels
-An AI model (Magi) finds every panel and saves each as its own image, in reading order: right to left for manga, left to right for comics, or strip by strip for 4-koma. About 1–2 seconds per page.
+An AI model (Magi) finds every panel and saves each as its own image, in reading order: right to left for manga, left to right for comics, or strip by strip for 4-koma. About a second per page or less.
 
 **Do this:** add a folder of pages and press **Split into Panels**.
 
@@ -129,13 +134,13 @@ Runs the tabs above as one job, for one chapter or a whole series, so you can st
 <img src="../assets/help/save-as-cbz.webp" width="500" alt="A chapter's pages saved as one .cbz file, read on a phone">
 
 ## Where things are saved
-Every tab works on a whole folder, a few images, or comic files (anything from the Download tab too); the folder button next to it opens it in Finder or File Explorer.
+Every tab takes a folder, a few images or comic files, including anything you downloaded. The folder icon on each one opens it in Finder or File Explorer.
 
-Results are saved in **Documents → Panelyze** (a folder for each tool), and each step starts from the result of the one before it. You can change that folder in the Settings (gear icon), or pick a different output folder in any tab.
+Results are saved in **Documents → Panelyze** (a folder for each tool), and each tab starts with the previous tab's results as its input, so you can go Download → Pages to Panels → Upscale without picking folders. You can change that folder in the Settings (gear icon), or pick a different output folder in any tab.
 
 ## Long jobs: Stop, resume and skipping what's done
 - **While a job runs,** the bottom of the window shows how far it is, how long it has taken and how much it has saved. One job runs at a time, so the other tabs wait until it's done. The computer doesn't go to sleep while a job runs.
-- **Stop** stops it: right away for downloads and waifu2x, after the current image or chapter otherwise. What's finished is kept, so it works as a pause: run it again later, even after closing Panelyze, and it carries on (also in the Pipeline).
+- **Stop** stops it: right away for downloads and **Standard** upscaling, after the current image or chapter otherwise. What's finished is kept, so it works as a pause: run it again later, even after closing Panelyze, and it carries on (also in the Pipeline).
 - **What's done isn't done again:** a link that's already downloaded isn't downloaded again, and a chapter that's already translated, split into panels, upscaled or made into a video with the same settings is skipped, unless you tick "... again" in that tab (or change a setting that changes the result, e.g. Sharpness). The line at the end says how many chapters were already done. Their comic files are still made, so turning comic files on and running again adds them without redoing anything.
 - **A chapter that fails** is skipped and named at the end (running it again tries it again), so one bad chapter doesn't stop a whole series.
 
@@ -149,14 +154,14 @@ Real Pipeline runs on the test PC (AMD Radeon RX 6700 XT, Windows): Download, Pa
 | JoJo Part 3 (color) | 45 | 825 → 3,851 | 7 min | 5 min | 3 h 5 min | **3 h 16 min** |
 | JoJo Part 7 (color, the whole series) | 98 | 3,808 → 15,489 | 7 min | 17 min | 12 h 2 min | **12 h 27 min** |
 
-- **Your times will be different.** These are for this one PC. A newer, faster graphics card should take less time and an older one more, but we haven't timed others. Without a graphics card (on the CPU), upscaling took about 10 times longer on the same PC. To know for yours, run one chapter and multiply.
+- **Your times will be different.** These are for this one PC. A newer, faster graphics card should take less time and an older one more, but we haven't timed others. Without a graphics card (on the CPU), "Best" upscaling took about 10 times longer on the same PC. To know for yours, run one chapter and multiply.
 - **Upscaling takes almost all the time:** 2–3 seconds a panel on this PC. A lower Sharpness is faster: 1080p takes a bit over half as long as 1440p.
 - **The longest series we've tried is Eyeshield 21** (334 chapters). In one 11-hour night, this PC downloaded all of it (6,712 pages), split it into 31,402 panels and upscaled the first 112 chapters, using about 16 GB of disk. We stopped it there. For a series that long, you can press Stop in the morning and run it again in the evening: it carries on where it left off. **Keep only the .cbz files** saves a lot of disk space.
 
 Every run is in [benchmarks/long-runs.md](../benchmarks/long-runs.md).
 
 ## GPUs
-The AI models (Magi, which finds the panels and reads the text, and the "Best" upscaler) are much faster on a GPU. Panelyze checks which GPUs work when it starts and uses the best one; if none does, it runs them on the CPU instead (about 12× slower). The results are the same either way: the same panels and the same upscaled images, at the same quality, just more slowly ([GPU vs CPU pictures](../benchmarks/upscaling.md#best-on-the-gpu-vs-the-cpu-in-the-windows-app-spec-32-windows-pc-2026-12-06)). **Settings → GPU** shows which one it uses.
+The AI models (Magi, which finds the panels and reads the text, and the "Best" upscaler) are much faster on a GPU. Panelyze checks which GPUs work when it starts and uses the best one; if none does, it runs them on the CPU instead ("Best" upscaling about 10× slower, finding panels about 2×). The results are the same either way: the same panels and the same upscaled images, at the same quality, just more slowly ([GPU vs CPU pictures](../benchmarks/upscaling.md#best-on-the-gpu-vs-the-cpu-in-the-windows-app-spec-32-windows-pc-2026-12-06)). **Settings → GPU** shows which one it uses.
 
 - **Mac:** every Apple Silicon Mac (M1 or newer) uses its own chip. Nothing to install or to answer.
 - **Windows:** the AI models run with PyTorch, and the PyTorch for a GPU is too big to come with the app. So the app comes with the one for the CPU:
@@ -168,7 +173,7 @@ The AI models (Magi, which finds the panels and reads the text, and the "Best" u
 ### The GPU question on Windows
 On a PC with one of those AMD or NVIDIA cards, Panelyze asks once whether to download the PyTorch for it, the first time you start something that uses it (Pages to Panels, Translate, a video that reads the text, or the "Best" upscale).
 
-- It says how much faster that job would be on your PC (e.g. "about 10× faster" for "Best"), worked out from our measurements and your GPU and CPU. It doesn't ask where the GPU would hardly help.
+- It says how much faster that job would be on your PC (e.g. "about 10× faster" for "Best"), worked out from our measurements and your GPU and CPU. It doesn't ask when the GPU would barely help.
 - It downloads right where you are, with its progress and a Cancel in Status, and once it's downloaded Panelyze restarts by itself to use it.
 - Its Delete (in **Settings → Storage**) works the same way: Windows can't delete it while Panelyze uses it, so Panelyze restarts by itself to delete it (a few seconds).
 - If you pick "Use the CPU", it isn't asked again (tick **Before a job, ask...** under the GPU PyTorch in **Settings → Storage** to be asked again), and a yellow line in Status says how much faster the GPU would be, with a link to download it.
@@ -181,7 +186,7 @@ We've only tried the two computers in the first row. The rest is what we expect,
 | | Computers |
 |---|---|
 | **Tested and working** | MacBook Air M1 (16 GB), macOS (the downloadable app and from source) · Windows 11 PC with an AMD Radeon RX 6700 XT (the downloadable app and from source) |
-| **Should work, not tested** | Other Apple Silicon Macs (M1 or newer) · Windows 10/11 PCs with other AMD Radeon RX 5000, 6000, 7000 or 9000 cards, or NVIDIA cards (the app offers their PyTorch; it's chosen from the card's name, and only the RX 6700 XT has been tried) · Any other Windows 10/11 PC, with Magi (panels, and reading the text for videos) and the "Best" upscaler on the CPU (about 12× slower) |
+| **Should work, not tested** | Other Apple Silicon Macs (M1 or newer) · Windows 10/11 PCs with other AMD Radeon RX 5000, 6000, 7000 or 9000 cards, or NVIDIA cards (the app offers their PyTorch; it's chosen from the card's name, and only the RX 6700 XT has been tried) · Any other Windows 10/11 PC, with Magi (panels, and reading the text for videos) and the "Best" upscaler on the CPU (about 10× slower) |
 | **Might work, not tested** | Windows on ARM, e.g. Snapdragon laptops. Windows' x64 emulation might run it (slowly, on the CPU), but nobody has tried |
 | **Shouldn't work, not tested** | Intel Macs (PyTorch's last Intel Mac build is 2.2.2; Panelyze needs 2.14.1) · Windows 7 and 8 (Python 3.11 doesn't support them) |
 

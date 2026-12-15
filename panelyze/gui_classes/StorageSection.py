@@ -733,7 +733,7 @@ class StorageSection(ft.Column):
 
     def ask_to_download_everything(self, rows=None):
         """
-        What "Download everything" downloads (see "storage.get_everything_rows"), each ticked to start with, how big the ticked ones are, and "Download everything" or Cancel. Only from Settings → Storage's button: never asked when the app opens (the user's call, 2026-12-07).
+        What "Download everything" downloads (see "storage.get_everything_rows"), each ticked to start with, how big the ticked ones are, and "Download everything" or Cancel. Only from Settings → Storage's button: never asked when the app opens.
         """
         page = self.parent_gui.page
         # The ones there already too, shown as done.

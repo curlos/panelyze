@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="/assets/panelyze-icon.svg" alt="Panelyze logo" width="96" height="96">
+  <img src="assets/panelyze-icon.svg" alt="Panelyze logo" width="96" height="96">
 
   <h1 align="center">Panelyze</h1>
-  <p align="center"><b>Turn any manga into phone-sized panels.</b><br>Download a chapter, split it into panels, make them sharp, turn them into a video or translate them, all in one click. Free and open source, runs on your computer, for Windows and Mac.</p>
+  <p align="center"><b>Turn any manga into phone-sized panels.</b><br>Download a chapter, translate it, split it into panels, make them sharp and turn them into a video, all in one click. Free and open source, runs on your computer, for Windows and Mac.</p>
 
   <p align="center">
     <a href="https://github.com/curlos/panelyze/releases/latest/download/Panelyze-Setup.exe"><img src="assets/readme/download-windows.png" alt="Download for Windows" width="276" height="48"></a>&nbsp;
@@ -22,12 +22,12 @@
   <br><sub>Spy x Family © Tatsuya Endo / Shueisha. Shown to demonstrate the tool. Read it officially on Shonen Jump+, MANGA Plus or VIZ.</sub>
 </p>
 
-Manga pages are made for paper, so on a phone you keep zooming. Panelyze turns each page into one image per panel, in reading order, so you read panel by panel instead. Works with comics, 4-koma and webtoons too.
+Manga pages are made for print: magazines like Shonen Jump, and volumes. On a phone, a whole page shows at about half the size of a volume and a third of the size of a magazine page, so the text is tiny and you end up zooming. Panelyze splits each page into its panels, in reading order, so you read them one at a time instead. Works with comics, 4-koma and webtoons too.
 
 ## What it does
 
 ### Download
-**Paste a link, get the pages:** MangaDex (pick the chapters, no account needed), the Internet Archive, or the images on any web page.
+**Paste a link, get the pages.** MangaDex (pick the chapters, no account needed), the Internet Archive, or the images on any web page.
 
 ![The 71 downloaded pages of Spy x Family chapter 1 in their folder](assets/readme/download.webp)
 
@@ -42,12 +42,12 @@ Manga pages are made for paper, so on a phone you keep zooming. Panelyze turns e
 ![Anya's eyes up close, split down the middle of her face: the left eye as downloaded (soft and blurry) and the right eye upscaled (sharp)](assets/readme/upscale.webp)
 
 ### Images to Video
-**Every panel, read aloud in a video.** A free voice reads the panels, so you can sit back and watch a chapter instead of reading it.
+**Every panel, read aloud in a video.** A free online voice reads the panels, so you can sit back and watch a chapter instead of reading it.
 
 ![The made video playing a panel of page 27, with Anya's bubble highlighted and a speaker icon next to it as the voice reads it, and the page's panels in a strip below](assets/readme/images-to-video.webp)
 
 ### Translate
-**Every page, in your language.** Translates Japanese and 30 other languages into English, Spanish, Portuguese, French, Indonesian and more, all automatically: it erases the original text and fits the translation into each bubble, free on your own computer.
+**Every page, in your language.** Translates Japanese and 30 other languages into English, Spanish, Portuguese, French, Indonesian and more, all automatically: it erases the original text and fits the translation into each bubble. Free with Ollama on your computer, or with your own Gemini, ChatGPT or Claude API key.
 
 ![Page 24 of Spy x Family in Japanese, next to the same page translated into English by Panelyze](assets/readme/translate.webp)
 
@@ -59,17 +59,17 @@ Manga pages are made for paper, so on a phone you keep zooming. Panelyze turns e
 ![The Pipeline's four results from one click: the 71 downloaded pages, page 27 cut into 7 panels, a panel before and after upscaling, and the 33-minute video playing](assets/readme/pipeline.webp)
 
 ### Comic files
-Import `.cbz`, `.zip`, `.epub`, `.cbr` and `.pdf`, and save every result as a `.cbz` to read in any comic app, like Panels (iPhone, iPad) or Mihon (Android).
+**Read them in any comic app.** Import `.cbz`, `.zip`, `.epub`, `.cbr` and `.pdf`, and save every result as a `.cbz` for apps like Panels (iPhone, iPad) or Mihon (Android).
 
-### See it all in 1:44
-<!-- The demo video goes on its own line here: on github.com, edit this file and drag in "Panelyze demo FINAL, for GitHub.mp4"; GitHub uploads it and puts its link here. -->
+### Demo video
+https://github.com/user-attachments/assets/4594404e-bb68-4b60-b6ff-000c6f5c53bd
 
 ## Install
 
 ### Windows (10 or 11, 64-bit)
 1. Download [Panelyze-Setup.exe](https://github.com/curlos/panelyze/releases/latest/download/Panelyze-Setup.exe) and open it.
 2. When Windows says "Windows protected your PC" (the app isn't signed with a paid certificate), click **More info → Run anyway**, then **Next** until **Install**.
-3. With an AMD or NVIDIA graphics card, Panelyze offers once to download what makes it faster ([details](docs/GUIDE.md#the-gpu-question-on-windows)).
+3. With an AMD or NVIDIA graphics card, Panelyze offers once, at your first job, to download a GPU add-on that makes it faster ([details](docs/GUIDE.md#the-gpu-question-on-windows)).
 
 ### Mac (Apple Silicon)
 1. Download [Panelyze-macOS-AppleSilicon.zip](https://github.com/curlos/panelyze/releases/latest/download/Panelyze-macOS-AppleSilicon.zip), unzip it and drag **Panelyze** into **Applications**.
@@ -85,7 +85,7 @@ To run it from source instead, see [DEVELOPING.md](DEVELOPING.md).
 - **Panelyze isn't affiliated with MangaDex or any site it downloads from.** Download only what you're allowed to.
 
 ## Something went wrong?
-[Open an issue](https://github.com/curlos/panelyze/issues/new/choose), or use **Settings → Report a Problem**. The form says what to include. Issues are public, so check the log for anything private before you attach it.
+[Open an issue](https://github.com/curlos/panelyze/issues/new/choose), or use **Settings → Report a Problem**. The form says what to include. Issues are public, so check the log (**Settings → Open Current Log**) for anything private before you attach it.
 
 ## License
 Panelyze is free and open source under the [GNU General Public License v3.0](LICENSE). Some of its AI models are for non-commercial use only: the ones that find the panels and do the "Best" upscale.

@@ -560,7 +560,7 @@ def test_full_characters_adds_her_own_image_and_changes_no_other_image():
 
 
 def test_full_characters_grows_a_panel_her_own_image_would_mostly_repeat():
-    # Like Mieruko-chan ch. 39 page 34: most of her own image would be the middle panel again. It grows to show her whole instead, even taking more of the bottom panel than any other growth may (the user's call: no near-copy).
+    # Like Mieruko-chan ch. 39 page 34: most of her own image would be the middle panel again. It grows to show her whole instead, even taking more of the bottom panel than any other growth may (by choice: no near-copy).
     top, middle, bottom = [0, 0, 1000, 300], [0, 320, 1000, 800], [0, 820, 1000, 1000]
     girl = [400, 250, 600, 900]
 
@@ -575,7 +575,7 @@ def test_full_characters_grows_a_panel_her_own_image_would_mostly_repeat():
 
 
 def test_full_characters_grows_a_small_panel_her_own_image_would_hold():
-    # Like Kamisama Hajimemashita ch. 2 page 19: her face is a small panel of its own, and her image would show it again. That panel grows to show all of her instead (the user's call: no near-copy).
+    # Like Kamisama Hajimemashita ch. 2 page 19: her face is a small panel of its own, and her image would show it again. That panel grows to show all of her instead (by choice: no near-copy).
     middle, face, bottom = (
         [0, 300, 1000, 500],
         [700, 320, 900, 480],
@@ -608,7 +608,7 @@ def test_full_characters_grows_the_panel_of_a_character_only_cut_at_its_edge():
 
 
 def test_full_characters_grows_her_panel_over_a_line_that_stays_where_it_is_read():
-    # Grown, her panel shows the line below whole and comes first, but the line is still read in its own panel (the user's call: no extra image, and the copy is blanked).
+    # Grown, her panel shows the line below whole and comes first, but the line is still read in its own panel (by choice: no extra image, and the copy is blanked).
     character = [600, 100, 800, 430]
     line = [700, 405, 760, 425]
     below = [520, 405, 1000, 900]

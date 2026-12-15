@@ -252,7 +252,7 @@ Western comics have the same kind of panel grids as classic manga, read the othe
 
 ## Panels and lines Magi left out (spec 49)
 
-Panels Magi saw but dropped (a box drawn across other panels) are brought back, and a line in no image grows the nearest image or gets an image of its own. On 60 chapters (1,247 pages), no line is lost or cut, with "Show full characters" off or on. See [spec 49](../specs/49-every-panel-and-line-once.md).
+Panels Magi saw but dropped (a box drawn across other panels) are brought back, and a line in no image grows the nearest image or gets an image of its own. On 60 chapters (1,247 pages), no line is lost or cut, with "Show full characters" off or on (spec 49).
 
 **Shachou ch. 1 page 4:** Magi left out the boss's panel and the building (2 lines in no image). Both are back.
 
@@ -276,7 +276,7 @@ Panels Magi saw but dropped (a box drawn across other panels) are brought back, 
 
 ## Repeated text, whole characters and speakers (spec 64)
 
-A panel image is a rectangle, so it can show a bubble of the next panel, cut at its edge or whole. See [spec 64](../specs/64-full-characters-once-and-no-repeated-text.md) for the rules of its three settings:
+A panel image is a rectangle, so it can show a bubble of the next panel, cut at its edge or whole. The rules of its three settings (spec 64):
 - **Hide repeated text** (on by default): each line is read in the first image that shows it whole, and its letters are erased in the others.
 - **Keep speech bubbles with their speaker** (on by default, manga and comics): the speaker's panel grows to hold a bubble it cuts, and the line is read there.
 - **Show full characters** (on by default): a character cut across panels is shown whole, by growing a panel when it would otherwise repeat one, or else in an image of their own. Lines stay where they're read.

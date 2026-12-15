@@ -1,5 +1,5 @@
 """
-Translate: turn manga pages in one language (Japanese, or one of 30 written in Latin letters) into pages in another (any of those but Japanese), the way a scanlation does. See "specs/01-translate-japanese-pages.md".
+Translate: turn manga pages in one language (Japanese, or one of 30 written in Latin letters) into pages in another (any of those but Japanese). How it was tested: "benchmarks/translate.md".
 
 1. Magi finds the text boxes.
 2. A reader reads each box: Hayai OCR for Japanese, Magi's own reader for the languages written in Latin letters.

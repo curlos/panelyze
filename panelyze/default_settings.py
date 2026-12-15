@@ -5,7 +5,7 @@ The default value of every setting, in one place. Used when the app first opens,
 import os
 import sys
 
-# Shown in Settings → About. The first release is 0.1.0 (the user's pick, 2026-12-07: early, not yet used on other PCs; 1.0.0 once it has been).
+# Shown in Settings → About. The first release is 0.1.0; 1.0.0 once it has been used on more PCs.
 APP_VERSION = "0.1.0"
 
 # Where each system keeps apps' logs: "~/Library/Logs" on a Mac, "AppData\Local" on Windows. (Here, not in "AppOutput", so "self_test.py" can use it without importing flet.)
@@ -40,7 +40,7 @@ CODE_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def get_dev_output_folder(code_folder=CODE_FOLDER):
     """
-    When the app runs from source (the main repo or a spec's git worktree), everything is saved in "~/Documents/Panelyze/<repo folder>" (e.g. ".../Panelyze/panelyze-main" or ".../Panelyze/17-second-downloader"), so development and testing never mix with the normal folders. Source has a ".git" (a folder in the main repo, a file in a worktree); the packaged app has none, so it returns None and saves in "~/Documents/Panelyze".
+    When the app runs from source (the main repo or a git worktree), everything is saved in "~/Documents/Panelyze/<repo folder>" (e.g. ".../Panelyze/panelyze-main" or ".../Panelyze/my-branch"), so development and testing never mix with the normal folders. Source has a ".git" (a folder in the main repo, a file in a worktree); the packaged app has none, so it returns None and saves in "~/Documents/Panelyze".
     """
     if os.path.exists(os.path.join(code_folder, ".git")):
         return os.path.join(PANELYZE_FOLDER, os.path.basename(code_folder))
