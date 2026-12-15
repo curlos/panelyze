@@ -125,6 +125,10 @@ def make_gui(monkeypatch):
     )
 
     import gui
+
+    # Never asks the real GitHub for a new version (test_update_check.py tests the check itself).
+    monkeypatch.delenv("PANELYZE_PRETEND_VERSION", raising=False)
+    monkeypatch.setattr(gui.GUI, "start_checking_for_new_version", lambda self: None)
     from panelyze.gui_classes import TextToSpeechAzure
 
     monkeypatch.setattr(

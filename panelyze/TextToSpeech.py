@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from xml.sax.saxutils import escape
 
-# edge_tts and moviepy are imported where they're used: they slowed the app's start (see DEVELOPING.md) (this file is loaded with the Images to Video settings).
+# edge_tts and moviepy are imported where they're used: they slowed the app's start (see docs/ARCHITECTURE.md) (this file is loaded with the Images to Video settings).
 
 DEFAULT_VOICE_LOCALE = "en-US"
 DEFAULT_VOICE_NAME = "en-US-AriaNeural"

@@ -3,8 +3,9 @@
 ; For each user, in %LOCALAPPDATA%\Programs\Panelyze like Ollama, so it needs no administrator password. It adds Panelyze to the Start menu (and the desktop if ticked), and to Settings → Apps to uninstall it.
 ; A new version installs over the old one (the same AppId). Uninstalling leaves the downloaded models (%LOCALAPPDATA%\Panelyze) and saved files (Documents\Panelyze): Settings → Storage's "Delete everything" deletes the models first.
 
+; The version comes from build_windows_app.ps1 ("/DAppVersion=..."), which reads it from APP_VERSION in panelyze/default_settings.py.
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #error Build it with build_windows_app.ps1, which passes the version.
 #endif
 
 [Setup]

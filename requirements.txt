@@ -61,6 +61,8 @@ keyring==25.7.0
 # Translate's lettering splits long words at syllables ("INTER-PERSONAL") so narrow bubbles keep a readable size.
 pyphen==0.18.1
 
+# The new-version check compares versions (0.10.0 is newer than 0.9.0, see update_check.py). Already installed with transformers; same version as requirements-lock.txt.
+packaging==26.3
 # Tests. Ruff checks the code for mistakes like unused imports (see tests/test_lint.py).
 pytest==9.2.0
 ruff==0.17.6

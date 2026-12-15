@@ -24,8 +24,12 @@ PACK_DIR="$BUILD_ASSETS_DIR/pack"
 DIST_DIR="$REPO_DIR/dist"
 APP_PATH="$DIST_DIR/Panelyze.app"
 WAIFU2X_VERSION="20250915"
-# The version users see (Finder's "Get Info", and the GitHub release "v0.1.0").
-APP_VERSION="0.1.0"
+# The version users see (Finder's "Get Info", and the GitHub release "v0.1.0"): APP_VERSION in panelyze/default_settings.py, the one place to change it.
+APP_VERSION="$(sed -n 's/^APP_VERSION = "\([0-9.]*\)"$/\1/p' "$REPO_DIR/panelyze/default_settings.py")"
+if [ -z "$APP_VERSION" ]; then
+    echo "ERROR: APP_VERSION wasn't found in panelyze/default_settings.py."
+    exit 1
+fi
 WAIFU2X_DIR="$BUILD_ASSETS_DIR/waifu2x"
 
 if [ ! -x "$PYTHON" ]; then

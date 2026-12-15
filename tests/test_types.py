@@ -13,7 +13,7 @@ REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     reason="Pyright runs with Node's npx, which isn't installed",
 )
 def test_pyright_finds_no_type_errors():
-    # The same check as "npx --yes pyright@1.1.414" in DEVELOPING.md (its settings are in pyproject.toml). About 12 seconds.
+    # The same check as "npx --yes pyright@1.1.414" in docs/ARCHITECTURE.md (its settings are in pyproject.toml). About 12 seconds.
     result = subprocess.run(
         # The full path: on Windows it's "npx.cmd", which isn't found by its name alone.
         [

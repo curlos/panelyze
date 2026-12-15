@@ -6,7 +6,7 @@ import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-# moviepy is imported where it's used: it slowed the app's start (see DEVELOPING.md) (the Images to Video tab loads this file).
+# moviepy is imported where it's used: it slowed the app's start (see docs/ARCHITECTURE.md) (the Images to Video tab loads this file).
 import numpy as np
 import os
 from PIL import Image
