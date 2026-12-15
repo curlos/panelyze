@@ -1,0 +1,8 @@
+# Newer versions than two libraries ask for, for their security fixes. Install them after requirements.txt, without letting pip check what others ask for:
+#   pip install -r requirements.txt
+#   pip install --no-deps -r requirements-overrides.txt
+#
+# mangadex-downloader 3.1.4 asks for exactly Pillow 11.1.0, moviepy 2.2.1 for Pillow below 12, and requests-doh 1.0.0 (mangadex-downloader's) for exactly requests 2.32.3. All three are their newest versions (none updated since 2025), and the old Pillow and requests have known security problems (GitHub's Dependabot listed over 100 for Pillow, 10 of them critical: a booby-trapped image could crash the app or worse, and Panelyze opens images from the internet).
+# Tested 2026-12-15: every fast test, every end-to-end test (a real MangaDex download, panels, upscaling, a video) and the self-test pass with these, also in the built Windows app. "pip check" lists the three as conflicts; that's expected.
+pillow==13.0.0
+requests==2.34.2

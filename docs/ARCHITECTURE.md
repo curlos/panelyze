@@ -37,11 +37,15 @@ git clone https://github.com/curlos/panelyze.git
 cd panelyze
 python3.12 -m venv venv        # or: uv venv --python 3.12 venv
 source venv/bin/activate
-pip install -r requirements.txt        # or, for the exact tested versions of everything: pip install -r requirements-lock.txt
+pip install -r requirements.txt        # or, for the exact tested versions of everything: pip install --no-deps -r requirements-lock.txt
+pip install --no-deps -r requirements-overrides.txt
 ```
 
 - `requirements.txt` is the short list of what the app uses directly.
-- `requirements-lock.txt` lists every package (including the ones pip installs automatically) at the exact version the app was tested with.
+- `requirements-lock.txt` lists every package (including the ones pip installs automatically) at the exact version the app was tested with, on a Mac with Python 3.12 (on Windows, use `requirements.txt`).
+- `requirements-overrides.txt` then replaces Pillow and requests with newer versions than mangadex-downloader and moviepy ask for, for their security fixes.
+  - `pip check` lists those as conflicts; that's expected.
+  - `tests/test_security_versions.py` fails on a venv that missed this step.
 
 ### What each tab needs
 
@@ -65,6 +69,7 @@ Tested on Windows 11 with a Radeon RX 6700 XT (gfx1031), 2026-11-22. In PowerShe
 winget install Python.Python.3.11   # 3.11: the version this was tested with
 py -3.11 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install --no-deps -r requirements-overrides.txt
 ```
 
 #### The GPU PyTorch (the app's own download, from source too)

@@ -47,6 +47,21 @@ if ! "$PYTHON" -c "import PyInstaller" 2>/dev/null; then
     fi
 fi
 
+# The app's packages, as in requirements.txt, then the newer Pillow and requests with their security fixes (see requirements-overrides.txt), like build_windows_app.ps1 does. Already installed ones are only checked, so this takes a few seconds.
+echo "Installing the app's packages..."
+if command -v uv > /dev/null; then
+    uv pip install --python "$PYTHON" --quiet -r "$REPO_DIR/requirements.txt"
+    uv pip install --python "$PYTHON" --quiet --no-deps -r "$REPO_DIR/requirements-overrides.txt"
+else
+    "$PYTHON" -m pip install --quiet -r "$REPO_DIR/requirements.txt"
+    "$PYTHON" -m pip install --quiet --no-deps -r "$REPO_DIR/requirements-overrides.txt"
+fi
+# A last check, so an app with the old versions is never built.
+if ! "$PYTHON" -c "import PIL, requests, sys; sys.exit(int(PIL.__version__.split('.')[0]) < 13 or requests.__version__ == '2.32.3')"; then
+    echo "ERROR: The venv still has the old Pillow or requests after installing requirements-overrides.txt."
+    exit 1
+fi
+
 mkdir -p "$BUILD_ASSETS_DIR"
 
 # 1. waifu2x: only the program and the two models the app uses (the default fast one and the best-quality one).

@@ -52,6 +52,8 @@ if (-not (Test-Path $Python)) {
 Write-Host "Installing the app's packages in the build venv..."
 Invoke-Checked $Python -m pip install --quiet --upgrade pip
 Invoke-Checked $Python -m pip install --quiet -r (Join-Path $RepoDir "requirements.txt") "pyinstaller==6.11.1"
+# Newer Pillow and requests than two libraries ask for, for their security fixes (see requirements-overrides.txt).
+Invoke-Checked $Python -m pip install --quiet --no-deps -r (Join-Path $RepoDir "requirements-overrides.txt")
 # The GPU PyTorch must never be packaged: only the CPU one works on every PC.
 $TorchVersion = & $Python -c "import torch; print(torch.__version__)"
 if ($TorchVersion -match "\+(rocm|cu)") { throw "The build venv has a GPU PyTorch ($TorchVersion). Delete venv-windows-build and run this again." }

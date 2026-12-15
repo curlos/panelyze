@@ -21,6 +21,9 @@ jobs:
         run: |
           python -m venv venv
           venv\Scripts\python -m pip install -r requirements.txt
+          # PowerShell carries on after a failed program, so stop here if the first install failed.
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          venv\Scripts\python -m pip install --no-deps -r requirements-overrides.txt
 
       - name: Fast tests
         run: venv\Scripts\python -m pytest -q

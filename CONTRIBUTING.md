@@ -12,6 +12,7 @@ cd panelyze
 python3.12 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+pip install --no-deps -r requirements-overrides.txt
 ```
 
 **Windows** (10 or 11, Python 3.11), in PowerShell:
@@ -22,8 +23,10 @@ cd panelyze
 winget install Python.Python.3.11
 py -3.11 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install --no-deps -r requirements-overrides.txt
 ```
 
+- The second install line puts in newer Pillow and requests than two libraries ask for, for their security fixes (see `requirements-overrides.txt`; `pip check` lists them as conflicts, which is expected).
 - The AI models download the first time a tab needs them.
 - On Windows the venv gets the CPU PyTorch; with an AMD or NVIDIA card, the app offers to download the GPU one, from source too ([details](docs/ARCHITECTURE.md#on-a-windows-pc-with-an-amd-gpu)).
 - Translate needs [Ollama](https://ollama.com), or a Gemini, ChatGPT or Claude API key (typed in the app, or in a `.env` file as `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`).
