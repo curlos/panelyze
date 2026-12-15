@@ -20,7 +20,7 @@ What was measured while speeding up Panelyze (November 2026), and what was learn
 
 ## Windows PC with an AMD RX 6700 XT vs the M1
 
-Measured 2026-11-22 on a Windows 11 PC with a Radeon RX 6700 XT (12 GB) and a Ryzen 5 7600, run from source with AMD's TheRock PyTorch (`torch 2.15.0+rocm10.3.0a20261122`, see `DEVELOPING.md`). Each tab ran on its own, with the app's default settings, through the app's Submit buttons, with the GPU picked by the app (no `HIP_VISIBLE_DEVICES`). Everything ran on the GPU (no CPU fallback). Each chapter was run twice; the table has the second run.
+Measured 2026-11-22 on a Windows 11 PC with a Radeon RX 6700 XT (12 GB) and a Ryzen 5 7600, run from source with AMD's TheRock PyTorch (`torch 2.15.0+rocm10.3.0a20261122`, see `docs/ARCHITECTURE.md`). Each tab ran on its own, with the app's default settings, through the app's Submit buttons, with the GPU picked by the app (no `HIP_VISIBLE_DEVICES`). Everything ran on the GPU (no CPU fallback). Each chapter was run twice; the table has the second run.
 
 **The first time is much slower.** A GPU is fast because thousands of small workers do the math at once, but the work has to be split between them, and the best way to split it depends on the image's exact size in pixels. The first time AMD's GPU software (MIOpen, under PyTorch) sees a size, it builds a few ways of doing it for this chip, times them, keeps the fastest and saves that on disk. After that, the same size starts right away. It's about the size, not the picture:
 

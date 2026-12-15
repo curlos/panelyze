@@ -1,6 +1,6 @@
 # Builds the standalone Windows app ("dist\Panelyze\Panelyze.exe"), and its installer ("dist\Panelyze-Setup.exe", the one download) to upload to GitHub Releases, so people can download it and double-click it. They don't need Python, a terminal or anything else.
 #
-# This is for developers only, on a Windows PC with Python 3.11 installed (see DEVELOPING.md). Run it from the repo:
+# This is for developers only, on a Windows PC with Python 3.11 installed (see CONTRIBUTING.md). Run it from the repo:
 #   powershell -ExecutionPolicy Bypass -File .\build_windows_app.ps1
 #
 # What it does (the same steps as build_mac_app.sh):
@@ -25,8 +25,9 @@ $AppExe = Join-Path $AppDir "Panelyze.exe"
 $SetupPath = Join-Path $DistDir "Panelyze-Setup.exe"
 $Waifu2xVersion = "20250915"
 $Waifu2xDir = Join-Path $BuildAssetsDir "waifu2x"
-# The version users see (the .exe's Properties, and the GitHub release "v0.1.0").
-$AppVersion = "0.1.0"
+# The version users see (the .exe's Properties, the installer, and the GitHub release "v0.1.0"): APP_VERSION in panelyze/default_settings.py, the one place to change it.
+$AppVersion = (Select-String -Path (Join-Path $RepoDir "panelyze\default_settings.py") -Pattern '^APP_VERSION = "([0-9.]+)"').Matches[0].Groups[1].Value
+if (-not $AppVersion) { throw "APP_VERSION wasn't found in panelyze\default_settings.py." }
 
 function Invoke-Checked {
     # Runs a program and stops the build if it fails (PowerShell doesn't stop on a program's error code by itself).

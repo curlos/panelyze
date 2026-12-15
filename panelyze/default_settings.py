@@ -5,7 +5,7 @@ The default value of every setting, in one place. Used when the app first opens,
 import os
 import sys
 
-# Shown in Settings → About. The first release is 0.1.0; 1.0.0 once it has been used on more PCs.
+# Shown in Settings → About, compared with GitHub's newest release (update_check.py), and read by both build scripts: the one place to change it for a new release. The first release is 0.1.0; 1.0.0 once it has been used on more PCs.
 APP_VERSION = "0.1.0"
 
 # Where each system keeps apps' logs: "~/Library/Logs" on a Mac, "AppData\Local" on Windows. (Here, not in "AppOutput", so "self_test.py" can use it without importing flet.)

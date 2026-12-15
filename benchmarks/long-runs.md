@@ -4,7 +4,7 @@ How long each tab takes on 1 to 50 chapters, on its own and in the Pipeline, and
 
 | Setup | Details |
 |---|---|
-| Machine | Windows 11 PC: AMD Radeon RX 6700 XT (12 GB), Ryzen 5 7600, 32 GB, run from source (AMD's TheRock PyTorch, see `DEVELOPING.md`) |
+| Machine | Windows 11 PC: AMD Radeon RX 6700 XT (12 GB), Ryzen 5 7600, 32 GB, run from source (AMD's TheRock PyTorch, see `docs/ARCHITECTURE.md`) |
 | Settings | The app's defaults (Best upscale at 1440p sharpness, reading direction Automatic), plus **comic files: Small** on every run |
 | Series | **Dragon Ball (Official Colored)**, MangaDex, color (Best = IllustrationJaNai). **Eyeshield 21**, MangaDex, black and white (Best = MangaJaNai). **Dragon Tofu** in Japanese, MangaDex (Translate). **Slam Dunk**, comix.to (download only). |
 | Output | `~/Documents/Panelyze/<repo folder>/long-runs/<run>/` (`results.json`, `chapters.csv` with each chapter's time, `monitor.csv`) |

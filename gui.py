@@ -104,7 +104,9 @@ from panelyze.gui_classes.TranslateView import TranslateView
 from panelyze.gui_classes.ImagesToVideoView import ImagesToVideoView
 from panelyze.gui_classes.AppSettingsView import AppSettingsView
 from panelyze.gui_classes.PipelineView import PipelineView
-from panelyze.default_settings import DEFAULT_SETTINGS
+from panelyze.default_settings import APP_VERSION, DEFAULT_SETTINGS
+from panelyze import update_check
+from panelyze.gui_classes.NewVersionBar import make_new_version_bar
 from panelyze.api_keys import save_typed_api_keys
 from panelyze.gui_classes.AppOutput import show_all_output_in_app
 from panelyze.keep_awake import start_keeping_awake, stop_keeping_awake
@@ -292,6 +294,8 @@ class GUI:
         self.app_bar_slot = None
         self.title_bar = None
         self.view_slot = None
+        # The bar saying a newer version is out, above the tab's content (filled by "show_new_version_bar"). It stays when switching tabs.
+        self.new_version_slot = ft.Container(visible=False)
         # Holds everything on the page, at "get_content_width" (see "update_content_width").
         self.content_container = None
         self.terminal_output = TerminalOutput(self.page)
@@ -304,6 +308,46 @@ class GUI:
         self.create_views()
 
         self.render_page_based_on_current_view()
+        self.start_checking_for_new_version()
+
+    def get_version_to_check(self):
+        """
+        The version to compare with GitHub's newest release, or None for no check: only the packaged app checks (from source, every worktree would show the bar). PANELYZE_PRETEND_VERSION (e.g. "0.0.9") checks from source too, as if it were that version, to see the bar.
+        """
+        pretend_version = os.environ.get("PANELYZE_PRETEND_VERSION")
+        if pretend_version:
+            return pretend_version
+        return APP_VERSION if is_running_as_packaged_app() else None
+
+    def start_checking_for_new_version(self):
+        current_version = self.get_version_to_check()
+        if current_version:
+            # In the background: GitHub may take a few seconds, or not answer at all.
+            threading.Thread(
+                target=self.check_for_new_version,
+                args=(current_version,),
+                daemon=True,
+            ).start()
+
+    def check_for_new_version(self, current_version):
+        newer = update_check.get_newer_version(current_version)
+        if newer:
+            self.show_new_version_bar(*newer, current_version)
+
+    def show_new_version_bar(self, new_version, release_url, current_version):
+        self.new_version_slot.content = make_new_version_bar(
+            new_version, current_version, release_url, self.hide_new_version_bar
+        )
+        self.new_version_slot.visible = True
+        try:
+            self.page.update()
+        except Exception:
+            # The window was closed while GitHub answered.
+            pass
+
+    def hide_new_version_bar(self):
+        self.new_version_slot.visible = False
+        self.page.update()
 
     def ask_about_gpu_pytorch(self, jobs, continue_job, with_download=False):
         """
@@ -708,7 +752,13 @@ class GUI:
             )
 
         self.content_container = ft.Container(
-            content=self.view_slot, width=content_width
+            content=ft.Column(
+                controls=[self.new_version_slot, self.view_slot],
+                spacing=0,
+                # Both as wide as the content.
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            width=content_width,
         )
         # The content is centered between the tab bar and the terminal, which span the whole window.
         self.page.add(

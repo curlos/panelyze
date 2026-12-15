@@ -178,7 +178,7 @@ On a PC with one of those AMD or NVIDIA cards, Panelyze asks once whether to dow
 - Its Delete (in **Settings → Storage**) works the same way: Windows can't delete it while Panelyze uses it, so Panelyze restarts by itself to delete it (a few seconds).
 - If you pick "Use the CPU", it isn't asked again (tick **Before a job, ask...** under the GPU PyTorch in **Settings → Storage** to be asked again), and a yellow line in Status says how much faster the GPU would be, with a link to download it.
 - You can also download it any time in **Settings → Storage**, or never: everything works on the CPU too, with the same results, only slower.
-- Run from source, it's the same question, the same folder and the same Download and Delete buttons; the venv keeps the CPU PyTorch ([DEVELOPING.md](../DEVELOPING.md#on-a-windows-pc-with-an-amd-gpu)).
+- Run from source, it's the same question, the same folder and the same Download and Delete buttons; the venv keeps the CPU PyTorch ([ARCHITECTURE.md](ARCHITECTURE.md#on-a-windows-pc-with-an-amd-gpu)).
 
 ## Tested on
 We've only tried the two computers in the first row. The rest is what we expect, from what the app's parts support.
@@ -210,6 +210,7 @@ You can also get them ahead of time:
 - **Uninstalling on Windows** (Settings → Apps, like any other app) keeps your downloaded models unless you first use **Delete everything** in Settings → Storage. Your saved files in Documents → Panelyze always stay.
 - **Windows and long folder names:** Windows' old limit is 260 letters for a file's whole path. Panelyze keeps the folder names it makes short, but a very deep output folder can still pass it. To lift the limit, run `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` in PowerShell as administrator, then restart.
 - **The log:** everything the app does is saved to `~/Library/Logs/Panelyze/panelyze.log` (on Windows `%LOCALAPPDATA%\Panelyze\Logs`; Settings → Open Current Log). It holds this run, and `panelyze.1.log` to `panelyze.9.log` the runs before (Settings → Open Logs Folder).
+- **New versions:** when it opens, Panelyze asks GitHub for its newest version and, if there's a newer one, says so in a bar under the tabs, with a link to download it. Nothing else is sent (GitHub sees the request, like a visit to a website), and offline it simply shows nothing.
 - **One window at a time:** opening Panelyze while it's already open brings the open window to the front (two copies would save into the same folders and load the AI models twice).
 - **Keyboard shortcuts:** Ctrl+1 to Ctrl+6 open the tabs in order (Download to Pipeline) and Ctrl+, opens Settings (⌘ instead of Ctrl on a Mac). While a tab is focused, the arrow keys move between the tabs.
 - **Model licenses:** the Magi AI model that finds the panels is free only for personal, research and non-commercial use (see its [model page](https://huggingface.co/ragavsachdeva/magiv2)). The MangaJaNai and IllustrationJaNai upscale models are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (non-commercial).

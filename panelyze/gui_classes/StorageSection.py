@@ -316,6 +316,8 @@ class StorageSection(ft.Column):
                     ft.Container(
                         padding=ft.padding.only(top=6),
                         content=ft.Row(
+                            # In a narrow window, its buttons go onto the next line instead of past the edge.
+                            wrap=True,
                             controls=[
                                 ft.Text(
                                     "All saved files",
@@ -344,7 +346,7 @@ class StorageSection(ft.Column):
                                     disabled=is_locked
                                     or not self.get_deletable_saved_files_rows(),
                                 ),
-                            ]
+                            ],
                         ),
                     ),
                 ],
@@ -354,7 +356,9 @@ class StorageSection(ft.Column):
                 [
                     # Everything the tabs need in one go, instead of a wait at each tab; and all of it gone in one go.
                     ft.Row(
-                        [
+                        # In a narrow window, Delete everything goes under Download everything instead of past the edge.
+                        wrap=True,
+                        controls=[
                             get_button(
                                 "Download everything",
                                 ft.Icons.DOWNLOAD,
@@ -375,7 +379,7 @@ class StorageSection(ft.Column):
                                 disabled=is_locked
                                 or not self.get_deletable_model_rows(),
                             ),
-                        ]
+                        ],
                     ),
                     *self.get_model_rows_by_group(is_locked),
                 ],

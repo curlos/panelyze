@@ -75,7 +75,7 @@ https://github.com/user-attachments/assets/4594404e-bb68-4b60-b6ff-000c6f5c53bd
 1. Download [Panelyze-macOS-AppleSilicon.zip](https://github.com/curlos/panelyze/releases/latest/download/Panelyze-macOS-AppleSilicon.zip), unzip it and drag **Panelyze** into **Applications**.
 2. Open it. The first time, macOS says it can't check it (the app isn't signed with a paid Apple account): click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
 
-To run it from source instead, see [DEVELOPING.md](DEVELOPING.md).
+To run it from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Good to know
 - **Everything is saved in Documents → Panelyze.** The [guide](docs/GUIDE.md) has the details of every tab.
