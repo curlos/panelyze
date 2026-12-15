@@ -228,6 +228,66 @@ def test_color_is_told_apart_from_black_and_white_with_a_slight_tint():
     assert janai.is_color_image(colorful)
 
 
+def make_page_of_areas(colors_and_shares, noise=0):
+    """
+    A 400x400 page (shrunk for the check, like a real panel) made of horizontal bands of the given colors, each "share" of the page tall, with some random noise like a scan's.
+    """
+    rows = [
+        numpy.tile(
+            numpy.array(color, dtype=numpy.float32), (round(share * 400), 400, 1)
+        )
+        for color, share in colors_and_shares
+    ]
+    page = numpy.concatenate(rows)
+    page += numpy.random.default_rng(0).normal(0, noise, page.shape)
+    return Image.fromarray(numpy.clip(page, 0, 255).astype(numpy.uint8))
+
+
+def test_a_soft_pastel_color_page_stays_color():
+    # Like Spy x Family ch. 1 panel 1: a peach background, blond hair and a gray-green suit, all too soft to count as strong color.
+    pastel = make_page_of_areas(
+        [
+            ((242, 214, 195), 0.6),
+            ((235, 220, 185), 0.15),
+            ((120, 140, 128), 0.2),
+            ((40, 35, 35), 0.05),
+        ],
+        noise=3,
+    )
+    small = pastel.resize((128, 128))  # what the check looks at
+    hsv = numpy.asarray(small.convert("HSV"), dtype=numpy.float32) / 255
+    assert (hsv[..., 1] > 0.25).mean() < 0.02
+
+    assert janai.is_color_image(pastel)
+
+
+# Yellowed paper, and a pink tint (its hue is around 0°, where the color wheel wraps around).
+@pytest.mark.parametrize("paper", [(245, 235, 210), (245, 225, 228)])
+def test_a_tinted_black_and_white_scan_stays_gray(paper):
+    # Tinted paper, black ink and the grays between them: all the same hue, with a scan's noise.
+    paper, ink = numpy.array(paper), numpy.array((30, 28, 25))
+    yellowed = make_page_of_areas(
+        [(ink + (paper - ink) * shade, 0.2) for shade in (1, 0.8, 0.5, 0.25, 0)],
+        noise=3,
+    )
+
+    assert not janai.is_color_image(yellowed)
+
+
+def test_a_pure_black_and_white_page_stays_gray():
+    page = make_page_of_areas([((255, 255, 255), 0.7), ((0, 0, 0), 0.3)])
+
+    assert not janai.is_color_image(page)
+
+
+def test_a_bright_color_page_stays_color():
+    page = make_page_of_areas(
+        [((250, 140, 40), 0.4), ((60, 120, 220), 0.3), ((255, 255, 255), 0.3)]
+    )
+
+    assert janai.is_color_image(page)
+
+
 def test_the_manga_model_is_picked_by_the_page_height_saved_in_the_panel(tmp_path):
     panel = tmp_path / "panel_1.png"
     Image.new("RGB", (300, 200)).save(panel, pnginfo=janai.get_page_height_info(1600))

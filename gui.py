@@ -240,6 +240,8 @@ class GUI:
         self.set_window_size()
 
         self.page.theme_mode = ft.ThemeMode.DARK
+        # The app's own font (Flet finds it in the "assets" folder), used by the theme.
+        self.page.fonts = {Nord.APP_FONT: Nord.APP_FONT_FILE}
         self.page.theme = self.page.dark_theme = Nord.get_theme()
         self.page.padding = 0
 

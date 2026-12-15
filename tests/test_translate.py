@@ -931,12 +931,16 @@ def test_lettering_stays_inside_its_area_and_shrinks_to_fit():
 
 
 def test_every_font_is_bundled_with_its_license():
-    for font_file in translate.FONTS.values():
+    from panelyze.gui_classes import Nord
+
+    # Translate's lettering fonts, plus the app's own font (see "APP_FONT_FILE" in Nord.py), which is in the same folder.
+    font_files = [*translate.FONTS.values(), os.path.basename(Nord.APP_FONT_FILE)]
+    for font_file in font_files:
         assert os.path.exists(os.path.join(translate.FONTS_FOLDER, font_file))
     licenses = [
         name for name in os.listdir(translate.FONTS_FOLDER) if name.startswith("OFL")
     ]
-    assert len(licenses) == len(translate.FONTS)
+    assert len(licenses) == len(font_files)
 
 
 class FakeMagi:
@@ -2895,6 +2899,12 @@ def test_each_font_is_shown_in_itself_with_a_sample_line_in_the_picked_font(make
     assert [
         (option.key, option.content.font_family) for option in font_dropdown.options
     ] == [(font, font) for font in translate.FONTS]
+    # The app's own font (Inter) is kept next to Translate's fonts, and the theme uses it.
+    from panelyze.gui_classes import Nord
+
+    assert gui.page.fonts[Nord.APP_FONT] == Nord.APP_FONT_FILE
+    assert gui.page.theme.font_family == Nord.APP_FONT
+    assert "Bubble Sans" in gui.page.fonts
     # Flet finds the bundled font files in the "assets" folder.
     assert all(
         os.path.exists(os.path.join(translate.FONTS_FOLDER, os.path.basename(path)))

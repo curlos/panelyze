@@ -395,7 +395,12 @@ def test_storages_button_starts_or_installs_and_can_be_cancelled(monkeypatch):
     assert storage.start_or_install_ollama() is False
 
     monkeypatch.setattr(ollama_setup, "make_sure_ollama_runs", lambda **kwargs: False)
+    # Each computer has its own advice (GitHub's tests run on a Mac).
+    monkeypatch.setattr(storage.sys, "platform", "win32")
     with pytest.raises(RuntimeError, match="install Ollama again from ollama.com"):
+        storage.start_or_install_ollama()
+    monkeypatch.setattr(storage.sys, "platform", "darwin")
+    with pytest.raises(RuntimeError, match="Open it yourself"):
         storage.start_or_install_ollama()
 
 

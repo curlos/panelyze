@@ -19,3 +19,6 @@ __pycache__/
 magi_model/*.safetensors
 
 node_modules/
+
+# The log of downloaded test chapters is private: it is kept in ~/Documents/Panelyze-private/
+benchmarks/test-chapters.md

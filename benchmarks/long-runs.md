@@ -6,7 +6,7 @@ How long each tab takes on 1 to 50 chapters, on its own and in the Pipeline, and
 |---|---|
 | Machine | Windows 11 PC: AMD Radeon RX 6700 XT (12 GB), Ryzen 5 7600, 32 GB, run from source (AMD's TheRock PyTorch, see `DEVELOPING.md`) |
 | Settings | The app's defaults (Best upscale at 1440p sharpness, reading direction Automatic), plus **comic files: Small** on every run |
-| Series | **Dragon Ball (Official Colored)**, MangaDex, color (Best = IllustrationJaNai). **Eyeshield 21**, MangaDex, black and white (Best = MangaJaNai). **Dragon Tofu** in Japanese, MangaDex (Translate). **Slam Dunk**, comix.to (download only). Listed in [test-chapters.md](test-chapters.md). |
+| Series | **Dragon Ball (Official Colored)**, MangaDex, color (Best = IllustrationJaNai). **Eyeshield 21**, MangaDex, black and white (Best = MangaJaNai). **Dragon Tofu** in Japanese, MangaDex (Translate). **Slam Dunk**, comix.to (download only). |
 | Output | `~/Documents/Panelyze/41-durability-test/long-runs/<run>/` (`results.json`, `chapters.csv` with each chapter's time, `monitor.csv`) |
 
 "Memory" is the app's private memory with every process it started (the MangaDex downloader, Chrome for comix.to), not counting Ollama.
@@ -131,3 +131,21 @@ Run in the app by the user, from the series' MangaDex link with no chapter range
 | Run | When | Chapters upscaled | Took | Notes |
 |---|---|---|---|---|
 | 1 | 2026-12-04 21:10 → 12-05 08:10 | Oneshot + 1–111 | 11 h (Upscale 8 h 50 min) | above |
+
+## More Pipeline runs in the app (2026-12-08 → 13)
+
+Run in the app by the user: Download → Pages to Panels → Upscale Images (Best, Sharpness **1440p**), the other settings left as they were (reading direction Automatic, panels saved together, very tall panels split), comic files on. Times are from the app's log (its "Took …" and "Pipeline finished in …" lines); page and panel counts from the output folders. Shachou and both JoJo parts were run in the built Windows app, into the default `~/Documents/Panelyze/Pipeline`; Spy x Family from source, into spec 54's folder. All on the AMD Radeon RX 6700 XT.
+
+| Series | Source | Chapters | Pages → panels | Download | Pages to Panels | Upscale: Best, Sharpness 1440p | Model (Best picks it per panel) | Total | Per panel (Upscale) | Output |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Spy x Family (black and white, a few color pages) | comix.to | Ch. 1–10 + 2 extras (8.1, 8.5) = 12 | 404 → 1,875 | 1 min 40 s | 2 min 30 s | 1 h 20 min | MangaJaNai (about 99% of panels), IllustrationJaNai for the color pages | **1 h 24 min** | 2.6 s | 1.54 GB (792 MB images + 792 MB `.cbz`) |
+| Shachou to Sake to Hoshi (black and white) | MangaDex | Ch. 1–61 + 8 extras (1.5–7.5, 50.5) = 69 | 1,408 → 4,654 | 6 min 18 s | 6 min 4 s | 2 h 31 min 39 s | MangaJaNai (about 97%), IllustrationJaNai for its few color panels | **2 h 44 min** | 2.0 s | 2.76 GB |
+| JoJo's Bizarre Adventure Part 3: Stardust Crusaders (official color) | MangaDex | Ch. 1–45 (45, no extras) | 825 → 3,851 | 6 min 35 s | 4 min 32 s | 3 h 5 min | IllustrationJaNai (about 99%) | **3 h 16 min** | 2.9 s | 2.79 GB (1.39 GB images + 1.39 GB `.cbz`) |
+| JoJo's Bizarre Adventure Part 7: Steel Ball Run (official color) | MangaDex | The whole series: ch. 1–95 + 3 extras (98) | 3,808 → 15,489 | 7 min 28 s | 17 min 21 s | 12 h 2 min, in two runs (5 h 24 min, stopped, then 6 h 39 min) | IllustrationJaNai (about 99%) | **12 h 27 min** | 2.8 s | 7.01 GB (3.47 GB images + 3.54 GB `.cbz`) |
+
+- **Every run used the same upscale settings:** Best at Sharpness 1440p. Sharpness changes the time the most: a lower one needs fewer AI passes per panel: on Eyeshield 21, 1080p was worked out at about 58% of 1440p's time and 540p at about 28% (`benchmarks/upscaling.md`, "Sharpness"), so compare these times only with other 1440p runs.
+- **The model:** Best picks MangaJaNai for black-and-white panels and IllustrationJaNai for color ones, panel by panel. The log doesn't say which, so the shares above come from the app's own color check (`is_color_image`) run afterwards on 300 panels of each series. Spy x Family used both in one run (the Activity panel: IllustrationJaNai, then MangaJaNai 1200p, 1920p and 2048p).
+- **Steel Ball Run** (Part 7) was stopped once by the user, during ch. 41 (43 of 98 chapters): "Stopping after the image being upscaled…", then "Pipeline stopped at "Upscale Images"". Run again with only Upscale ticked, it kept the 42 finished chapters ("Already upscaled (kept)") and did the other 56 in 6 h 38 min 32 s. Before it, the same folder's Shachou run was run again with Pages to Panels and Upscale: everything kept, 1 min 2 s.
+- **Per panel:** 2.0–2.9 s, about the same as the runs above (2.9–3.6 s) or a little faster.
+- **MangaDex's servers** were slow at times in all three MangaDex runs (Shachou, Stardust Crusaders, Steel Ball Run): error 522 from its tracking server and "Unhandled HTTP error" tracebacks, which the downloader retries on the side (see Eyeshield 21 above).
+- **Found: a download that failed half-way still counts as done.** In Stardust Crusaders (Part 3), the connection broke on ch. 45's page 10 ("Connection broken: IncompleteRead", then "Command failed with return code 2"). The Pipeline carried on with no warning: ch. 45 was split and upscaled with only its first 9 pages (and a leftover `09.jpg.temp`), got its comic file, and the run ended with "Pipeline finished". Left for its own spec.
