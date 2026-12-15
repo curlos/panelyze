@@ -24,6 +24,7 @@ jobs:
         run: |
           python -m venv venv
           venv/bin/python -m pip install -r requirements.txt
+          venv/bin/python -m pip install --no-deps -r requirements-overrides.txt
 
       # Pyright runs with Node's "npx", which the runner already has.
       - name: Fast tests

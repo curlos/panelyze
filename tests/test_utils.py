@@ -252,7 +252,9 @@ def test_save_image_saves_webp_lossy_and_png_as_it_is(tmp_path):
 
     assert is_lossy_webp(tmp_path / "image.webp")
     with Image.open(tmp_path / "image.png") as png:
-        assert list(png.getdata()) == list(image.getdata())
+        # Every pixel the same (getdata is deprecated in Pillow 13).
+        assert png.mode == image.mode
+        assert png.tobytes() == image.tobytes()
 
 
 def test_picked_images_are_copied_into_a_folder_named_after_them(tmp_path):

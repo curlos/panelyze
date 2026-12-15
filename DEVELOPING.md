@@ -26,10 +26,11 @@ git clone https://github.com/curlos/panelyze.git
 cd panelyze
 python3.12 -m venv venv        # or: uv venv --python 3.12 venv
 source venv/bin/activate
-pip install -r requirements.txt        # or, for the exact tested versions of everything: pip install -r requirements-lock.txt
+pip install -r requirements.txt        # or, for the exact tested versions of everything: pip install --no-deps -r requirements-lock.txt
+pip install --no-deps -r requirements-overrides.txt
 ```
 
-`requirements.txt` is the short list of what the app uses directly. `requirements-lock.txt` lists every package (including the ones pip installs automatically) at the exact version the app was tested with.
+`requirements.txt` is the short list of what the app uses directly. `requirements-lock.txt` lists every package (including the ones pip installs automatically) at the exact version the app was tested with, on a Mac with Python 3.12 (on Windows, use `requirements.txt`). `requirements-overrides.txt` then replaces Pillow and requests with newer versions than mangadex-downloader and moviepy ask for, for their security fixes (`pip check` lists those as conflicts; that's expected).
 
 The first time you use Pages to Panels, the small panels-only Magi model is built from the full model (2.06 GB, downloaded from Hugging Face once). See `magi_model/README.md`.
 
@@ -45,6 +46,7 @@ Tested on Windows 11 with a Radeon RX 6700 XT (gfx1031), 2026-11-22. In PowerShe
 winget install Python.Python.3.11   # 3.11: the version this was tested with
 py -3.11 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install --no-deps -r requirements-overrides.txt
 ```
 
 - **The venv has the CPU PyTorch** (`requirements.txt`), the same as the downloadable app. **The GPU PyTorch is the app's own download, from source too:** the question before a job that uses PyTorch (asked until "Use the CPU"; the "Before a job, ask..." box under Settings → Storage's GPU PyTorch asks again), or Download in Settings → Storage. `panelyze/gpu_detection.py` picks it for your card (the card's name from `Win32_VideoController`, then its chip), and the venv's pip installs it with `--target` into `%LOCALAPPDATA%\Panelyze\gpu-pytorch`, the same folder the downloadable app uses (so one download serves both on a PC, and Delete in either removes it for both; that needs both on the same Python version, as now, since pip installs torch for one). `use_gpu_pytorch_if_installed` loads it instead of the venv's torch, at the top of `gui.py` and of `panelyze/magi.py` (so scripts, the self-test and the tests use it too). Delete leaves the CPU PyTorch working, so nothing else in the venv, which every worktree shares, changes. The question (`GUI.ask_about_gpu_pytorch`, `panelyze/gui_classes/GpuPytorchQuestion.py`) is asked once ("Use the CPU" is saved as `gpu_pytorch_use_cpu`; after it, Status shows a yellow line instead), and only when the job would be at least 1.5× faster: `gpu_detection.estimate_speedup` scales what was measured on the test PC (`JOB_BENCHMARKS`, Shachou ch. 3) by this PC's GPU and CPU on paper (`GPU_TFLOPS`, and cores × GHz × 32). The download runs where it's started (the question, the yellow line's link, Storage, or "Download everything"), with Status's Cancel, and Panelyze then restarts by itself; Delete restarts it by itself too, which deletes it as it starts. The restart (`GUI.restart`, `get_restart_command`) waits for this process to end and starts it again the same way, `Panelyze.exe` or `python gui.py` (as `pythonw`, without a console window, and without `flet run`'s settings, so a window opens).

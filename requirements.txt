@@ -21,7 +21,7 @@ scipy==1.14.1
 networkx==3.4.2
 tqdm==4.67.1
 numpy==2.2.6
-Pillow==11.1.0
+# Pillow isn't listed here on purpose: mangadex-downloader installs the exact version it asks for (11.1.0), and requirements-overrides.txt then replaces it with 13 for its security fixes. Listing the old version here would keep GitHub's Dependabot warning about it.
 
 # Upscale Images "Best" model (MangaJaNai and IllustrationJaNai, see janai.py). spandrel loads the models. coremltools runs them on Apple's Neural Engine and GPU (Mac only).
 spandrel==0.4.2
@@ -30,10 +30,12 @@ coremltools==9.0; sys_platform == "darwin"
 setuptools==84.2.1; sys_platform == "darwin"
 # The certificates the "Best" models and waifu2x are downloaded with (see "download_file" in utils.py). Already installed with "requests"; same version as requirements-lock.txt.
 certifi==2026.10.23
+# Pulled in by PyTorch and Hugging Face; pinned for its security fixes (older ones are flagged by GitHub's Dependabot).
+filelock==4.6.1
 
 # MangaDex Downloader
 mangadex-downloader==3.1.4
-# Newer versions make "requests" print a warning on every download.
+# The version this app was tested with (requests 2.32.3 printed a warning on every download with newer ones).
 chardet==5.2.0
 
 # Images to Video (video, text-to-speech, highlighted text boxes)
@@ -42,7 +44,7 @@ imageio-ffmpeg==0.6.0
 matplotlib==3.10.0
 edge-tts==7.3.1
 azure-cognitiveservices-speech==1.42.0
-python-dotenv==1.0.1
+python-dotenv==1.2.4
 
 # Import comic files (.pdf pages are rendered to images)
 pypdfium2==5.15.2
