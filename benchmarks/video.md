@@ -79,3 +79,19 @@ With "Highlight Text Boxes" on, black-and-white pages came out yellow and dark p
 
 ![Highlighted text boxes on a black-and-white page (Dragon Ball ch. 93 p. 2 is in color: turned black and white here to test, like most manga scans): before, matplotlib drew it yellow and purple; after, it stays black and white. Color pages were never affected and stay in color.](images/highlight-text-boxes/1-black-and-white-pages.webp)
 *Highlighted text boxes on a black-and-white page (Dragon Ball ch. 93 p. 2 is in color: turned black and white here to test, like most manga scans): before, matplotlib drew it yellow and purple; after, it stays black and white. Color pages were never affected and stay in color.*
+
+## A highlight that follows the voice (spec 69, planned, 2026-12-13)
+
+A marker sweeping across a bubble's rows as they're read needs more frames than today's 5 a second. Writing 10 s of 1080p video of one Spy x Family panel (MoviePy, libx264, Windows PC):
+
+| | Time |
+|---|---|
+| Today: a still image, 5 fps | 0.58 s |
+| A still image, 24 fps | 2.06 s |
+| The sweep, 15 fps | 1.22 s (2.1×) |
+| The sweep, 24 fps | 1.72 s (3.0×) |
+
+Drawing the marker is cheap (a multiply on a few rectangles); the extra frames are the cost. Details in [spec 69](../specs/69-read-along-highlight.md).
+
+![Spy x Family ch. 1 p. 27 (image 109): today's box on the line being read, and the marker following the voice (two lines read, the third half way)](images/read-along-highlight/2-today-vs-sweep.webp)
+*Spy x Family ch. 1 p. 27 (image 109): today's box on the line being read, and the marker following the voice (two lines read, the third half way).*
