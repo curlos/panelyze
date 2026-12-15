@@ -12,6 +12,7 @@
     "build-windows-app": "powershell -ExecutionPolicy Bypass -File .\\build_windows_app.ps1",
     "run:windows": "venv\\Scripts\\python gui.py",
     "dev:windows": "set PYTHONDONTWRITEBYTECODE=1&& venv\\Scripts\\flet run -r gui.py --ignore-dirs storage,venv,venv-py310-old,venv-windows-build,dist,build-assets,testing-output,test-chapter-cache,experiments,tests,.git,.vscode,.pytest_cache,node_modules",
+    "web:windows": "set PYTHONIOENCODING=utf-8&& venv\\Scripts\\flet run --web --port 8577 gui.py",
     "test:windows": "venv\\Scripts\\python -m pytest",
     "test:all:windows": "venv\\Scripts\\python -m pytest && venv\\Scripts\\python -m pytest -m e2e",
     "self-test:windows": "venv\\Scripts\\python gui.py --self-test"

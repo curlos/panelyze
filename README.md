@@ -1,107 +1,107 @@
 <p align="center">
-  <img src="/assets/panelyze-icon.svg" alt="Panelyze logo" width="96" height="96">
+  <img src="assets/panelyze-icon.svg" alt="Panelyze logo" width="96" height="96">
 
   <h1 align="center">Panelyze</h1>
-  <p align="center"><b>Turn any manga into phone-sized panels.</b><br>Pick a chapter, tick what you want and click once: Panelyze downloads it, translates it, splits it into panels and upscales them, ready to read on your phone. Free, for Mac and Windows.</p>
+  <p align="center"><b>Turn any manga into phone-sized panels.</b><br>Download a chapter, translate it, split it into panels, make them sharp and turn them into a video, all in one click. Free and open source, runs on your computer, for Windows and Mac.</p>
 
   <p align="center">
-    <a href="https://github.com/curlos/panelyze/releases/latest"><b>⬇ Download for Mac (Apple Silicon)</b></a> ·
-    <a href="https://github.com/curlos/panelyze/releases/latest"><b>⬇ Download for Windows</b></a>
+    <a href="https://github.com/curlos/panelyze/releases/latest/download/Panelyze-Setup.exe"><img src="assets/readme/download-windows.png" alt="Download for Windows" width="276" height="48"></a>&nbsp;
+    <a href="https://github.com/curlos/panelyze/releases/latest/download/Panelyze-macOS-AppleSilicon.zip"><img src="assets/readme/download-mac.png" alt="Download for Mac" width="232" height="48"></a>
+    <br><sub>Mac with Apple Silicon (M1 or newer) · <a href="https://github.com/curlos/panelyze/releases/latest">All downloads and release notes</a></sub>
+  </p>
+
+  <p align="center">
+    <a href="https://github.com/curlos/panelyze/releases/latest"><img src="https://img.shields.io/github/v/release/curlos/panelyze" alt="Latest release"></a>
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue" alt="Windows | macOS">
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/curlos/panelyze" alt="License"></a>
   </p>
 </p>
 
-Manga is made for bigger formats, so reading a full page on a phone means a lot of zooming. Panelyze splits each page into one image per panel, in reading order, so you can read panel by panel instead.
+<p align="center">
+  <img src="assets/readme/full-page-vs-panels.webp" alt="A full manga page on a phone, too small to read, next to the same page panel by panel, big and readable">
+  <br><sub>Spy x Family © Tatsuya Endo / Shueisha. Shown to demonstrate the tool. Read it officially on Shonen Jump+, MANGA Plus or VIZ.</sub>
+</p>
 
-<div>
-  <img src="https://github.com/user-attachments/assets/03c2f979-4305-4050-8739-c6e14ab0f9c4" height="400" />
-</div>
-
-<div>
-  <img src="https://github.com/user-attachments/assets/02b85b61-b373-4b4a-890f-e56d68ccca8e" height="300" />
-  <img src="https://github.com/user-attachments/assets/72885e7d-bffe-496e-96eb-d3ed7fe0607c" height="300" />
-  <img src="https://github.com/user-attachments/assets/76c9cda4-7c86-47b9-b617-84714c562526" height="300" />
-  <img src="https://github.com/user-attachments/assets/e0bb6609-3353-4754-b93d-34741bd3717d" height="300" />
-  <img src="https://github.com/user-attachments/assets/dc3a868c-1134-4e02-9c41-1f44e8fc0dd6" height="300" />
-  <img src="https://github.com/user-attachments/assets/dd88d0b1-151c-44a3-9a8e-21fc25635081" height="300" />
-</div>
+Manga pages are made for print: magazines like Shonen Jump, and volumes. On a phone, a whole page shows at about half the size of a volume and a third of the size of a magazine page, so the text is tiny and you end up zooming. Panelyze splits each page into its panels, in reading order, so you read them one at a time instead. Works with comics, 4-koma and webtoons too.
 
 ## What it does
 
-- **Split pages into panels:** an AI model finds every panel and saves each as its own image, in reading order (right to left for manga, left to right for comics, or strip by strip for 4-koma). With the Reading Direction on **Automatic**, chapters downloaded from MangaDex get the right order from the series' original language and format tags, and other chapters are checked for 4-koma and webtoon pages. Speech bubbles and characters drawn over a panel's border are kept whole. About 1–2 seconds per page. Webtoons (vertical scroll) work too: the chapter is joined into one strip and Magi looks at it one screen at a time.
-  - <img src="https://github.com/user-attachments/assets/d0eb6fbd-c1d6-435a-b775-4bd488512d70" height="400" />
-- **Download** (one box for any link): MangaDex or Comix chapters (pick the chapters; MangaDex also lets you pick a language and pages; no account needed), a public-domain comic from the Internet Archive, or the images on any web page (e.g. an official preview of a new comic), all of them or only the bigger ones. Comix needs Google Chrome or Microsoft Edge installed, and picks the official upload of each chapter when there is one. The reading direction is saved with each manga or webtoon chapter.
-  - <img src="https://github.com/user-attachments/assets/9b5ab7fd-666e-4ad0-882c-e2fdf13cce81" height="400" />
-- **Translate pages:** turn raw Japanese pages (or pages in English, Spanish, French, German and about 25 other languages written in Latin letters) into English, Spanish or any of those languages, lettered into the speech bubbles like a scanlation. Pick the translator: **Ollama** (free and private, runs on your computer; it's a free app from [ollama.com](https://ollama.com), and if it isn't installed, Panelyze offers to download and install it for you (one click, from ollama.com; if it's installed but closed, Panelyze starts it), the model is downloaded the first time you press Translate, or ahead of time under **Manage Ollama models** in the Translate settings, where models are grouped by RAM (8, 16 and 32 GB) and can be uninstalled again (they're also listed in **Settings → Storage**, with their sizes, Download and Uninstall); the default, **Automatic**, picks a model for each page by the page's language and your computer's memory, e.g. into English PLaMo 8B for Japanese pages and TranslateGemma 12B for the rest; **Automatic (fast)** uses smaller models, with a smaller download and a few more mistakes), or **Gemini**, **ChatGPT** or **Claude** with your own API key (paid per use; a chat subscription like Claude Pro doesn't include it; Gemini has a free tier; while it runs, the status line shows the tokens used so far and about what they cost, and the finished message the totals, an estimate: your account's usage page has the exact amount). You only pick the language to translate into: each page's own language is found when it's read, so a folder mixing languages works too. Most translators see the whole page, so they can tell who's speaking (PLaMo, the fastest for Japanese pages into English, translates line by line without the page). Each model offers only the languages it knows. Pages in languages other than Japanese and English are read less reliably, and models that see the page (with **Send the page image** on) fix most of the mistakes. Korean, Chinese, languages written in Cyrillic (like Russian) and right-to-left languages (like Arabic) aren't supported yet, as either the source or the result (such pages are still translated, but badly). Sound effects are left as they are. Six free fonts to pick from. The first time, about 800 MB of reading and erasing models are downloaded.
-- **Import comic files:** `.cbz`, `.zip`, `.epub`, `.cbr` and `.pdf` (e.g. the DRM-free PDFs Image Comics sells). Each file becomes a chapter.
-- **Upscale images** to a sharpness you pick (540p, 720p, 900p, 1080p, 1440p, 4K or 8K, like a video's quality): each image is upscaled as much as it needs, with waifu2x (fast), or with MangaJaNai for the best-looking manga (clean halftone dots), which uses IllustrationJaNai for color pages. Saved as small WebP files.
-- **Make videos** from your panels, timed by reading speed or read aloud with text-to-speech (free voices, or Azure with your own key). Choose YouTube (16:9), TikTok / Shorts / Reels (9:16) or square (1:1).
-- **Run it all at once:** tick the steps you want (download → translate → split → upscale → video) and run them in a row.
-- **.cbz files for reader apps:** turn it on in Settings to also save each downloaded chapter, its translated pages, its panels or its upscaled images as a `.cbz` (Panels on iPhone and iPad, Mihon on Android, ...). On by default (most people read in an app). It about doubles the space used, unless you also tick **Keep only the .cbz files**: then each chapter's images are deleted once its `.cbz` is made (in the Pipeline, once the whole Pipeline has finished), which is what you want for reading a whole series.
+### Download
+**Paste a link, get the pages.** MangaDex (pick the chapters, no account needed), the Internet Archive, or the images on any web page.
 
-Works on a whole folder, a few images, or comic files (anything from the Download tab too); the folder button next to it opens it in Finder or File Explorer. Nothing to set up: results are saved in **Documents → Panelyze** (a folder for each tool), and each step starts from the result of the one before it. You can change that folder in the Settings (gear icon), or pick a different output folder in any tab.
+![The 71 downloaded pages of Spy x Family chapter 1 in their folder](assets/readme/download.webp)
 
-While a job runs, the bottom of the window shows how far it is, how long it has taken and how much it has saved, and **Stop** stops it (right away for downloads and waifu2x, after the current image or chapter otherwise; what's finished is kept, so it works as a pause: run it again later, even after closing Panelyze, and it carries on). One job runs at a time, so the other tabs wait until it's done. A link that's already downloaded isn't downloaded again, and a chapter that's already translated, split into panels, upscaled or made into a video with the same settings isn't done again, unless you tick "... again" in that tab (or change a setting that changes the result, e.g. Sharpness). The line at the end says how many chapters were already done. Their comic files are still made, so turning comic files on and running again adds them without redoing anything. So a long job that stopped (Stop, or the computer was turned off) carries on where it was when you run it again, also in the Pipeline. A chapter that fails is skipped and named at the end (running it again tries it again), so one bad chapter doesn't stop a whole series. The computer doesn't go to sleep while a job runs. A whole series (300–500 chapters) takes about 30–35 hours on the test PC (AMD GPU, Windows), almost all of it upscaling, and 35–45 GB of disk, or about 10 GB with **Keep only the .cbz files** (measured in [benchmarks/long-runs.md](benchmarks/long-runs.md)).
+### Pages to Panels
+**Every page, cut into its panels.** An AI model saves each panel as its own image, in reading order, with nothing cut off: speech bubbles, text and characters stay whole.
+
+![Page 27 of Spy x Family with its 7 panels outlined and numbered in reading order, next to the 7 panel images](assets/readme/pages-to-panels.webp)
+
+### Upscale Images
+**Every panel, sharp.** Makes small, blurry panels sharp on a big screen, at 1080p, 1440p, 4K and more.
+
+![Anya's eyes up close, split down the middle of her face: the left eye as downloaded (soft and blurry) and the right eye upscaled (sharp)](assets/readme/upscale.webp)
+
+### Images to Video
+**Every panel, read aloud in a video.** A free online voice reads the panels, so you can sit back and watch a chapter instead of reading it.
+
+![The made video playing a panel of page 27, with Anya's bubble highlighted and a speaker icon next to it as the voice reads it, and the page's panels in a strip below](assets/readme/images-to-video.webp)
+
+### Translate
+**Every page, in your language.** Translates Japanese and 30 other languages into English, Spanish, Portuguese, French, Indonesian and more, all automatically: it erases the original text and fits the translation into each bubble. Free with Ollama on your computer, or with your own Gemini, ChatGPT or Claude API key.
+
+![Page 24 of Spy x Family in Japanese, next to the same page translated into English by Panelyze](assets/readme/translate.webp)
+
+### Pipeline
+**All of it, in one click.** Pick one chapter or a whole series, tick the steps you want and go to bed: it all runs as one job, and can be ready by morning.
+
+![The Pipeline tab after a run: Download, Pages to Panels, Upscale Images and Images to Video each ticked with its time, and the Activity panel saying the video has been created](assets/readme/pipeline-app.webp)
+
+![The Pipeline's four results from one click: the 71 downloaded pages, page 27 cut into 7 panels, a panel before and after upscaling, and the 33-minute video playing](assets/readme/pipeline.webp)
+
+### Comic files
+**Read them in any comic app.** Import `.cbz`, `.zip`, `.epub`, `.cbr` and `.pdf`, and save every result as a `.cbz` for apps like Panels (iPhone, iPad) or Mihon (Android).
+
+### Demo video
+https://github.com/user-attachments/assets/4594404e-bb68-4b60-b6ff-000c6f5c53bd
 
 ## Install
 
-### Mac
-
-1. Download `Panelyze-macOS-AppleSilicon.zip` from the [latest release](https://github.com/curlos/panelyze/releases/latest).
-2. Double-click the zip to unzip it, then drag **Panelyze** into your **Applications** folder.
-3. Double-click Panelyze. The first time, macOS says it can't check the app for malicious software (it isn't signed with a paid Apple Developer account). Click **Done**, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to "Panelyze was blocked". You only do this once.
-
 ### Windows (10 or 11, 64-bit)
+1. Download [Panelyze-Setup.exe](https://github.com/curlos/panelyze/releases/latest/download/Panelyze-Setup.exe) and open it.
+2. When Windows says "Windows protected your PC" (the app isn't signed with a paid certificate), click **More info → Run anyway**, then **Next** until **Install**.
+3. With an AMD or NVIDIA graphics card, Panelyze offers once, at your first job, to download a GPU add-on that makes it faster ([details](docs/GUIDE.md#the-gpu-question-on-windows)).
 
-1. Download `Panelyze-Setup.exe` from the [latest release](https://github.com/curlos/panelyze/releases/latest).
-2. Double-click it. Windows says "Windows protected your PC" (the app isn't signed with a paid certificate): click **More info**, then **Run anyway**. Then click **Next** until **Install** (no administrator password is needed), and **Finish**. Panelyze is then in the Start menu, and you uninstall it from **Settings → Apps** like any other app (it reminds you that your downloaded models stay unless you first use **Delete everything** in Settings → Storage; your saved files in Documents → Panelyze always stay).
-3. Panelyze opens when you click Finish (later, from the Start menu). While it opens, a small Panelyze window says "Starting..." (the first time after a download or a restart of the PC it can take 15 seconds or so; later about 2).
-4. On a PC with an AMD Radeon RX 5000–9000 or NVIDIA GeForce GTX 900 or newer card, Panelyze asks once whether to download the PyTorch for it (about 2.5–4 GB), the first time you start something that uses it (Split into Panels, Translate, a video that reads the text, or the "Best" upscale). It says how much faster that job would be on your PC (e.g. "about 10× faster" for "Best"), worked out from our measurements and your GPU and CPU; it doesn't ask where the GPU would hardly help. It downloads right where you are, with its progress and a Cancel in Status, and once it's downloaded Panelyze restarts by itself to use it. Its Delete (in Settings → Storage) works the same way: Windows can't delete it while Panelyze uses it, so Panelyze restarts by itself to delete it (a few seconds). If you pick "Use the CPU", it isn't asked again (tick **Before a job, ask...** under the GPU PyTorch in **Settings → Storage** to be asked again), and a yellow line in Status says how much faster the GPU would be, with a link to download it. You can also download it any time in **Settings → Storage**, or never: everything works on the CPU too, with the same results, only slower. On a Mac nothing is asked: its PyTorch already uses the Apple GPU.
+### Mac (Apple Silicon)
+1. Download [Panelyze-macOS-AppleSilicon.zip](https://github.com/curlos/panelyze/releases/latest/download/Panelyze-macOS-AppleSilicon.zip), unzip it and drag **Panelyze** into **Applications**.
+2. Open it. The first time, macOS says it can't check it (the app isn't signed with a paid Apple account): click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
 
-Everything is built in, including the panel-finding AI model and the upscaler. A few AI models are downloaded automatically the first time they're needed (see "Downloads on first use" below).
-
-## Tested on
-
-| | Computers |
-|---|---|
-| **Tested and working** | MacBook Air M1 (16 GB), macOS (the downloadable app and from source) · Windows 11 PC with an AMD Radeon RX 6700 XT (the downloadable app and from source) |
-| **Should work, not tested** | Other Apple Silicon Macs (M1 or newer) · Windows 10/11 PCs with other AMD Radeon RX 5000, 6000, 7000 or 9000 cards, or NVIDIA cards (the app offers their PyTorch; it's chosen from the card's name, and only the RX 6700 XT has been tried) · Any other Windows 10/11 PC, with Magi (panels, and reading the text for videos) and the "Best" upscaler on the CPU (about 12× slower) |
-| **Not supported** | Windows on ARM, e.g. Snapdragon laptops: not checked since the move to PyTorch 2.14.1 (2.5.1 and tokenizers 0.14.1 had no ARM builds for Windows). Windows' x64 emulation might run it (slowly, on the CPU), but that's untested |
-| **Won't work** | Intel Macs (PyTorch's last Intel Mac build is 2.2.2; Panelyze needs 2.14.1) · Windows 7 and 8 (Python 3.11 doesn't support them) |
-
-## GPUs
-
-The AI models (Magi, which finds the panels and reads the text, and the "Best" upscaler) are much faster on a GPU. Panelyze checks which GPUs work when it starts and uses the best one; if none does, it runs them on the CPU instead (they still work, about 12× slower). The results are the same either way: on the CPU you get the same panels and the same upscaled images, at the same quality, just more slowly ([GPU vs CPU pictures](benchmarks/upscaling.md#best-on-the-gpu-vs-the-cpu-in-the-windows-app-spec-32-windows-pc-2026-12-06)). **Settings → GPU** shows which one it uses.
-
-- **Mac:** every Apple Silicon Mac (M1 or newer) uses its own chip. Nothing to install.
-- **Windows:** the AI models run with PyTorch, and the PyTorch for a GPU is too big to come with the app. So the app comes with the one for the CPU, and asks whether to download the one for your card when you first start a job that uses it (also in **Settings → Storage**; Panelyze restarts by itself to use it): **AMD** Radeon RX 5000 to 9000 get AMD's own PyTorch for Windows ([its supported GPUs](https://github.com/ROCm/TheRock/blob/main/SUPPORTED_GPUS.md), about 3.9 GB; tested on a Radeon RX 6700 XT), **NVIDIA** GeForce GTX 900 and newer get PyTorch's CUDA build (about 2.5 GB; not tested). Intel graphics and other cards keep using the CPU. Run from source, it's the same question, the same folder and the same Download and Delete buttons; the venv keeps the CPU PyTorch ([DEVELOPING.md](DEVELOPING.md#on-a-windows-pc-with-an-amd-gpu)).
-- **"Standard" upscaling** (waifu2x) doesn't need PyTorch: they use almost any GPU (Intel included), on both systems.
+To run it from source instead, see [DEVELOPING.md](DEVELOPING.md).
 
 ## Good to know
-
-- **The Mac app is for Apple Silicon only** (M1 or newer). The Windows app runs on any 64-bit Windows 10 or 11 PC.
-- **Windows and long folder names:** Windows' old limit is 260 letters for a file's whole path. Panelyze keeps the folder names it makes short, but a very deep output folder can still pass it. To lift the limit, run `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` in PowerShell as administrator, then restart.
-- **For personal, non-commercial use.** The Magi AI model that finds the panels is free only for personal, research and non-commercial use (see its [model page](https://huggingface.co/ragavsachdeva/magiv2)). The MangaJaNai and IllustrationJaNai upscale models are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (non-commercial).
-- Everything the app does is saved to `~/Library/Logs/Panelyze/panelyze.log` (on Windows `%LOCALAPPDATA%\Panelyze\Logs`; Settings → Open Current Log). It holds this run, and `panelyze.1.log` to `panelyze.9.log` the runs before (Settings → Open Logs Folder).
-- **Downloads on first use:** the first "Best" upscale and the first video that reads the text download up to 2.32 GB more (the upscale models, 252 MB, and the Magi model, 2.07 GB). Azure's "Auto" voice style also downloads an emotion model (331 MB). **Download everything** gets them all at once instead (untick any you don't want), so you wait once, not at each tab (handy on a slow connection): it's a button in **Settings → Storage**. It also gets Translate's models (Hayai OCR, LaMa, and Ollama with the translators picked for your computer's memory: PLaMo 3 Translate 8B and TranslateGemma 12B with 16 GB, their smaller ones with 8 GB) and, on Windows with a supported card, the GPU PyTorch (then Panelyze restarts): about 17 GB on a 16 GB PC. **Delete everything**, next to it, deletes them all again, Ollama included (its own uninstaller opens). Ollama models you got elsewhere stay, and Ollama's models are deleted only while Ollama is running. **Settings → Storage** shows what Panelyze keeps on your computer and how big it is (saved files and downloaded models), and can open, delete or download each one ahead of time.
-
-- **One window at a time:** opening Panelyze while it's already open brings the open window to the front, like Photoshop (two copies would save into the same folders and load the AI models twice).
-- **Keyboard shortcuts:** Ctrl+1 to Ctrl+5 open the tabs in order (Download to Pipeline) and Ctrl+, opens Settings (⌘ instead of Ctrl on a Mac). While a tab is focused, the arrow keys move between the tabs.
+- **Everything is saved in Documents → Panelyze.** The [guide](docs/GUIDE.md) has the details of every tab.
+- **Faster with a GPU:** Apple Silicon, AMD Radeon RX 5000–9000 or NVIDIA GTX 900 and newer. Same results on the CPU, only slower ([GPUs](docs/GUIDE.md#gpus)). For example, a 69-chapter series was downloaded, split into panels and upscaled in 2 h 44 min on a Radeon RX 6700 XT.
+- **Some AI models download the first time they're needed**, or all at once from **Settings → Storage** ([what and how big](docs/GUIDE.md#downloads-on-first-use)).
+- **Translate doesn't support Korean, Chinese, Russian or Arabic yet** ([all the details](docs/GUIDE.md#translate)).
+- **Panelyze isn't affiliated with MangaDex or any site it downloads from.** Download only what you're allowed to.
 
 ## Something went wrong?
-
-[Open an issue on GitHub](https://github.com/curlos/panelyze/issues/new/choose) (or Settings → Report a Problem). Say what you did, what happened, and your computer (Mac or Windows, and the GPU on Windows). Attach the log: `panelyze.log` if it happened this time, or `panelyze.1.log` if the app crashed or you've opened it again since.
-
-Issues are public, so look through the log before attaching it. It has your folder paths (with your user name) and the links of the chapters you used. Remove anything you don't want others to see.
+[Open an issue](https://github.com/curlos/panelyze/issues/new/choose), or use **Settings → Report a Problem**. The form says what to include. Issues are public, so check the log (**Settings → Open Current Log**) for anything private before you attach it.
 
 ## License
+Panelyze is free and open source under the [GNU General Public License v3.0](LICENSE). Some of its AI models are for non-commercial use only: the ones that find the panels and do the "Best" upscale.
 
-The app includes [FFmpeg](https://ffmpeg.org) (from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg)) to make the videos. FFmpeg is licensed under the GPL v2 or later, and its source is at [ffmpeg.org](https://ffmpeg.org/download.html).
+<details>
+<summary><b>Acknowledgements and licenses</b></summary>
 
-## Acknowledgements
+Copyright (C) 2026 Carlos Martinez. You can use, change and share Panelyze's code, but a changed version you share must keep this notice and be open source under the same license. The AI models keep their own licenses: [Magi](https://huggingface.co/ragavsachdeva/magiv2) is for personal, research and non-commercial use, and MangaJaNai and IllustrationJaNai are [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The app includes [FFmpeg](https://ffmpeg.org) (from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg)) to make the videos, under the GPL v2 or later; its source is at [ffmpeg.org](https://ffmpeg.org/download.html).
 
 - [Magi](https://github.com/ragavsachdeva/magi) by Ragav Sachdeva (panel and text detection)
 - Translate: [Hayai OCR](https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova) (reads the Japanese, Apache-2.0), [LaMa](https://github.com/advimman/lama) tuned for manga by [dreMaz](https://huggingface.co/dreMaz/AnimeMangaInpainting) (erases text on artwork, MIT), and the fonts [Bubble Sans](https://github.com/abayemes/bubblesans), [Comic Neue](https://github.com/crozynski/comicneue), McLaren, Patrick Hand, DynaPuff and Bangers (all SIL Open Font License, see `assets/fonts/`)
 - [MangaJaNai and IllustrationJaNai](https://github.com/the-database/MangaJaNai) by the-database (the "Best" upscale model), run with [spandrel](https://github.com/chaiNNer-org/spandrel) and [Core ML Tools](https://github.com/apple/coremltools)
 - [comix-downloader](https://github.com/Yui007/comix-downloader) by Yui007 (the Comix downloader, copied into `comix_downloader/`) and [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) (PDF pages)
 - [MangaDex Downloader](https://github.com/mansuf/mangadex-downloader), [waifu2x-ncnn-vulkan](https://github.com/nihui/waifu2x-ncnn-vulkan), [Flet](https://flet.dev/), [MoviePy](https://github.com/Zulko/moviepy) and [edge-tts](https://github.com/rany2/edge-tts)
+- [Inter](https://github.com/rsms/inter) by Rasmus Andersson (the app's font, SIL Open Font License)
+- [Nord](https://github.com/nordtheme/nord) by Sven Greb (the app's colors, MIT)
 - Icons made by <a href="https://www.freepik.com" title="Freepik">Freepik</a> from <a href="https://www.flaticon.com/" title="Flaticon">www.flaticon.com</a>
+
+</details>

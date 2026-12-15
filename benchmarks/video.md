@@ -55,7 +55,7 @@ Shachou ch. 3's 97 panels into a video with "reading speed" on (Magi reads the t
 
 ## Text order inside a panel (spec 35 C)
 
-The lines in a panel are now read row by row: a bubble comes before what's right below it, and a name caption is read last. This is the order Images to Video highlights and voices them in (and the Pipeline's text). See [spec 35](../specs/35-panels-without-repeats-and-closer-shots.md).
+The lines in a panel are now read row by row: a bubble comes before what's right below it, and a name caption is read last. This is the order Images to Video highlights and voices them in (and the Pipeline's text; spec 35).
 
 Shachou ch. 3 page 1: the name caption was read 6th, before the line right above it. Now it's read last.
 
@@ -75,7 +75,7 @@ Shachou ch. 3 page 6: the small "4th" title is now read before the long caption 
 
 ## Highlighted text boxes on black-and-white pages (spec 57, 2026-12-11)
 
-With "Highlight Text Boxes" on, black-and-white pages came out yellow and dark purple: matplotlib draws a one-channel image in its own colors. Fixed by drawing the page as a color image (see [spec 57](../specs/57-keys-in-password-store.md) §8b).
+With "Highlight Text Boxes" on, black-and-white pages came out yellow and dark purple: matplotlib draws a one-channel image in its own colors. Fixed by drawing the page as a color image (spec 57).
 
 ![Highlighted text boxes on a black-and-white page (Dragon Ball ch. 93 p. 2 is in color: turned black and white here to test, like most manga scans): before, matplotlib drew it yellow and purple; after, it stays black and white. Color pages were never affected and stay in color.](images/highlight-text-boxes/1-black-and-white-pages.webp)
 *Highlighted text boxes on a black-and-white page (Dragon Ball ch. 93 p. 2 is in color: turned black and white here to test, like most manga scans): before, matplotlib drew it yellow and purple; after, it stays black and white. Color pages were never affected and stay in color.*

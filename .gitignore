@@ -19,3 +19,13 @@ __pycache__/
 magi_model/*.safetensors
 
 node_modules/
+
+# Local-only files, kept out of this repo
+/specs
+/ROADMAP.md
+/CLAUDE.md
+/HANDOFF.md
+/experiments/
+/tests/manual-test-links.md
+/benchmarks/test-chapters.md
+/benchmarks/scripts/translate/save-canvas-pages.js

@@ -87,11 +87,25 @@ def get_manga_model_height(page_height):
 def is_color_image(image):
     """
     Whether the image has real color in it (a color page), not just black, white and gray (a scan can have a slight tint, so that doesn't count).
+    Two ways to count as color: enough strongly colored pixels, or (for soft pastel pages) enough pixels in hues clearly away from the main one.
     """
     small = image.convert("RGB").resize((128, 128))
     hsv = numpy.asarray(small.convert("HSV"), dtype=numpy.float32) / 255
-    colorful_pixels = (hsv[..., 1] > 0.25) & (hsv[..., 2] > 0.2)
-    return colorful_pixels.mean() > 0.02
+    hue, saturation, value = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    colorful_pixels = (saturation > 0.25) & (value > 0.2)
+    if colorful_pixels.mean() > 0.02:
+        return True
+
+    # Soft pastel colors: a tinted black-and-white scan has the same hue everywhere, a pastel color page has several clearly different ones (skin, hair, clothes).
+    rgb = numpy.asarray(small, dtype=numpy.int16)
+    tinted = (saturation > 0.1) & (value > 0.2) & (rgb.max(2) - rgb.min(2) > 10)
+    hue_steps = (hue[tinted] * 36).astype(int) % 36  # 10° steps around the color wheel
+    counts = numpy.bincount(hue_steps, minlength=36)
+    main_hue = numpy.argmax(counts + numpy.roll(counts, 1) + numpy.roll(counts, -1))
+    steps_away = numpy.abs((hue_steps - main_hue + 18) % 36 - 18)
+    # 2 or more 10° steps from the main hue (about 15° or more).
+    other_hue_pixels = numpy.count_nonzero(steps_away >= 2)
+    return other_hue_pixels / hue.size > 0.015
 
 
 def download_model_file(file_name, zip_url, report=print):

@@ -339,7 +339,7 @@ def get_magi_row():
     existing_paths = [path for path in paths if os.path.isdir(path)]
     return StorageRow(
         name="Magi (full model)",
-        description="Reads the text in the panels (for videos with a voice), and builds the panels-only model when running from source.",
+        description="Finds and reads the text (for Translate, and videos timed by a voice or reading speed), and builds the panels-only model when running from source.",
         url=MAGI_PAGE_URL,
         paths=existing_paths,
         folder_to_open=existing_paths[0] if existing_paths else None,

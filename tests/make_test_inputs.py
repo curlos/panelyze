@@ -136,7 +136,7 @@ def make_comic_files(folder, pages):
     make_zip(paths["sample.zip"], pages)
     make_epub(paths["sample.epub"], pages)
     make_pdf(paths["sample.pdf"], pages)
-    # Many .cbr files are really zip files (bsdtar opens those too). A real RAR file can't be made without the RAR program: tests/manual-test-links.md has one to download.
+    # Many .cbr files are really zip files (bsdtar opens those too). A real RAR file can't be made without the RAR program, so it's tried by hand.
     make_cbz(paths["sample.cbr"], pages)
     return paths
 

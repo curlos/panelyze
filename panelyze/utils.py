@@ -435,7 +435,7 @@ def get_sharpness_size(width, height, sharpness):
     return (max(1, round(width * scale)), max(1, round(height * scale)))
 
 
-# The quality upscaled images are saved as WebP at: it looks the same as the exact image (also on screentone and faces), while 5-8x smaller than the lossless WebP waifu2x makes. Measured in specs/08-smaller-files.md.
+# The quality upscaled images are saved as WebP at: it looks the same as the exact image (also on screentone and faces), while 5-8x smaller than the lossless WebP waifu2x makes. Measured in benchmarks/file-sizes.md.
 WEBP_QUALITY = 85
 
 

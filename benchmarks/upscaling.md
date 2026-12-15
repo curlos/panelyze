@@ -89,6 +89,13 @@ The 8 px overlap also applies to IllustrationJaNai: the 5 color Shachou panels t
 
 Color is the slow part, because IllustrationJaNai can't use the Neural Engine.
 
+### Soft pastel color pages kept in color (spec 54 §9, Windows PC, 2026-12-13)
+
+"Best" picks the model with `is_color_image`. It used to need strong color, so soft pastel pages went to MangaJaNai and came out gray. Now an image with several clearly different hues also counts as color, while a black-and-white scan with one tint everywhere stays gray. Checking all 325 panels of Spy x Family ch. 1 takes 0.43 s (1.3 ms each).
+
+![Spy x Family ch. 1 panel 1 upscaled: gray before, color kept now](images/color-detection/1-pastel-panel-stays-color.webp)
+*Spy x Family ch. 1 panel 1 after Upscale: turned gray before (MangaJaNai even added screentone), color kept now (IllustrationJaNai).*
+
 ## Other upscaling findings
 
 | Finding | Details |

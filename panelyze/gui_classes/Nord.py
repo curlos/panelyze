@@ -4,6 +4,10 @@ import flet as ft
 
 # The app's colors, from the Nord theme (like the Nord theme in VS Code): https://www.nordtheme.com/docs/colors-and-palettes
 
+# The app's font: Inter (free, SIL Open Font License, its license is next to it), so the app looks the same on the Mac, on Windows and in the browser. One variable file holds every weight.
+APP_FONT = "Inter"
+APP_FONT_FILE = "fonts/InterVariable.ttf"
+
 # Backgrounds (Nord's "Polar Night"). The main area is the darkest. Bars, panels and boxes are a little lighter, so they stand out from it.
 BACKGROUND = "#2e3440"
 SURFACE = "#3b4252"
@@ -104,6 +108,8 @@ def get_theme():
     The colors Flet uses for anything that doesn't set its own (checkboxes, text boxes, sliders, ...). Without this, Flet makes up its own colors, which aren't Nord.
     """
     return ft.Theme(
+        # The same font on the Mac, on Windows and in the browser (each would use its own otherwise: San Francisco, Segoe UI, Roboto). It's in "assets/fonts" (see "APP_FONT_FILE").
+        font_family=APP_FONT,
         color_scheme=ft.ColorScheme(
             primary=ACCENT,
             on_primary=BACKGROUND,

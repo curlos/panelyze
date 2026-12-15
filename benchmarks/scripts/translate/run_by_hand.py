@@ -1,4 +1,4 @@
-# Letter my own translations ({page file: [[source, translation], ...]}). The source lines must match what the pipeline reads, in the same order. Args: repo chapter_dir out_dir lines.json N
+# Letter hand-made translations ({page file: [[source, translation], ...]}). The source lines must match what the pipeline reads, in the same order. Args: repo chapter_dir out_dir lines.json N
 import sys
 import os
 import json

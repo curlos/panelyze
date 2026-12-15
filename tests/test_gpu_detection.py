@@ -1,3 +1,4 @@
+import ntpath
 import os
 import subprocess
 import sys
@@ -253,11 +254,13 @@ def test_the_downloaded_torch_is_imported_and_the_apps_own_other_packages_kept(
     )
     script = f"""
 import sys
-sys.platform = "win32"
 from panelyze import gpu_detection
+# Windows only while it runs: on a Mac (GitHub's tests), Python's own modules would look for Windows ones ("_winapi") if imported as Windows.
+real_platform, sys.platform = sys.platform, "win32"
 assert gpu_detection.use_gpu_pytorch_if_installed({str(folder)!r})
 # Again (gui.py, then magi.py): still one finder.
 assert gpu_detection.use_gpu_pytorch_if_installed({str(folder)!r})
+sys.platform = real_platform
 assert sum(isinstance(f, gpu_detection.GpuPytorchFinder) for f in sys.meta_path) == 1
 import torch, torch.cuda, jinja2
 print(torch.WHERE, torch.cuda.WHERE)
@@ -555,6 +558,8 @@ def test_restart_starts_panelyze_again_the_same_way(monkeypatch):
     # From source: pythonw (no console window) and gui.py, in double quotes too, since Start-Process doesn't quote a path with a space.
     monkeypatch.delattr(gui.sys, "frozen")
     monkeypatch.setattr(gui.sys, "argv", [r"C:\My Repos\it's\gui.py"])
+    # A Windows path stays as it is on a Mac too (GitHub's tests), as on Windows.
+    monkeypatch.setattr(gui.os.path, "abspath", ntpath.abspath)
     command = gui.get_restart_command(1234)
     assert r"""-ArgumentList '"C:\My Repos\it''s\gui.py"'""" in command[3]
 

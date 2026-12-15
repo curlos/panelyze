@@ -370,7 +370,10 @@ def test_mangadex_downloads_real_pages(tmp_path):
 @needs_internet
 def test_mangadex_downloads_a_range_of_chapters(tmp_path):
     from panelyze.default_settings import DEFAULT_SETTINGS
-    from panelyze.download_from_mangadex import download_from_mangadex
+    from panelyze.download_from_mangadex import (
+        VOLUME_COVER_NAME,
+        download_from_mangadex,
+    )
     from tests.fake_gui import FakeClientStorage
 
     storage = FakeClientStorage()
@@ -404,7 +407,12 @@ def test_mangadex_downloads_a_range_of_chapters(tmp_path):
             for path in chapter_pages
         }
     ) == ["Vol. 1 Ch. 1", "Vol. 1 Ch. 2"]
-    assert len(chapter_pages) == 4
+    # The first 2 pages of each, and the volume's cover at the front of its first chapter (spec 60).
+    covers = [path for path in chapter_pages if VOLUME_COVER_NAME in path]
+    assert [
+        os.path.basename(os.path.dirname(path)).split(" - ")[0] for path in covers
+    ] == ["Vol. 1 Ch. 1"]
+    assert len(chapter_pages) == 5
 
 
 @needs_waifu2x

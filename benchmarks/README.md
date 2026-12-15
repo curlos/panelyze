@@ -61,7 +61,7 @@ The M1 has no times for One Piece's and Dragon Ball's Panel-By-Panel and video, 
 
 Two changes made "Best" to 4K about 4× faster here:
 - **Same-size tiles with AMD's PyTorch** (`panelyze/janai.py`; NVIDIA and the CPU keep tiles that fit each image, since padding would only add work there): see "The first time is much slower" above. On their own, about 2× faster on new panel sizes (1.4 s → 0.3–0.8 s a panel for one 2× pass).
-- **Stopping short of 4K** (`get_best_upscale_ratio` in `panelyze/utils.py`): "Best" doubles the size with each pass, so a 429 px panel needed 16× (6864 px, almost 3× the pixels of 4K) before being shrunk back. Now it does 8× (3432 px) when that's at most 1.5× short of 4K, and the image stays at that size: stretching it to 4K would add no detail (a 4K video stretches it to fit its frame anyway). The 391 s → 98 s benchmark above still did that stretch, so without it "Best" is a little faster still. The user compared all 20 before/after pairs side by side on 2026-11-24 (including the 12 that stop short) and was happy with the quality, so the 1.5× cutoff stays.
+- **Stopping short of 4K** (`get_best_upscale_ratio` in `panelyze/utils.py`): "Best" doubles the size with each pass, so a 429 px panel needed 16× (6864 px, almost 3× the pixels of 4K) before being shrunk back. Now it does 8× (3432 px) when that's at most 1.5× short of 4K, and the image stays at that size: stretching it to 4K would add no detail (a 4K video stretches it to fit its frame anyway). The 391 s → 98 s benchmark above still did that stretch, so without it "Best" is a little faster still. All 20 before/after pairs were compared side by side on 2026-11-24 (including the 12 that stop short) and the quality held, so the 1.5× cutoff stays.
 
 ## The benchmarks
 
@@ -74,7 +74,6 @@ Two changes made "Best" to 4K about 4× faster here:
 | [Upscaling](upscaling.md) | waifu2x settings, every upscaler on black and white and on color, making MangaJaNai and IllustrationJaNai faster, the "Best" model |
 | [File sizes](file-sizes.md) | Formats and sizes for reading on a phone or iPad |
 | [Translate](translate.md) | Every local translator against the official English and Spanish on three chapters and four language pairs, and the lettering problems found and fixed |
-| [Test chapters](test-chapters.md) | Every chapter downloaded or imported for testing: manga, chapter, source (MangaDex, comix.to, Internet Archive, page URL or an imported file) with its link, date and what it was used for |
 
 ## Other questions that were looked into
 
@@ -82,4 +81,4 @@ Two changes made "Best" to 4K about 4× faster here:
 |---|---|
 | Is a GPU always faster than a CPU here? | Almost always for AI models, because they're mostly matrix math. The M1's CPU is closer than you'd expect: it has a built-in matrix-math unit, and the M1's GPU is small. |
 | Would an AMD RX 6700 XT help? | Yes, on that PC: 1.7× (Panel-By-Panel) to 2.5–5× ("Best" upscale, the video) faster than the M1, measured on Windows 11 with AMD's TheRock PyTorch builds (see above). The first run of each new image size is 2–4× slower (see "The first time is much slower" above). No Linux needed. VMs and WSL2 can't use it. |
-| Could Panelyze translate raw Japanese pages? | Yes. Magi gives the text box positions. The plan is manga-ocr to read the Japanese, then Claude, ChatGPT, Gemini or a free local model through Ollama to translate, then erase the Japanese and letter the English into the bubbles. |
+| Could Panelyze translate raw Japanese pages? | Yes: the Translate tab. How it was tested: [translate.md](translate.md). |

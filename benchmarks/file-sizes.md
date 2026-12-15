@@ -41,7 +41,7 @@ Color detection found 96 of 97 One Piece panels to be color (the other is a blac
 
 ## What the Upscale tab saves: formats and qualities (specs 08 and 13, Windows PC, 2026-12-01)
 
-10 pages each of Shachou ch. 3 (B&W, 2,254 × 3,200 px after 2×) and Dragon Ball ch. 93 (Official Colored, 3,120 × 4,800 px after 2×), upscaled 2× with each model, then saved each way with Pillow. Sizes are for a **whole chapter of about 20 pages** (the 10 pages doubled). "Looks" is PSNR against the exact PNG (about 40 dB or more can't be told apart by eye). Full tables, the comparison images and sources: [spec 08](../specs/08-smaller-files.md).
+10 pages each of Shachou ch. 3 (B&W, 2,254 × 3,200 px after 2×) and Dragon Ball ch. 93 (Official Colored, 3,120 × 4,800 px after 2×), upscaled 2× with each model, then saved each way with Pillow. Sizes are for a **whole chapter of about 20 pages** (the 10 pages doubled). "Looks" is PSNR against the exact PNG (about 40 dB or more can't be told apart by eye). Full tables and sources: spec 08.
 
 | Saved as | B&W: Fast / Better / Best | Color: Fast / Better / Best | Looks |
 |---|---|---|---|

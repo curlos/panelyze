@@ -993,7 +993,7 @@ def show_lost_content(
     bubbles_with_speaker=False,
 ):
     """
-    The last step for a manga page: every dialogue line and every character in no panel image still gets shown, even if that shows something twice (the user's call, spec 49). Each line not whole in any image, and each character less than half shown by the images together (not specks: "LOST_CHARACTER_MIN_SIZE"), in turn:
+    The last step for a manga page: every dialogue line and every character in no panel image still gets shown, even if that shows something twice (spec 49). Each line not whole in any image, and each character less than half shown by the images together (not specks: "LOST_CHARACTER_MIN_SIZE"), in turn:
     - The smallest box Magi barely saw as a panel ("maybe_panels", scoring at least "LOST_PANEL_MIN_SCORE") that holds it, cuts no line once widened to hold the lines it cuts, and is mostly in no image yet is added as an image.
     - Else an image grows to hold it (see "grow_an_image": the nearest one that can).
     - Else it gets its own image.
@@ -1288,7 +1288,7 @@ def show_lost_content(
                 for image in full_character_images
             ):
                 continue
-            # Mostly in one panel, cut at its edge (Holyland ch. 2 page 18's girl: the top of her head): that panel grows to show her whole instead. It may show another panel's line, cut or whole (the user's call: her head whole matters more), which is still read where it was and blanked in it.
+            # Mostly in one panel, cut at its edge (Holyland ch. 2 page 18's girl: the top of her head): that panel grows to show her whole instead. It may show another panel's line, cut or whole (by choice: her head whole matters more), which is still read where it was and blanked in it.
             if max(shares) >= FULL_CHARACTER_MAX_SHOWN and grow_for_character(
                 character, only=[shares.index(max(shares))]
             ):

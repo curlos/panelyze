@@ -22,6 +22,9 @@ CBZ_DESCRIPTIONS = {
     "full": "The images as they are. For upscaled chapters you want to zoom into (4K, 8K): Small shrinks them to tablet size",
 }
 REPO_URL = "https://github.com/curlos/panelyze"
+GUIDE_URL = f"{REPO_URL}/blob/main/docs/GUIDE.md"
+# The README's License part: the app's license and the AI models' own licenses.
+LICENSE_URL = f"{REPO_URL}#license"
 # Straight to a new issue (with the "Something went wrong" template).
 ISSUES_URL = "https://github.com/curlos/panelyze/issues/new/choose"
 RESET_MESSAGE = "All settings in every tab are back to their defaults."
@@ -263,25 +266,41 @@ class AppSettingsView(ft.Container):
                     weight=ft.FontWeight.BOLD,
                     color=Nord.TEXT_BRIGHT,
                 ),
-                get_help_text(
-                    "Panelyze turns manga and comic pages into one image per panel, in reading order, so you can read them one at a time on a phone or tablet instead of zooming around a whole page. It finds the panels with an AI model (Magi) that runs on your own computer (it's downloaded the first time)."
+                # The same words as the README's first lines, shorter.
+                ft.Text(
+                    "Turn any manga into phone-sized panels.",
+                    color=Nord.TEXT_BRIGHT,
                 ),
                 get_help_text(
-                    "It can also download chapters (MangaDex, Comix, the Internet Archive or any web page), upscale images, and make videos from the panels, with a voice reading the text if you like. The Pipeline runs these steps in a row."
+                    "Download a chapter, translate it, split it into panels, make them sharp and turn them into a video, all in one click with the Pipeline. Works with manga, comics, 4-koma and webtoons, and runs on your computer."
                 ),
+                # The GPL asks an app with a window to show its copyright, that there's no warranty, and its license.
                 get_help_text(
-                    "Panelyze is free and open source. The code, new versions and what's being worked on are on GitHub."
+                    "Free and open source under the GNU GPL v3, with no warranty. © 2026 Carlos Martinez. The AI models that find the panels and do the Best upscale are for non-commercial use only. New versions are on GitHub."
                 ),
                 ft.Row(
+                    wrap=True,
                     controls=[
+                        # Each opens the page in the browser.
                         ft.ElevatedButton(
                             style=Nord.button_style("secondary"),
                             text="View on GitHub",
                             icon=ft.Icons.OPEN_IN_NEW,
-                            # Opens the page in the browser.
                             url=REPO_URL,
                         ),
-                    ]
+                        ft.ElevatedButton(
+                            style=Nord.button_style("secondary"),
+                            text="Guide",
+                            icon=ft.Icons.MENU_BOOK,
+                            url=GUIDE_URL,
+                        ),
+                        ft.ElevatedButton(
+                            style=Nord.button_style("secondary"),
+                            text="License",
+                            icon=ft.Icons.GAVEL,
+                            url=LICENSE_URL,
+                        ),
+                    ],
                 ),
             ],
         )

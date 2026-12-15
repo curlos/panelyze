@@ -9,7 +9,7 @@
 #   3. Builds the small panels-only Magi model if it hasn't been built yet.
 #   4. Packages everything with "flet pack" (PyInstaller) into dist\Panelyze.
 #   5. Runs the app's self-test ("--self-test") on the built app, and only goes on if everything works.
-#   6. Makes its installer with Inno Setup (windows_installer.iss). No zip: one download is simpler (the user's call, 2026-12-07).
+#   6. Makes its installer with Inno Setup (windows_installer.iss). No zip: one download is simpler.
 
 $ErrorActionPreference = "Stop"
 

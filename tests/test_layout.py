@@ -1,4 +1,5 @@
 import os
+import sys
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -197,8 +198,9 @@ def test_on_windows_the_tabs_go_in_the_title_bar_with_panelyzes_own_window_butto
     window = gui.page.window
 
     assert window.title_bar_hidden
-    # The window starts hidden on Windows, and is shown once Windows' title bar is gone.
-    assert window.visible
+    # The window starts hidden on Windows, and is shown once Windows' title bar is gone (only on a real Windows: GitHub's tests run on a Mac).
+    if sys.platform == "win32":
+        assert window.visible
     # Panelyze's icon, not Flet's.
     assert window.icon.endswith(os.path.join("assets", "panelyze-icon.ico"))
     assert os.path.exists(window.icon)
