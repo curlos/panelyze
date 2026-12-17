@@ -387,7 +387,9 @@ def test_a_build_script_gets_pips_setuptools_even_after_the_real_one_and_its_shi
         env=env,
     )
 
-    assert result.stdout.strip() == "from the overlay False", result.stderr
+    # Python 3.12 and newer keep setuptools' distutils shim (it can't be removed there, PEP 632); the app's 3.11 drops it.
+    shim_left = "False" if sys.version_info < (3, 12) else "True"
+    assert result.stdout.strip() == f"from the overlay {shim_left}", result.stderr
 
 
 def record_started_jobs(gui, monkeypatch):
