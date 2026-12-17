@@ -254,6 +254,10 @@ On a Windows PC with Python 3.11. It:
 
 `panelyze/gpu_detection.py`, the same from source with the venv's pip.
 - The app runs its own bundled pip (`Panelyze.exe --run-pip install --target ...`) into `%LOCALAPPDATA%\Panelyze\gpu-pytorch-downloading`, renamed to `gpu-pytorch` only once pip has finished.
+- AMD's `rocm` package only comes as source, so pip builds it by running `python <script>.py`, and here "python" is the app itself (`run_python_script` in `gpu_detection.py`, called from the top of `gui.py`).
+  - It adds `PYTHONPATH` to `sys.path` (PyInstaller ignores it), where pip puts a `sitecustomize` that adds the full setuptools it installed for the build.
+  - It first forgets the setuptools the app loaded when it started (`BUILD_TOOL_PACKAGES`): it's bundled because `torch.utils.cpp_extension` imports it, PyInstaller's `pyi_rth_setuptools` hook imports it at startup, and that copy has no `setuptools.build_meta`. Without this, the download failed with "No module named 'setuptools.build_meta'" (spec 72).
+  - The `packaging`, `jaraco` and `more_itertools` that the app's setuptools also loaded stay; the build works with them. If a future build fails inside those, that's why.
 - At startup, before anything imports torch, `use_gpu_pytorch_if_installed()` puts a finder first in `sys.meta_path` that loads `torch`, `torchvision` and their GPU packages from that folder.
   - A folder on `sys.path` alone would lose to PyInstaller's own importer.
   - Everything else pip put there (numpy, ...) stays the app's own copy.

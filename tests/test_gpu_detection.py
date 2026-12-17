@@ -335,6 +335,61 @@ def test_the_packaged_app_runs_pips_build_scripts_like_python_would(tmp_path):
     )
 
 
+def test_a_build_script_gets_pips_setuptools_not_the_apps(tmp_path):
+    # The packaged app has already loaded its own cut-down setuptools (no "build_meta") when the build script runs: AMD's "rocm" failed to build with "No module named 'setuptools.build_meta'" (spec 72).
+    build_packages = tmp_path / "overlay"
+    (build_packages / "setuptools").mkdir(parents=True)
+    (build_packages / "setuptools" / "__init__.py").write_text("")
+    (build_packages / "setuptools" / "build_meta.py").write_text(
+        "NAME = 'from the overlay'\n"
+    )
+    script = tmp_path / "__pip-runner__.py"
+    script.write_text("import setuptools.build_meta as b\nprint(b.NAME)\n")
+    already_loaded = "import types; sys.modules['setuptools'] = types.ModuleType('setuptools'); sys.modules['setuptools'].__path__ = []"
+    code = f"import sys; {already_loaded}; from panelyze import gpu_detection; gpu_detection.run_python_script(sys.argv[1:])"
+
+    result = subprocess.run(
+        [sys.executable, "-S", "-c", code, str(script)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "PYTHONPATH": str(build_packages)},
+    )
+
+    assert result.stdout.strip() == "from the overlay", result.stderr
+
+
+def test_a_build_script_gets_pips_setuptools_even_after_the_real_one_and_its_shim(
+    tmp_path,
+):
+    # Like the packaged app at startup (PyInstaller's "pyi_rth_setuptools"): the real setuptools loaded, with its distutils shim in sys.meta_path.
+    build_packages = tmp_path / "overlay"
+    (build_packages / "setuptools").mkdir(parents=True)
+    (build_packages / "setuptools" / "__init__.py").write_text("")
+    (build_packages / "setuptools" / "build_meta.py").write_text(
+        "NAME = 'from the overlay'\n"
+    )
+    script = tmp_path / "__pip-runner__.py"
+    script.write_text(
+        "import sys, setuptools.build_meta as b\n"
+        "print(b.NAME, any(type(f).__name__ == 'DistutilsMetaFinder' for f in sys.meta_path))\n"
+    )
+    # The venv's setuptools is loaded first; only then does pip's PYTHONPATH appear, as when pip starts the build.
+    already_loaded = "import os, setuptools, _distutils_hack; _distutils_hack.add_shim(); assert 'overlay' not in setuptools.__file__"
+    code = f"import sys; {already_loaded}; os.environ['PYTHONPATH'] = {str(build_packages)!r}; from panelyze import gpu_detection; gpu_detection.run_python_script(sys.argv[1:])"
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(script)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=env,
+    )
+
+    assert result.stdout.strip() == "from the overlay False", result.stderr
+
+
 def record_started_jobs(gui, monkeypatch):
     """
     The jobs started (by name), without running them.
