@@ -297,11 +297,23 @@ def download_gpu_pytorch(build, process_manager):
     )
 
 
+# The build tools a package's build script imports, which the packaged app may have loaded already (see "run_python_script").
+BUILD_TOOL_PACKAGES = ("setuptools", "pkg_resources", "distutils", "_distutils_hack")
+
+
 def run_python_script(argv):
     """
     Run "argv[0]" (a .py file) with the rest as its arguments, as "python <script> ..." would. pip runs scripts like that when it builds a package, and in the packaged app it can only run the app itself (see the top of gui.py). PyInstaller ignores PYTHONPATH, which pip uses to show the script the packages it installed for the build, so it's added here, with the "sitecustomize" pip puts there.
     """
     sys.argv = list(argv)
+    # The packaged app has already loaded its own setuptools when it started (it's bundled because torch.utils.cpp_extension imports it, and PyInstaller's "pyi_rth_setuptools" hook imports it at startup), and it's cut down: no "setuptools.build_meta". Forgotten here, before pip's sitecustomize runs, so the build gets the full one pip installed for it. (It also loaded "packaging" and a few other libraries setuptools uses, which stay: the build has worked with them.)
+    distutils_hack = sys.modules.get("_distutils_hack")
+    # Only on Python 3.11 and older (the app's); newer ones have no distutils shim.
+    if distutils_hack is not None and hasattr(distutils_hack, "remove_shim"):
+        distutils_hack.remove_shim()
+    for name in list(sys.modules):
+        if name.split(".")[0] in BUILD_TOOL_PACKAGES:
+            del sys.modules[name]
     for path in reversed(os.environ.get("PYTHONPATH", "").split(os.pathsep)):
         if path:
             sys.path.insert(0, path)
