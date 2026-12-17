@@ -67,8 +67,10 @@ https://github.com/user-attachments/assets/4594404e-bb68-4b60-b6ff-000c6f5c53bd
 ## Install
 
 ### Windows (10 or 11, 64-bit)
-1. Download [Panelyze-Setup.exe](https://github.com/curlos/panelyze/releases/latest/download/Panelyze-Setup.exe) and open it.
-2. When Windows says "Windows protected your PC" (the app isn't signed with a paid certificate), click **More info → Run anyway**, then **Next** until **Install**.
+1. Download [Panelyze-Setup.exe](https://github.com/curlos/panelyze/releases/latest/download/Panelyze-Setup.exe). The app isn't signed with a paid certificate, so Windows may warn you once:
+   - **Edge** says it "isn't commonly downloaded": in Downloads, click **⋯ → Keep**, then **Delete ▾ → Keep anyway**.
+   - **When you open it**, if Windows says "Windows protected your PC": click **More info → Run anyway**.
+2. Open it and click **Next** until **Install**.
 3. With an AMD or NVIDIA graphics card, Panelyze offers once, at your first job, to download a GPU add-on that makes it faster ([details](docs/GUIDE.md#the-gpu-question-on-windows)).
 
 ### Mac (Apple Silicon)
