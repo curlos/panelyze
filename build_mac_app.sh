@@ -95,6 +95,7 @@ iconutil -c icns "$ICONSET_DIR" -o "$BUILD_ASSETS_DIR/Panelyze.icns"
 
 # 4. Package. "flet_web" (only used to run the app in a browser while developing) is left out of the app.
 # "--onedir" (passed through to PyInstaller) makes a normal app folder, which opens much faster than a single file that has to unpack itself (torch alone is hundreds of MB) every time it's opened.
+# Like on Windows, transformers is collected as plain .py files (see pyinstaller_hooks), and torchvision is collected whole: version 0.29 names its compiled part "_C_stable.so", which PyInstaller's own torchvision hook misses ("operator torchvision::nms does not exist").
 rm -rf "$PACK_DIR" "$APP_PATH"
 mkdir -p "$PACK_DIR"
 (
@@ -114,6 +115,7 @@ mkdir -p "$PACK_DIR"
         "--pyinstaller-build-args=--workpath=$PACK_DIR/work" \
         "--pyinstaller-build-args=--specpath=$PACK_DIR" \
         "--pyinstaller-build-args=--paths=$REPO_DIR" \
+        "--pyinstaller-build-args=--additional-hooks-dir=$REPO_DIR/pyinstaller_hooks" \
         "--pyinstaller-build-args=--paths=$REPO_DIR/comix_downloader" \
         --pyinstaller-build-args=--collect-submodules=src \
         --pyinstaller-build-args=--collect-all=nodriver \
@@ -129,6 +131,7 @@ mkdir -p "$PACK_DIR"
         --pyinstaller-build-args=--collect-all=mangadex_downloader \
         --pyinstaller-build-args=--collect-all=edge_tts \
         --pyinstaller-build-args=--collect-all=spandrel \
+        --pyinstaller-build-args=--collect-all=torchvision \
         --pyinstaller-build-args=--collect-all=coremltools \
         --pyinstaller-build-args=--collect-all=anthropic \
         --pyinstaller-build-args=--collect-all=openai \

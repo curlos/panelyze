@@ -1,5 +1,5 @@
 """
-PyInstaller's own hook for transformers (from pyinstaller-hooks-contrib), with one change: transformers is collected as plain .py files, loaded from them. transformers 4.57 lists the folder its "__init__.py" is in to find its models, which fails when its code is in PyInstaller's archive ("cannot find the path ...\transformers\models\__init__.pyc"). Used by build_windows_app.ps1.
+PyInstaller's own hook for transformers (from pyinstaller-hooks-contrib), with one change: transformers is collected as plain .py files, loaded from them. transformers 4.57 lists the folder its "__init__.py" is in to find its models, which fails when its code is in PyInstaller's archive ("cannot find the path ...\transformers\models\__init__.pyc"). Used by build_windows_app.ps1 and build_mac_app.sh.
 """
 
 import os
